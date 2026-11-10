@@ -684,10 +684,15 @@ class TrackedWriter(
      * (which calls beginTransaction() and needs a SupportSQLiteOpenHelper) throws IllegalStateException.
      * DAO calls made inside [block] join this transaction because they share the coroutine's connection.
      */
-    private suspend fun <R> inTransaction(block: suspend () -> R): R =
-        db.useWriterConnection { transactor ->
+    private suspend fun <R> inTransaction(block: suspend () -> R): R {
+        val result = db.useWriterConnection { transactor ->
             transactor.immediateTransaction { block() }
         }
+        // useWriterConnection does not tell Room's invalidation tracker that tables changed, so every live query
+        // (every list on screen) would keep showing the old rows. Refresh once the transaction has committed.
+        db.invalidationTracker.refreshAsync()
+        return result
+    }
 
     private suspend fun enqueueOutbox(entity: String, entityId: String, operation: Operation, payload: String) {
         db.syncQueueDao().enqueue(
