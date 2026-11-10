@@ -412,12 +412,64 @@ the user's review; UI; parity doc; perf copy check.
 
 **Gate 4:** the user's ranked list is done or consciously deferred.
 
+### Phase 4B - Look and feel (added 2026-11-10 at the owner's request; not started)
+
+Goal: the app looks better and common operations take fewer steps, without slowing it down or touching the database.
+This is a separate phase on purpose: Phase 4 changes data and adds screens, and this phase changes how every screen
+looks, so doing it right after Phase 4 means the new screens get the new look too, and one bad batch of visual changes
+cannot block a data migration. It does not change the schema, so it is **recommended before sync but not a technical
+prerequisite**: if it runs long it can move after sync without blocking it. Time-box it (suggested: one task group per
+session, owner reviews screenshots before the next).
+
+What already exists and makes this cheaper: every colour, size, radius and duration lives in `ui/theme/Tokens.kt`
+(feature code may not use literals; ADR-A04), so a new theme is mostly a token change; the components are the `OS*`
+set, with a debug component gallery; `PerfDataSeeder` gives realistic data for before/after screenshots; and
+`tools/perf/measure.sh` proves a change did not slow things down. What does not exist: the Inter font (the code says
+`InterFontFamily = FontFamily.SansSerif`, so the phone's default font is used today), a light theme (the rules say
+dark only), and any measure of how many taps an operation takes.
+
+**Gate D1 (owner decisions needed before design work; ask in concrete terms with before/after pictures):**
+1. Direction: keep the desktop's look (parity) or let Android diverge where it looks better on a phone?
+2. Theme: stay dark only, or add a light theme (and "follow the phone")? Adding light changes ADR-A04 and every token.
+3. Font: bundle Inter (an open-licence font file added to the app, about 0.3 to 0.8 MB; needs a `DEPENDENCIES.md`
+   entry) or keep the phone's font?
+4. Which screens matter most, so they are done first (suggested start: My Day, Inbox, the task row, the task sheet).
+
+- [ ] **D1 Owner decisions** (above) recorded in an ADR (ADR-A16).
+      *Done when:* the owner has seen before/after mock-ups of one screen and chosen a direction.
+- [ ] **D2 Theme and tokens.** Adjust colours, spacing and radii in `Tokens.kt` only (plus a light set if chosen).
+      Check contrast (text against its background meets WCAG AA) and that nothing uses a literal value.
+      *Done when:* the Konsist token rules still pass, contrast is checked, and the owner approves screenshots of the
+      four tab screens.
+- [ ] **D3 Font.** Bundle the chosen font, wire it through `Fonts.kt`, check large font sizes (Settings > Appearance
+      Font Size, and the phone's own font scaling) do not clip.
+      *Done when:* text uses the font on the phone, no screen clips at the largest sizes, and cold start is no worse
+      (`tools/perf/measure.sh`).
+- [ ] **D4 Components.** Review the `OS*` components in the gallery against the new direction: row, checkbox, chips,
+      buttons, sheets, dialogs, empty states, the quick-add bar. One change per component, all screens inherit it.
+      *Done when:* each component has a dark-theme preview and the owner has approved the gallery.
+- [ ] **D5 Layout, screen by screen.** In the owner's priority order: spacing, hierarchy, what is shown on a task row,
+      sheet layouts, empty and loading states, landscape and small screens. Before and after screenshots for each.
+      *Done when:* every screen has been looked at and the owner has signed off each batch.
+- [ ] **D6 Operation efficiency.** First count the taps for the everyday operations as they are now (add a task, complete,
+      set a date, move to a project, set a repeat, add a reminder, start a Pomodoro, find a task); then remove steps
+      where it is cheap (fewer taps, better defaults, a shortcut on the row) without removing any path.
+      *Done when:* the table of tap counts exists with before and after, and each reduced operation was tried on the
+      phone. Every gesture still has a button path (SYSTEM.md).
+- [ ] **D7 Close the phase.** Re-measure with `tools/perf/measure.sh` against the Phase 3 numbers; update
+      `ANDROID_VS_DESKTOP.md`; walk `DONE.md` for each changed component.
+      *Done when:* the numbers are not worse, accessibility checks (contrast, touch targets 48 dp, screen reader labels)
+      were repeated on the changed screens, and the owner agrees.
+
+**Gate 4B:** the owner has approved the look on the main screens, nothing got slower, and no behaviour was lost.
+
 ### Phase 5 - Sync (not started)
 
 Follow `SYNC.md` and the Sync Phases in `OS11_Android_Phases_and_Tasks.md` (S1 engine against a mock desktop, S2 LAN
 transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of them:
 
-- [ ] Gates 1-4 met and both schemas frozen except through a `sync_schema_version` bump.
+- [ ] Gates 1-4 met and both schemas frozen except through a `sync_schema_version` bump. (Phase 4B, look and feel, is
+      recommended first but is not a prerequisite: it does not touch the schema and can follow sync if it runs long.)
 - [ ] Desktop ADR-0011 written and the 15 desktop-side changes in `SYNC.md` section 12 agreed.
 - [ ] `sync_queue` has a drain (it is never drained today) and the shared sync test vectors exist.
 - [ ] Re-run the SCHEMA.md parity checklist against the desktop repo as it is then.

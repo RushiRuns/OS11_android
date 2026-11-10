@@ -89,10 +89,36 @@ Goal: every task screen behaves like Inbox does.
 
 ---
 
+## Phase 4B: Look and feel (added at your request)
+
+Why it is its own phase: Phase 4 changes your data and adds screens. This phase changes how every screen looks. Doing it
+right after Phase 4 means the new screens get the new look too, and a visual change can never get in the way of a
+database change. It does not touch the database, so it is **recommended before sync but not required**: if it takes long,
+it can happen after sync. Each step is shown to you with before and after pictures, and nothing goes on your real phone
+without your approval.
+
+### Your decisions (I will show pictures, not ask in the abstract)
+- [ ] Keep the desktop's look, or let the phone look different where that works better on a small screen?
+- [ ] Dark only, or also a light theme (or follow the phone's setting)?
+- [ ] Bundle the Inter font (a small open-licence font file), or keep the phone's own font?
+- [ ] Which screens first (suggested: My Day, Inbox, the task row, the task sheet)
+
+### The work
+- [ ] **Theme:** colours, spacing, corner radii, in one place, with a text-contrast check
+- [ ] **Font:** the chosen font everywhere, still readable at the largest font sizes
+- [ ] **Components:** buttons, checkboxes, chips, sheets, dialogs, empty screens, the quick-add bar
+- [ ] **Layout:** screen by screen, in your order, with before and after pictures
+- [ ] **Fewer taps:** count the taps for everyday actions (add a task, complete, set a date, move, repeat, reminder, Pomodoro, find), then cut steps where it is cheap
+- [ ] **Check:** nothing got slower (same speed test as Phase 3), nothing lost, accessibility checks repeated
+
+**Phase 4B is finished when:** you have approved the look of the main screens, the app is no slower, and every action still works.
+
+---
+
 ## Phase 5: Sync
 
 ### Getting ready (all of these before writing sync code)
-- [ ] Phases 2, 3 and 4 finished, and the database design frozen
+- [ ] Phases 2, 3 and 4 finished, and the database design frozen (Phase 4B, look and feel, is recommended first but is not required)
 - [ ] Desktop plan written (the desktop has no sync code yet) and its 15 required changes agreed
 - [ ] The Android "outbox" of changes actually empties itself (today nothing empties it)
 - [ ] Shared test cases written so both apps agree on how to merge changes
