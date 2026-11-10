@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -48,6 +49,12 @@ class ReminderService @Inject constructor(
     }
 
     fun observeByTask(taskId: String): Flow<List<ReminderEntity>> = reminderRepository.observeByTask(taskId)
+
+    /** The reminders of one task as UI-safe items, newest change first from the database's own ordering. */
+    fun observeItemsByTask(taskId: String): Flow<List<ReminderItem>> =
+        reminderRepository.observeByTask(taskId).map { reminders ->
+            reminders.map { ReminderItem(id = it.id, taskId = it.taskId, remindAt = it.remindAt) }
+        }
 
     suspend fun getRemindersForTask(taskId: String): List<ReminderEntity> = withContext(ioDispatcher) {
         reminderRepository.getPendingReminders().filter { it.taskId == taskId }

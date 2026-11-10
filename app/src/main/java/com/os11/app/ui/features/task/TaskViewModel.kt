@@ -5,11 +5,16 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.os11.app.service.area.AreaService
 import com.os11.app.service.attachment.AttachmentItem
 import com.os11.app.service.attachment.AttachmentService
+import com.os11.app.service.pomodoro.PomodoroService
+import com.os11.app.service.project.ProjectService
+import com.os11.app.service.reminder.ReminderService
 import com.os11.app.service.tag.TagItem
 import com.os11.app.service.tag.TagService
 import com.os11.app.service.task.TaskItem
+import com.os11.app.service.task.TaskSchedulingService
 import com.os11.app.service.task.TaskService
 import com.os11.domain.id.DeterministicIds
 import com.os11.domain.result.AppResult
@@ -19,16 +24,20 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 /**
@@ -42,6 +51,11 @@ class TaskViewModel @Inject constructor(
     private val tagService: TagService,
     private val clock: Clock,
     private val attachmentService: AttachmentService? = null,
+    private val reminderService: ReminderService? = null,
+    private val taskSchedulingService: TaskSchedulingService? = null,
+    private val areaService: AreaService? = null,
+    private val projectService: ProjectService? = null,
+    private val pomodoroService: PomodoroService? = null,
 ) : ViewModel() {
 
     private val workspaceId = DeterministicIds.defaultWorkspaceId()
@@ -64,6 +78,9 @@ class TaskViewModel @Inject constructor(
     private val _detailAttachments = MutableStateFlow<ImmutableList<AttachmentItem>>(persistentListOf())
     val detailAttachments: StateFlow<ImmutableList<AttachmentItem>> = _detailAttachments.asStateFlow()
 
+    private val _detailReminders = MutableStateFlow<ImmutableList<ReminderUiModel>>(persistentListOf())
+    val detailReminders: StateFlow<ImmutableList<ReminderUiModel>> = _detailReminders.asStateFlow()
+
     val allTags: StateFlow<ImmutableList<TagItem>> = tagService.observeTagItems()
         .map { it.toImmutableList() }
         .stateIn(
@@ -72,8 +89,26 @@ class TaskViewModel @Inject constructor(
             initialValue = persistentListOf(),
         )
 
+    /** The places the "Move to" picker offers: Inbox, each area, and its projects. */
+    private val moveTargetsSource: Flow<ImmutableList<MoveTarget>> =
+        if (areaService != null && projectService != null) {
+            combine(
+                areaService.observeAreaItems(workspaceId),
+                projectService.observeProjectItems(workspaceId),
+            ) { areas, projects -> MoveTargets.build(areas, projects).toImmutableList() }
+        } else {
+            flowOf(persistentListOf<MoveTarget>(MoveTarget.Inbox))
+        }
+
+    val moveTargets: StateFlow<ImmutableList<MoveTarget>> = moveTargetsSource.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = persistentListOf<MoveTarget>(MoveTarget.Inbox),
+    )
+
     private var detailTagsJob: Job? = null
     private var detailAttachmentsJob: Job? = null
+    private var detailRemindersJob: Job? = null
 
     private val _selectedActionsTask = MutableStateFlow<TaskUiModel?>(null)
     val selectedActionsTask: StateFlow<TaskUiModel?> = _selectedActionsTask.asStateFlow()
@@ -102,10 +137,10 @@ class TaskViewModel @Inject constructor(
     }
         .onEach { _isInboxLoading.value = false }
         .stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = persistentListOf(),
-    )
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = persistentListOf(),
+        )
 
     fun setSort(sort: TaskSortOption) {
         _sortOption.value = sort
@@ -144,6 +179,7 @@ class TaskViewModel @Inject constructor(
             loadSubtasksForDetail(taskId)
             loadTagsForDetail(taskId)
             loadAttachmentsForDetail(taskId)
+            loadRemindersForDetail(taskId)
         }
     }
 
@@ -152,10 +188,93 @@ class TaskViewModel @Inject constructor(
         detailTagsJob = null
         detailAttachmentsJob?.cancel()
         detailAttachmentsJob = null
+        detailRemindersJob?.cancel()
+        detailRemindersJob = null
         _selectedDetailTask.value = null
         _detailSubtasks.value = persistentListOf()
         _detailTags.value = persistentListOf()
         _detailAttachments.value = persistentListOf()
+        _detailReminders.value = persistentListOf()
+    }
+
+    private fun loadRemindersForDetail(taskId: String) {
+        detailRemindersJob?.cancel()
+        detailRemindersJob = viewModelScope.launch {
+            reminderService?.observeItemsByTask(taskId)?.collect { items ->
+                _detailReminders.value = items.map { it.toUiModel() }.toImmutableList()
+            }
+        }
+    }
+
+    /** Adds a reminder for [taskId]. A time that is unreadable or not in the future is ignored. */
+    fun addReminder(taskId: String, choice: ReminderChoice, zone: ZoneId = ZoneId.systemDefault()) {
+        val remindAt = ReminderPresets.resolve(choice, clock.nowInstant(), zone) ?: return
+        viewModelScope.launch {
+            reminderService?.createReminder(taskId, remindAt)
+        }
+    }
+
+    /** Moves [taskIds] to [target]; subtasks travel with their parent (TaskService). Leaves selection mode. */
+    fun moveTasks(taskIds: List<String>, target: MoveTarget) {
+        if (taskIds.isEmpty()) return
+        viewModelScope.launch {
+            if (taskIds.size == 1) {
+                taskService.moveTask(taskIds.single(), target.areaId, target.projectId)
+            } else {
+                taskService.bulkMove(taskIds, target.areaId, target.projectId)
+            }
+            if (_isSelectionMode.value) clearSelection()
+        }
+    }
+
+    fun setInMyDay(taskId: String, inMyDay: Boolean) {
+        viewModelScope.launch {
+            if (inMyDay) taskService.addToMyDay(taskId, clock.today()) else taskService.removeFromMyDay(taskId)
+        }
+    }
+
+    /** Marks [taskId] as waiting on [waitingOn], with an optional follow-up date [followUpInDays] days from today. */
+    fun setWaiting(taskId: String, waitingOn: String, followUpInDays: Int?) {
+        if (waitingOn.isBlank()) return
+        val followUpDate = followUpInDays?.let { LocalDate.parse(clock.today()).plusDays(it.toLong()).toString() }
+        viewModelScope.launch {
+            taskSchedulingService?.setWaiting(taskId, waitingOn.trim(), followUpDate)
+        }
+    }
+
+    fun clearWaiting(taskId: String) {
+        viewModelScope.launch { taskSchedulingService?.clearWaiting(taskId) }
+    }
+
+    fun moveToBucket(taskId: String, bucket: String) {
+        viewModelScope.launch { taskSchedulingService?.moveToBucket(taskId, bucket) }
+    }
+
+    /** Starts a work session on [task]; the timer and its notification keep running when the app is closed. */
+    fun startPomodoro(task: TaskUiModel) {
+        viewModelScope.launch {
+            pomodoroService?.startSession(taskId = task.id, taskTitle = task.title)
+        }
+    }
+
+    /** Sets the repeat rule of [taskId], or removes it when [rule] is null, then refreshes the open sheet. */
+    fun setRecurrence(taskId: String, rule: String?) {
+        viewModelScope.launch {
+            if (rule == null) {
+                taskSchedulingService?.clearRecurrence(taskId)
+            } else {
+                taskSchedulingService?.setRecurrence(taskId, rule)
+            }
+            if (_selectedDetailTask.value?.id == taskId) {
+                _selectedDetailTask.value = taskService.getTaskItemById(taskId)
+            }
+        }
+    }
+
+    fun deleteReminder(reminderId: String) {
+        viewModelScope.launch {
+            reminderService?.deleteReminder(reminderId)
+        }
     }
 
     private fun loadTagsForDetail(taskId: String) {

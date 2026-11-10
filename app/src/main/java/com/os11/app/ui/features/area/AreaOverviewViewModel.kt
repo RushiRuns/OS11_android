@@ -11,6 +11,8 @@ import com.os11.app.service.task.TaskService
 import com.os11.app.ui.features.task.TaskTreeFlattener
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.domain.id.DeterministicIds
+import com.os11.domain.result.onFailure
+import com.os11.domain.result.onSuccess
 import com.os11.domain.time.Clock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.toImmutableList
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -43,24 +46,19 @@ class AreaOverviewViewModel @Inject constructor(
     val areaId: String = checkNotNull(savedStateHandle["areaId"])
     private val workspaceId = DeterministicIds.defaultWorkspaceId()
 
-    private val _areaItem = MutableStateFlow<AreaItem?>(null)
-    val areaItem: StateFlow<AreaItem?> = _areaItem.asStateFlow()
+    // Observed, not loaded once, so a rename or color change shows straight away.
+    private val areaFlow = areaService.observeAreaItems(workspaceId).map { areas -> areas.find { it.id == areaId } }
 
-    init {
-        loadArea()
-    }
+    private val _message = MutableStateFlow<String?>(null)
 
-    private fun loadArea() {
-        viewModelScope.launch {
-            _areaItem.value = areaService.getAreaItem(areaId)
-        }
-    }
+    /** Why the last edit or delete was refused, or null. Cleared with [clearMessage]. */
+    val message: StateFlow<String?> = _message.asStateFlow()
 
     private val projectsFlow = projectService.observeProjectItemsByArea(areaId)
     private val areaTasksFlow = taskService.observeTasksByArea(areaId)
 
     val uiState: StateFlow<AreaOverviewUiState> = combine(
-        _areaItem,
+        areaFlow,
         projectsFlow,
         areaTasksFlow,
     ) { area, projects, areaTasks ->
@@ -111,28 +109,22 @@ class AreaOverviewViewModel @Inject constructor(
         }
     }
 
-    fun editTask(id: String, title: String, notes: String?, dueDate: String?, priority: Int) {
+    fun updateArea(name: String, icon: String?, color: String?) {
         viewModelScope.launch {
-            taskService.editTask(
-                id = id,
-                title = title,
-                notes = notes,
-                dueDate = dueDate,
-                priority = priority,
-            )
+            areaService.updateArea(areaId, name, icon, color).onFailure { _message.value = it.userMessage() }
         }
     }
 
-    fun trashTask(id: String) {
+    /** Deletes this area if it is empty and not the last one; [onDeleted] runs only when it was deleted. */
+    fun deleteArea(onDeleted: () -> Unit) {
         viewModelScope.launch {
-            taskService.trashTask(id)
+            areaService.deleteArea(areaId)
+                .onSuccess { onDeleted() }
+                .onFailure { _message.value = it.userMessage() }
         }
     }
 
-    fun addSubtask(parentId: String, title: String) {
-        if (title.isBlank()) return
-        viewModelScope.launch {
-            taskService.addSubtask(parentId, title.trim())
-        }
+    fun clearMessage() {
+        _message.value = null
     }
 }

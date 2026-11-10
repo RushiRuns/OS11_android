@@ -136,29 +136,4 @@ class PlannedViewModel @Inject constructor(
             )
         }
     }
-
-    fun editTask(id: String, title: String, notes: String?, dueDate: String?, priority: Int) {
-        viewModelScope.launch {
-            taskService.editTask(
-                id = id,
-                title = title,
-                notes = notes,
-                dueDate = dueDate,
-                priority = priority,
-            )
-        }
-    }
-
-    fun trashTask(id: String) {
-        viewModelScope.launch {
-            taskService.trashTask(id)
-        }
-    }
-
-    fun addSubtask(parentId: String, title: String) {
-        if (title.isBlank()) return
-        viewModelScope.launch {
-            taskService.addSubtask(parentId, title.trim())
-        }
-    }
 }

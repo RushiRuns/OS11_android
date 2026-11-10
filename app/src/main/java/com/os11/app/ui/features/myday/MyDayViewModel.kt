@@ -134,10 +134,10 @@ class MyDayViewModel @Inject constructor(
         )
     }
         .stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = MyDayUiState(isLoading = true),
-    )
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = MyDayUiState(isLoading = true),
+        )
 
     fun toggleSuggestionsExpanded() {
         isSuggestionsExpandedState.value = !isSuggestionsExpandedState.value
@@ -190,31 +190,6 @@ class MyDayViewModel @Inject constructor(
     fun toggleStar(taskId: String) {
         viewModelScope.launch {
             taskService.toggleStar(taskId)
-        }
-    }
-
-    fun editTask(id: String, title: String, notes: String?, dueDate: String?, priority: Int) {
-        viewModelScope.launch {
-            taskService.editTask(
-                id = id,
-                title = title,
-                notes = notes,
-                dueDate = dueDate,
-                priority = priority,
-            )
-        }
-    }
-
-    fun trashTask(id: String) {
-        viewModelScope.launch {
-            taskService.trashTask(id)
-        }
-    }
-
-    fun addSubtask(parentId: String, title: String) {
-        if (title.isBlank()) return
-        viewModelScope.launch {
-            taskService.addSubtask(parentId, title.trim())
         }
     }
 }

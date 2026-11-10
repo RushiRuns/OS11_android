@@ -147,15 +147,99 @@ class ProjectService @Inject constructor(
         }
     }
 
+    /** Renames a project and sets its icon and color. [icon] and [color] null clear them. */
+    suspend fun updateProject(id: String, name: String, icon: String?, color: String?): AppResult<UndoToken> =
+        withContext(ioDispatcher) {
+            if (name.trim().isEmpty()) {
+                return@withContext AppResult.err(AppError.Validation("name", "Project name cannot be blank"))
+            }
+            try {
+                val existing = projectRepository.getById(id)
+                    ?: return@withContext AppResult.err(AppError.NotFound)
+
+                projectRepository.save(
+                    existing.copy(
+                        name = name.trim(),
+                        icon = icon?.trim()?.ifEmpty { null },
+                        color = color,
+                        updatedAt = clock.nowIso(),
+                    ),
+                )
+                val token = undoManager.registerUndo("Project updated") {
+                    projectRepository.save(existing)
+                    AppResult.ok(Unit)
+                }
+                AppResult.ok(token)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppResult.err(AppError.Unexpected(e))
+            }
+        }
+
+    /** Moves a project to [areaId]; its open tasks follow it into the new area, as on the desktop. */
+    suspend fun moveProjectToArea(id: String, areaId: String?): AppResult<UndoToken> = withContext(ioDispatcher) {
+        try {
+            val existing = projectRepository.getById(id)
+                ?: return@withContext AppResult.err(AppError.NotFound)
+
+            val now = clock.nowIso()
+            val tasks = taskRepository.observeByProjectSlim(id).first().mapNotNull { taskRepository.getById(it.id) }
+            projectRepository.save(existing.copy(areaId = areaId, updatedAt = now))
+            tasks.forEach { taskRepository.saveTask(it.copy(areaId = areaId, updatedAt = now)) }
+
+            val token = undoManager.registerUndo("Project moved") {
+                projectRepository.save(existing)
+                tasks.forEach { original ->
+                    taskRepository.getById(original.id)?.let { current ->
+                        taskRepository.saveTask(current.copy(areaId = original.areaId, updatedAt = clock.nowIso()))
+                    }
+                }
+                AppResult.ok(Unit)
+            }
+            AppResult.ok(token)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppResult.err(AppError.Unexpected(e))
+        }
+    }
+
+    /**
+     * Deletes a project. Its tasks are not lost: they go to Trash, as on the desktop. Deleting the project also
+     * removes its sections and milestones, so Undo puts back the project, its sections and milestones, and every task
+     * with its old project, section and trash state.
+     */
     suspend fun deleteProject(id: String): AppResult<UndoToken> = withContext(ioDispatcher) {
         try {
             val existing = projectRepository.getById(id)
                 ?: return@withContext AppResult.err(AppError.NotFound)
 
+            val sections = sectionRepository.getByProject(id)
+            val milestones = milestoneRepository.observeByProject(id).first()
+            val tasks = taskRepository.observeByProjectSlim(id).first().mapNotNull { taskRepository.getById(it.id) }
+
+            tasks.forEach { taskRepository.trashTask(it.id) }
             projectRepository.delete(id)
 
             val token = undoManager.registerUndo("Project deleted") {
                 projectRepository.save(existing)
+                sections.forEach { sectionRepository.save(it) }
+                milestones.forEach { milestoneRepository.save(it) }
+                tasks.forEach { original ->
+                    // The project's delete cleared each task's project and section; put them back with the old state.
+                    taskRepository.getById(original.id)?.let { current ->
+                        taskRepository.saveTask(
+                            current.copy(
+                                projectId = original.projectId,
+                                sectionId = original.sectionId,
+                                isTrashed = original.isTrashed,
+                                trashedAt = original.trashedAt,
+                                updatedAt = clock.nowIso(),
+                            ),
+                        )
+                    }
+                }
                 AppResult.ok(Unit)
             }
             AppResult.ok(token)

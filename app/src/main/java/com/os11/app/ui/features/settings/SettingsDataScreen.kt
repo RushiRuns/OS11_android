@@ -413,8 +413,8 @@ fun SettingsDataScreen(
                 }
 
                 Text(
-                    text = "Per SCHEMA.md, exactly 7 settings keys travel across devices during sync. " +
-                        "All other preferences are strictly device-local.",
+                    text = "When sync is on, only these ${TrackedWriter.SYNCED_SETTINGS_ALLOWLIST.size} " +
+                        "settings are shared between your devices. Every other preference stays on this device.",
                     style = type.meta.copy(color = colors.textSecondary),
                 )
 

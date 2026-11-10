@@ -538,30 +538,10 @@ class TaskService @Inject constructor(
             val existing = taskRepository.getById(id)
                 ?: return@withContext AppResult.err(AppError.NotFound)
 
-            val previousArea = existing.areaId
-            val previousProject = existing.projectId
-            val previousSection = existing.sectionId
+            val previous = linkedMapOf<String, TaskPlacement>()
+            placeTask(existing.id, areaId, projectId, sectionId, clock.nowIso(), previous, detachFromParent = true)
 
-            val updated = existing.copy(
-                areaId = areaId,
-                projectId = projectId,
-                sectionId = sectionId,
-                updatedAt = clock.nowIso(),
-            )
-            taskRepository.saveTask(updated)
-
-            val token = undoManager.registerUndo(description = "Task moved") {
-                val current = taskRepository.getById(id) ?: return@registerUndo AppResult.err(AppError.NotFound)
-                taskRepository.saveTask(
-                    current.copy(
-                        areaId = previousArea,
-                        projectId = previousProject,
-                        sectionId = previousSection,
-                        updatedAt = clock.nowIso(),
-                    ),
-                )
-                AppResult.ok(Unit)
-            }
+            val token = undoManager.registerUndo(description = "Task moved") { restorePlacements(previous) }
             AppResult.ok(token)
         } catch (e: CancellationException) {
             throw e
@@ -579,6 +559,78 @@ class TaskService @Inject constructor(
             projectId = existing.projectId,
             sectionId = sectionId,
         )
+    }
+
+    /** Where a task was before a move: enough to put it, and its place in the hierarchy, back. */
+    private data class TaskPlacement(
+        val areaId: String?,
+        val projectId: String?,
+        val sectionId: String?,
+        val parentTaskId: String?,
+    )
+
+    /**
+     * Puts [id] in the given place and takes its subtasks, at any depth, along with it. A task moved on its own to
+     * another area or project leaves its parent ([detachFromParent]), as on the desktop. [previous] collects where
+     * each touched task was, for Undo; a task already in it has been handled in this move.
+     */
+    @Suppress("LongParameterList")
+    private suspend fun placeTask(
+        id: String,
+        areaId: String?,
+        projectId: String?,
+        sectionId: String?,
+        now: String,
+        previous: MutableMap<String, TaskPlacement>,
+        detachFromParent: Boolean,
+    ) {
+        if (id in previous) return
+        val task = taskRepository.getById(id) ?: return
+        var parentId = task.parentTaskId
+        if (detachFromParent && parentId != null) {
+            val parent = taskRepository.getById(parentId)
+            if (parent != null && (parent.areaId != areaId || parent.projectId != projectId)) parentId = null
+        }
+        previous[id] = TaskPlacement(task.areaId, task.projectId, task.sectionId, task.parentTaskId)
+        taskRepository.saveTask(
+            task.copy(
+                areaId = areaId,
+                projectId = projectId,
+                sectionId = sectionId,
+                parentTaskId = parentId,
+                updatedAt = now,
+            ),
+        )
+        for (child in taskRepository.getSubtasks(id)) {
+            placeTask(child.id, areaId, projectId, sectionId, now, previous, detachFromParent = false)
+        }
+    }
+
+    private suspend fun hasSelectedAncestor(id: String, selected: Set<String>): Boolean {
+        var parentId = taskRepository.getById(id)?.parentTaskId
+        var steps = 0
+        while (parentId != null && steps < MAX_PARENT_DEPTH) {
+            if (parentId in selected) return true
+            parentId = taskRepository.getById(parentId)?.parentTaskId
+            steps++
+        }
+        return false
+    }
+
+    private suspend fun restorePlacements(previous: Map<String, TaskPlacement>): AppResult<Unit> {
+        for ((id, placement) in previous) {
+            val task = taskRepository.getById(id) ?: continue
+            taskRepository.saveTask(
+                task.copy(
+                    areaId = placement.areaId,
+                    projectId = placement.projectId,
+                    sectionId = placement.sectionId,
+                    parentTaskId = placement.parentTaskId,
+                    updatedAt = clock.nowIso(),
+                ),
+            )
+        }
+        return AppResult.ok(Unit)
     }
 
     suspend fun updateDueDate(id: String, dueDate: String?, dueTime: String? = null): AppResult<UndoToken> {
@@ -899,34 +951,15 @@ class TaskService @Inject constructor(
         }
         try {
             val now = clock.nowIso()
-            val previousLocations = mutableMapOf<String, Triple<String?, String?, String?>>()
+            val previous = linkedMapOf<String, TaskPlacement>()
+            val selected = taskIds.toSet()
             for (id in taskIds) {
-                val task = taskRepository.getById(id) ?: continue
-                previousLocations[id] = Triple(task.areaId, task.projectId, task.sectionId)
-                val updated = task.copy(
-                    areaId = areaId,
-                    projectId = projectId,
-                    sectionId = sectionId,
-                    updatedAt = now,
-                )
-                taskRepository.saveTask(updated)
+                // A task whose parent (or grandparent) is also selected travels with that parent, so skip it here.
+                if (hasSelectedAncestor(id, selected)) continue
+                placeTask(id, areaId, projectId, sectionId, now, previous, detachFromParent = true)
             }
-            val token = undoManager.registerUndo(
-                description = "${previousLocations.size} tasks moved",
-            ) {
-                for ((id, prev) in previousLocations) {
-                    val task = taskRepository.getById(id) ?: continue
-                    taskRepository.saveTask(
-                        task.copy(
-                            areaId = prev.first,
-                            projectId = prev.second,
-                            sectionId = prev.third,
-                            updatedAt = clock.nowIso(),
-                        ),
-                    )
-                }
-                AppResult.ok(Unit)
-            }
+            val moved = taskIds.count { it in previous }
+            val token = undoManager.registerUndo(description = "$moved tasks moved") { restorePlacements(previous) }
             AppResult.ok(token)
         } catch (e: CancellationException) {
             throw e
@@ -1030,5 +1063,6 @@ class TaskService @Inject constructor(
         const val MAX_DAY_MINUTES = 1440
         const val SNAP_INTERVAL_MIN = 15
         const val SNAP_ROUNDING_OFFSET_MIN = 7
+        private const val MAX_PARENT_DEPTH = 64
     }
 }

@@ -33,6 +33,8 @@ data class BrowseUiState(
     val looseProjects: List<ProjectItem> = emptyList(),
     val tags: List<TagItem> = emptyList(),
     val projectTaskCounts: Map<String, Int> = emptyMap(),
+    /** Every open task, whatever list it is in: what the All Tasks screen shows. */
+    val allTasksCount: Int = 0,
     val enabledModules: Set<String> = emptySet(),
     val showCreateAreaDialog: Boolean = false,
     val showCreateProjectDialog: Boolean = false,
@@ -129,6 +131,7 @@ class BrowseViewModel @Inject constructor(
             looseProjects = looseProjects.toImmutableList(),
             tags = data.tags.toImmutableList(),
             projectTaskCounts = projectTaskCounts,
+            allTasksCount = activeTasks.size,
             enabledModules = data.enabledModules,
             showCreateAreaDialog = showAreaDlg,
             showCreateProjectDialog = showProjDlg,

@@ -37,6 +37,7 @@ Each of these exists exactly once. A second copy is a bug.
 | Secret storage | `SecretStore` |
 | Error mapping to user messages | `AppError.toMessage()` |
 | Debounced saving of typed text | `DebouncedDraft` / `rememberDebouncedDraft` |
+| Task detail sheet, actions sheet and single-task date picker on a task screen | `TaskInteractionHost` (screen gets `rememberTaskInteractions`, calls `openDetail` / `openActions` / `openDatePicker`) |
 
 ---
 
@@ -225,6 +226,15 @@ Record query methods here as they are written, grouped by repository, so a new q
 |---|---|---|---|---|
 | `DebouncedDraft`, `rememberDebouncedDraft` | `ui/components/DebouncedDraft.kt` | Save typed text once, 400 ms after typing stops, and flush immediately when the editor leaves composition. Use for any text field that writes to the database | - | Built |
 | `PerfDataSeeder` | `platform/startup/PerfDataSeeder.kt` | Seeds about 2,000 realistic tasks through `TrackedWriter` on first launch of the `perf` build only (`BuildConfig.PERF_SEED`) | - | Built |
+| `TaskInteractionHost`, `TaskInteractions`, `rememberTaskInteractions`, `TaskInteractionContent` | `ui/features/task/TaskInteractionHost.kt` | One place that draws the task detail sheet, the long-press actions sheet and the single-task date picker, and forwards their actions to `TaskViewModel` (ADR-A14). A screen creates `rememberTaskInteractions(viewModel)`, calls `openDetail` / `openActions` / `openDatePicker` from its rows, and draws `TaskInteractionHost(...)` once. `TaskInteractionContent` is the stateless half (previews and tests). All eleven task screens use it (Inbox, My Day, Planned, Project, Area, Important, All Tasks, Completed, Bucket, Tag detail, Search). Pass `onSkipOccurrence` to offer "Skip this occurrence"; `supportsSelection = true` only on a screen with a multi-select bar; `visibleTasks` is the on-screen order, which Indent uses to find the row above | P2.1 | Done |
+| `ReminderChoice`, `ReminderPresets`, `ReminderItem.toUiModel` | `ui/features/task/ReminderChoice.kt` | Turns "in 1 hour", "tomorrow 9 AM" or a picked date and time into the stored UTC instant (pure: caller passes now and the zone; refuses past times) and formats a stored instant for display | P2.2 | Done |
+| `RecurrenceRules`, `RecurrenceUnit`, `RecurrencePickerSheet` | `ui/features/task/RecurrenceRules.kt`, `RecurrencePickerSheet.kt` | Builds and reads the simple repeat rules (`FREQ=...;INTERVAL=n`) and shows plain-word labels; the sheet picks a preset or a custom "every N units" | P2.3 | Done |
+| `MoveTarget`, `MoveTargets`, `MoveToSheet` | `ui/features/task/MoveTarget.kt`, `MoveToSheet.kt` | The "Move to" list (Inbox, areas, their projects, search) and its bottom sheet; opened by `TaskInteractions.openMovePicker(ids)` | P2.4 | Done |
+| `WaitingOnSheet` | `ui/features/task/WaitingOnSheet.kt` | Asks who a task is waiting on and when to follow up | P2.5 | Done |
+| `LocalNavigateToRoute` | `ui/navigation/LocalNavigation.kt` | Lets a shared component open a screen without every screen passing a callback; provided by `OS11NavHost` | P2.6 | Done |
+| `OSEditEntityDialog`, `OSConfirmDialog`, `OS_ENTITY_COLORS` | `ui/components/OSEntityDialogs.kt` | Name, icon and color editor for an area or project; a confirm dialog for deletes | P2.8 | Done |
+| `OSMicIcon` | `ui/components/OSMicIcon.kt` | A microphone icon drawn in code (the core icon set has none; the extended set is a large dependency) | P2.7 | Done |
+| `NewTaskDialog` | `ui/features/project/ProjectSectionDialogs.kt` | Asks for the name of a new task | P2.7 | Done |
 
 **`PerfDataSeeder` is not a second `SeedGenerator`.** `SeedGenerator` (`data/seed/`) bulk-inserts through the DAOs for
 tests and benchmarks: it creates no sync clocks or outbox rows and uses fixed October dates. `PerfDataSeeder` goes through

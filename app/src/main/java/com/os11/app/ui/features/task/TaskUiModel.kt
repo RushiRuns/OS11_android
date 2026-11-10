@@ -19,6 +19,7 @@ data class TaskUiModel(
     val title: String,
     val isCompleted: Boolean = false,
     val isStarred: Boolean = false,
+    val isInMyDay: Boolean = false,
     val priority: Int = 0,
     val dueDate: String? = null,
     val dueTime: String? = null,

@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.os11.app.ui.components.OSButton
 import com.os11.app.ui.components.OSChip
 import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSMicIcon
 import com.os11.app.ui.components.OSSheet
 import com.os11.app.ui.components.OSTextField
 import com.os11.app.ui.components.ParsePreviewChips
@@ -148,7 +148,7 @@ fun QuickAddSheet(
                             modifier = Modifier.size(36.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Default.PlayArrow,
+                                imageVector = OSMicIcon,
                                 contentDescription = null,
                                 tint = colors.accent,
                             )

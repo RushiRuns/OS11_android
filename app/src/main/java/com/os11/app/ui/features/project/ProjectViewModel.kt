@@ -3,6 +3,7 @@ package com.os11.app.ui.features.project
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.os11.app.service.area.AreaItem
 import com.os11.app.service.area.AreaService
 import com.os11.app.service.project.ProjectItem
 import com.os11.app.service.project.ProjectService
@@ -142,31 +143,6 @@ class ProjectViewModel @Inject constructor(
         }
     }
 
-    fun editTask(id: String, title: String, notes: String?, dueDate: String?, priority: Int) {
-        viewModelScope.launch {
-            taskService.editTask(
-                id = id,
-                title = title,
-                notes = notes,
-                dueDate = dueDate,
-                priority = priority,
-            )
-        }
-    }
-
-    fun trashTask(id: String) {
-        viewModelScope.launch {
-            taskService.trashTask(id)
-        }
-    }
-
-    fun addSubtask(parentId: String, title: String) {
-        if (title.isBlank()) return
-        viewModelScope.launch {
-            taskService.addSubtask(parentId, title.trim())
-        }
-    }
-
     fun moveTaskToSection(taskId: String, sectionId: String?) {
         viewModelScope.launch {
             taskService.moveTaskToSection(taskId, sectionId)
@@ -259,6 +235,33 @@ class ProjectViewModel @Inject constructor(
     fun updateProjectStatus(status: String) {
         viewModelScope.launch {
             projectService.updateProjectStatus(projectId, status)
+        }
+    }
+
+    /** The areas a project can be moved to. */
+    val areas: StateFlow<List<AreaItem>> = areaService.observeAreaItems(workspaceId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    fun updateProject(name: String, icon: String?, color: String?) {
+        viewModelScope.launch {
+            projectService.updateProject(projectId, name, icon, color)
+                .onFailure { errorMessage.value = it.userMessage() }
+        }
+    }
+
+    fun moveToArea(areaId: String?) {
+        viewModelScope.launch {
+            projectService.moveProjectToArea(projectId, areaId)
+                .onFailure { errorMessage.value = it.userMessage() }
+        }
+    }
+
+    /** Deletes this project (its tasks go to Trash); [onDeleted] runs once it is gone so the screen can close. */
+    fun deleteProject(onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            projectService.deleteProject(projectId)
+                .onSuccess { onDeleted() }
+                .onFailure { errorMessage.value = it.userMessage() }
         }
     }
 

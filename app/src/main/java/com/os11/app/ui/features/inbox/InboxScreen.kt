@@ -133,7 +133,7 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
                 onSelectAllToggle = { viewModel.toggleSelectAll(tasks.map { it.id }) },
                 onComplete = { viewModel.bulkComplete(true) },
                 onSetDate = { showBulkDatePicker = true },
-                onMove = { /* Move handled via container picker */ },
+                onMove = { interactions.openMovePicker(selectedTaskIds.toList()) },
                 onTag = { showBulkTagPicker = true },
                 onPriority = { showBulkPriorityPicker = true },
                 onTrash = { viewModel.bulkTrash() },

@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.os11.app.BuildConfig
 import com.os11.app.service.undo.UndoManager
 import com.os11.app.ui.components.OSGlassMenu
 import com.os11.app.ui.components.OSIconButton
@@ -290,7 +291,7 @@ fun OS11AppShell(
         OSSheet(onDismissRequest = { showProfileMenu = false }) {
             Box(modifier = Modifier.padding(spacing.s4)) {
                 OSGlassMenu(
-                    items = listOf(
+                    items = listOfNotNull(
                         OSMenuItem(
                             title = "Dashboard",
                             onClick = {
@@ -347,13 +348,18 @@ fun OS11AppShell(
                                 navController.navigate(OS11Route.Onboarding)
                             },
                         ),
-                        OSMenuItem(
-                            title = "Component Gallery (Debug)",
-                            onClick = {
-                                showProfileMenu = false
-                                navController.navigate(OS11Route.Gallery)
-                            },
-                        ),
+                        // The component gallery is a developer tool; it is not shown in release or perf builds.
+                        if (BuildConfig.DEBUG) {
+                            OSMenuItem(
+                                title = "Component Gallery (Debug)",
+                                onClick = {
+                                    showProfileMenu = false
+                                    navController.navigate(OS11Route.Gallery)
+                                },
+                            )
+                        } else {
+                            null
+                        },
                     ),
                 )
             }

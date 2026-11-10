@@ -31,6 +31,7 @@ fun ProjectCalendarView(
     onTaskClick: (TaskUiModel) -> Unit,
     onTaskLongClick: (TaskUiModel) -> Unit,
     onToggleStar: (taskId: String) -> Unit,
+    onTaskWhen: (taskId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = OS11Theme.colors
@@ -91,6 +92,7 @@ fun ProjectCalendarView(
                         onClick = { onTaskClick(task) },
                         onLongClick = { onTaskLongClick(task) },
                         onStarClick = { onToggleStar(task.id) },
+                        onWhenClick = { onTaskWhen(task.id) },
                     )
                 }
             }

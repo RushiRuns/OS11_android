@@ -16,9 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -30,11 +27,11 @@ import com.os11.app.service.project.ProjectService
 import com.os11.app.service.task.TaskService
 import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIconButton
-import com.os11.app.ui.features.task.TaskActionsSheet
-import com.os11.app.ui.features.task.TaskDetailSheet
+import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.TaskTreeFlattener
 import com.os11.app.ui.features.task.TaskUiModel
+import com.os11.app.ui.features.task.rememberTaskInteractions
 import com.os11.app.ui.theme.OS11Theme
 import com.os11.domain.id.DeterministicIds
 import com.os11.domain.time.Clock
@@ -72,10 +69,10 @@ class CompletedViewModel @Inject constructor(
         ).toImmutableList()
     }
         .stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = emptyList(),
-    )
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = emptyList(),
+        )
 
     fun uncompleteTask(taskId: String) {
         viewModelScope.launch { taskService.setCompleted(taskId, false) }
@@ -83,27 +80,6 @@ class CompletedViewModel @Inject constructor(
 
     fun toggleStar(taskId: String) {
         viewModelScope.launch { taskService.toggleStar(taskId) }
-    }
-
-    fun editTask(id: String, title: String, notes: String?, dueDate: String?, priority: Int) {
-        viewModelScope.launch {
-            taskService.editTask(
-                id = id,
-                title = title,
-                notes = notes,
-                dueDate = dueDate,
-                priority = priority,
-            )
-        }
-    }
-
-    fun trashTask(id: String) {
-        viewModelScope.launch { taskService.trashTask(id) }
-    }
-
-    fun addSubtask(parentId: String, title: String) {
-        if (title.isBlank()) return
-        viewModelScope.launch { taskService.addSubtask(parentId, title.trim()) }
     }
 }
 
@@ -119,8 +95,7 @@ fun CompletedScreen(
     val spacing = OS11Theme.spacing
     val type = OS11Theme.type
 
-    var selectedTaskForDetail by remember { mutableStateOf<TaskUiModel?>(null) }
-    var selectedTaskForActions by remember { mutableStateOf<TaskUiModel?>(null) }
+    val interactions = rememberTaskInteractions()
 
     Column(
         modifier = modifier
@@ -165,8 +140,8 @@ fun CompletedScreen(
                     TaskRow(
                         task = task,
                         onCompletedChange = { viewModel.uncompleteTask(task.id) },
-                        onClick = { selectedTaskForDetail = task },
-                        onLongClick = { selectedTaskForActions = task },
+                        onClick = { interactions.openDetail(task.id) },
+                        onLongClick = { interactions.openActions(task) },
                         onStarClick = { viewModel.toggleStar(task.id) },
                     )
                 }
@@ -174,56 +149,5 @@ fun CompletedScreen(
         }
     }
 
-    selectedTaskForDetail?.let { task ->
-        TaskDetailSheet(
-            title = task.title,
-            notes = null,
-            dueDate = task.dueDate,
-            dueTime = task.dueTime,
-            priority = task.priority,
-            isCompleted = task.isCompleted,
-            subtasks = emptyList(),
-            onTitleChange = { viewModel.editTask(task.id, it, null, task.dueDate, task.priority) },
-            onNotesChange = { viewModel.editTask(task.id, task.title, it, task.dueDate, task.priority) },
-            onDueDateChange = { viewModel.editTask(task.id, task.title, null, it, task.priority) },
-            onPriorityChange = { viewModel.editTask(task.id, task.title, null, task.dueDate, it) },
-            onCompletedChange = { completed ->
-                if (!completed) viewModel.uncompleteTask(task.id)
-            },
-            onAddSubtask = { viewModel.addSubtask(task.id, it) },
-            onSubtaskCompletedChange = { _, _ -> },
-            onDismissRequest = { selectedTaskForDetail = null },
-        )
-    }
-
-    selectedTaskForActions?.let { task ->
-        TaskActionsSheet(
-            task = task,
-            onDismissRequest = { selectedTaskForActions = null },
-            onToggleCompleted = { viewModel.uncompleteTask(task.id) },
-            onToggleStarred = { viewModel.toggleStar(task.id) },
-            onEdit = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onChangeDate = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onAddSubtask = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onDuplicate = {
-                selectedTaskForActions = null
-            },
-            onIndent = { },
-            onOutdent = { },
-            onPromote = { },
-            onTrash = {
-                selectedTaskForActions = null
-                viewModel.trashTask(task.id)
-            },
-        )
-    }
+    TaskInteractionHost(interactions = interactions, visibleTasks = tasks)
 }

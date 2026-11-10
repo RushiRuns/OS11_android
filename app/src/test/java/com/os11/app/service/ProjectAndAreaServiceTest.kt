@@ -16,8 +16,10 @@ import com.os11.domain.result.AppResult
 import com.os11.domain.time.TestClock
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -54,6 +56,8 @@ class ProjectAndAreaServiceTest {
         )
         areaService = AreaService(
             areaRepository = areaRepository,
+            projectRepository = projectRepository,
+            taskRepository = taskRepository,
             undoManager = undoManager,
             clock = clock,
             idGenerator = idGenerator,
@@ -95,6 +99,9 @@ class ProjectAndAreaServiceTest {
             updatedAt = clock.nowIso(),
         )
         coEvery { projectRepository.getById("proj-1") } returns project
+        // Deleting reads the project's tasks and milestones first so Undo can put them back.
+        every { taskRepository.observeByProjectSlim("proj-1") } returns flowOf(emptyList())
+        every { milestoneRepository.observeByProject("proj-1") } returns flowOf(emptyList())
 
         val result = projectService.deleteProject("proj-1")
         assertTrue(result.isOk)

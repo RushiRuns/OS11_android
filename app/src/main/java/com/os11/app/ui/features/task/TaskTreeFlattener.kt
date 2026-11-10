@@ -96,6 +96,7 @@ object TaskTreeFlattener {
             title = task.title,
             isCompleted = task.isCompleted,
             isStarred = task.isStarred,
+            isInMyDay = task.myDayDate != null && task.myDayDate == context.todayIso,
             priority = task.priority,
             dueDate = task.dueDate,
             dueTime = task.dueTime,

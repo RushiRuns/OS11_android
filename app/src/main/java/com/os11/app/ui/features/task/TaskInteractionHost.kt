@@ -18,6 +18,8 @@ import com.os11.app.service.attachment.AttachmentItem
 import com.os11.app.service.tag.TagItem
 import com.os11.app.service.task.TaskItem
 import com.os11.app.ui.components.OSDatePickerSheet
+import com.os11.app.ui.navigation.LocalNavigateToRoute
+import com.os11.app.ui.navigation.OS11Route
 import com.os11.app.ui.theme.OS11Theme
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -41,8 +43,31 @@ class TaskInteractions internal constructor(internal val viewModel: TaskViewMode
 
     fun toggleStarred(task: TaskUiModel) = viewModel.toggleStarred(task.id, task.isStarred)
 
+    internal var moveTaskIds by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    internal var waitingTask by mutableStateOf<TaskUiModel?>(null)
+        private set
+
+    fun openWaitingPicker(task: TaskUiModel) {
+        waitingTask = task
+    }
+
+    internal fun closeWaitingPicker() {
+        waitingTask = null
+    }
+
     fun openDatePicker(taskId: String) {
         datePickerTaskId = taskId
+    }
+
+    /** Opens "Move to" for [taskIds]: one task from a row, or the whole selection from a bulk bar. */
+    fun openMovePicker(taskIds: List<String>) {
+        moveTaskIds = taskIds
+    }
+
+    internal fun closeMovePicker() {
+        moveTaskIds = emptyList()
     }
 
     internal fun closeDatePicker() {
@@ -64,9 +89,13 @@ data class TaskInteractionState(
     val detailSubtasks: ImmutableList<TaskUiModel> = persistentListOf(),
     val detailTags: ImmutableList<TagItem> = persistentListOf(),
     val detailAttachments: ImmutableList<AttachmentItem> = persistentListOf(),
+    val detailReminders: ImmutableList<ReminderUiModel> = persistentListOf(),
     val allTags: ImmutableList<TagItem> = persistentListOf(),
     val actionsTask: TaskUiModel? = null,
     val datePickerTaskId: String? = null,
+    val waitingTask: TaskUiModel? = null,
+    val moveTaskIds: List<String> = emptyList(),
+    val moveTargets: ImmutableList<MoveTarget> = persistentListOf(MoveTarget.Inbox),
     val supportsSelection: Boolean = false,
     val supportsSkipOccurrence: Boolean = false,
 )
@@ -91,6 +120,9 @@ interface TaskInteractionCallbacks {
     fun onAddLinkAttachment(taskId: String, url: String, title: String?) = Unit
     fun onOpenAttachment(item: AttachmentItem) = Unit
     fun onDeleteAttachment(attachmentId: String) = Unit
+    fun onAddReminder(taskId: String, choice: ReminderChoice) = Unit
+    fun onDeleteReminder(reminderId: String) = Unit
+    fun onRecurrenceRuleChange(taskId: String, rule: String?) = Unit
     fun onCloseDetail() = Unit
 
     // Actions sheet
@@ -106,6 +138,20 @@ interface TaskInteractionCallbacks {
     fun onTrash(taskId: String) = Unit
     fun onSelect(taskId: String) = Unit
     fun onSkipOccurrence(taskId: String) = Unit
+    fun onMove(task: TaskUiModel) = Unit
+    fun onToggleMyDay(task: TaskUiModel) = Unit
+    fun onWaiting(task: TaskUiModel) = Unit
+    fun onSetBucket(taskId: String, bucket: String) = Unit
+    fun onStartPomodoro(task: TaskUiModel) = Unit
+    fun onStartFocusMode(task: TaskUiModel) = Unit
+
+    // Waiting for picker
+    fun onWaitingConfirm(taskId: String, waitingOn: String, followUpInDays: Int?) = Unit
+    fun onWaitingDismiss() = Unit
+
+    // Move to picker
+    fun onMoveTo(taskIds: List<String>, target: MoveTarget) = Unit
+    fun onMovePickerDismiss() = Unit
 
     // Date picker
     fun onDatePicked(taskId: String, dueDate: String?) = Unit
@@ -131,18 +177,22 @@ fun TaskInteractionHost(
     val detailSubtasks by viewModel.detailSubtasks.collectAsStateWithLifecycle()
     val detailTags by viewModel.detailTags.collectAsStateWithLifecycle()
     val detailAttachments by viewModel.detailAttachments.collectAsStateWithLifecycle()
+    val detailReminders by viewModel.detailReminders.collectAsStateWithLifecycle()
     val allTags by viewModel.allTags.collectAsStateWithLifecycle()
     val actionsTask by viewModel.selectedActionsTask.collectAsStateWithLifecycle()
+    val moveTargets by viewModel.moveTargets.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val latestVisibleTasks by rememberUpdatedState(visibleTasks)
     val latestSkipOccurrence by rememberUpdatedState(onSkipOccurrence)
+    val navigate by rememberUpdatedState(LocalNavigateToRoute.current)
     val callbacks = remember(interactions, context) {
         ViewModelCallbacks(
             interactions = interactions,
             context = context,
             visibleTasks = { latestVisibleTasks },
             skipOccurrence = { taskId -> latestSkipOccurrence?.invoke(taskId) },
+            navigate = { route -> navigate(route) },
         )
     }
 
@@ -152,9 +202,13 @@ fun TaskInteractionHost(
             detailSubtasks = detailSubtasks,
             detailTags = detailTags,
             detailAttachments = detailAttachments,
+            detailReminders = detailReminders,
             allTags = allTags,
             actionsTask = actionsTask,
             datePickerTaskId = interactions.datePickerTaskId,
+            waitingTask = interactions.waitingTask,
+            moveTaskIds = interactions.moveTaskIds,
+            moveTargets = moveTargets,
             supportsSelection = supportsSelection,
             supportsSkipOccurrence = onSkipOccurrence != null,
         ),
@@ -178,6 +232,10 @@ fun TaskInteractionContent(state: TaskInteractionState, callbacks: TaskInteracti
             allTags = state.allTags,
             attachments = state.detailAttachments,
             recurrenceRule = detail.recurrenceRule,
+            onRecurrenceRuleChange = { callbacks.onRecurrenceRuleChange(detail.id, it) },
+            reminders = state.detailReminders,
+            onAddReminder = { callbacks.onAddReminder(detail.id, it) },
+            onDeleteReminder = callbacks::onDeleteReminder,
             onTitleChange = { callbacks.onTitleChange(detail.id, it) },
             onNotesChange = { callbacks.onNotesChange(detail.id, it) },
             onDueDateChange = { callbacks.onDueDateChange(detail.id, it) },
@@ -220,6 +278,28 @@ fun TaskInteractionContent(state: TaskInteractionState, callbacks: TaskInteracti
             } else {
                 null
             },
+            onMove = { callbacks.onMove(task) },
+            onToggleMyDay = { callbacks.onToggleMyDay(task) },
+            onWaiting = { callbacks.onWaiting(task) },
+            onSetBucket = { bucket -> callbacks.onSetBucket(task.id, bucket) },
+            onStartPomodoro = if (task.isCompleted) null else ({ callbacks.onStartPomodoro(task) }),
+            onStartFocusMode = if (task.isCompleted) null else ({ callbacks.onStartFocusMode(task) }),
+        )
+    }
+
+    state.waitingTask?.let { task ->
+        WaitingOnSheet(
+            taskTitle = task.title,
+            onConfirm = { name, days -> callbacks.onWaitingConfirm(task.id, name, days) },
+            onDismissRequest = callbacks::onWaitingDismiss,
+        )
+    }
+
+    if (state.moveTaskIds.isNotEmpty()) {
+        MoveToSheet(
+            targets = state.moveTargets,
+            onSelect = { target -> callbacks.onMoveTo(state.moveTaskIds, target) },
+            onDismissRequest = callbacks::onMovePickerDismiss,
         )
     }
 
@@ -237,6 +317,7 @@ private class ViewModelCallbacks(
     private val context: Context,
     private val visibleTasks: () -> List<TaskUiModel>,
     private val skipOccurrence: (String) -> Unit,
+    private val navigate: (OS11Route) -> Unit,
 ) : TaskInteractionCallbacks {
 
     private val viewModel get() = interactions.viewModel
@@ -269,6 +350,12 @@ private class ViewModelCallbacks(
 
     override fun onDeleteAttachment(attachmentId: String) = viewModel.deleteAttachment(attachmentId)
 
+    override fun onAddReminder(taskId: String, choice: ReminderChoice) = viewModel.addReminder(taskId, choice)
+
+    override fun onDeleteReminder(reminderId: String) = viewModel.deleteReminder(reminderId)
+
+    override fun onRecurrenceRuleChange(taskId: String, rule: String?) = viewModel.setRecurrence(taskId, rule)
+
     override fun onCloseDetail() = viewModel.closeDetail()
 
     override fun onCloseActions() = viewModel.closeActions()
@@ -300,6 +387,45 @@ private class ViewModelCallbacks(
     override fun onSelect(taskId: String) = viewModel.enterSelectionMode(taskId)
 
     override fun onSkipOccurrence(taskId: String) = skipOccurrence(taskId)
+
+    override fun onMove(task: TaskUiModel) {
+        viewModel.closeActions()
+        interactions.openMovePicker(listOf(task.id))
+    }
+
+    override fun onMoveTo(taskIds: List<String>, target: MoveTarget) {
+        viewModel.moveTasks(taskIds, target)
+        interactions.closeMovePicker()
+    }
+
+    override fun onMovePickerDismiss() = interactions.closeMovePicker()
+
+    override fun onToggleMyDay(task: TaskUiModel) = viewModel.setInMyDay(task.id, !task.isInMyDay)
+
+    override fun onWaiting(task: TaskUiModel) {
+        if (task.waitingOn != null) {
+            viewModel.clearWaiting(task.id)
+        } else {
+            viewModel.closeActions()
+            interactions.openWaitingPicker(task)
+        }
+    }
+
+    override fun onWaitingConfirm(taskId: String, waitingOn: String, followUpInDays: Int?) {
+        viewModel.setWaiting(taskId, waitingOn, followUpInDays)
+        interactions.closeWaitingPicker()
+    }
+
+    override fun onWaitingDismiss() = interactions.closeWaitingPicker()
+
+    override fun onSetBucket(taskId: String, bucket: String) = viewModel.moveToBucket(taskId, bucket)
+
+    override fun onStartPomodoro(task: TaskUiModel) {
+        viewModel.startPomodoro(task)
+        navigate(OS11Route.Pomodoro)
+    }
+
+    override fun onStartFocusMode(task: TaskUiModel) = navigate(OS11Route.FocusMode(task.id))
 
     override fun onDatePicked(taskId: String, dueDate: String?) {
         viewModel.updateDueDate(taskId, dueDate)

@@ -349,3 +349,19 @@ Things I could not resolve from the docs I had.
 4. The final desktop shell gradient values (the Tokens.kt glow is a placeholder).
 5. Desktop font-size steps in px for sm, md, lg, xl.
 6. Whether `default_view = 'calendar'` is still a view on desktop (the Oct changes mention List, Board, Timeline, Table, with Calendar via Planned).
+
+## Status after Phase 2 (2026-11-10)
+
+What now matches the desktop (all eleven task screens use the same detail and actions sheets):
+
+| Area | Android now | Left to do |
+|---|---|---|
+| Task detail on every screen | Notes, subtasks, tags, attachments, reminders and repeat on My Day, Planned, Project, Area, Important, All Tasks, Completed, Bucket, Tag detail, Search and Inbox | Attachments and notes were checked by opening the sheet; editing them from every screen was not re-tested |
+| Reminders, several per task | Add (in 1 hour, tomorrow 9 AM, any date and time) and delete in the sheet; fired reminders appear in the notification center. The app now asks for the notification permission when the first reminder is added (before, it never asked, so on Android 13+ a reminder never showed) | Without the "exact alarms" access (a system setting the person must allow) Android may deliver a reminder up to about 4 minutes late. Seen on the A142: set for 20:26, delivered about 20:29 |
+| Repeat | Picker: every day, week, month, year, or every N of those (N up to 99); needs a due date; completing a task creates the next copy | "Repeat from completion date" and weekday rules (for example every Monday and Thursday) are not in the picker, although the engine supports them |
+| Move to | Picker with Inbox, areas, projects and search, from the actions sheet and Inbox's bulk bar. A parent takes its subtasks (any depth); a subtask moved alone to another area or project leaves its parent; Undo restores both | None known |
+| GTD actions in the sheet | Add or remove My Day, Waiting for (who, and when to follow up), Anytime, Someday, swipe-left "When" (every list except Completed) | "Waiting on" is plain text, not linked to a contact |
+| Focus | "Start Pomodoro focus" and "Fullscreen Focus Mode" from a task | None known |
+| Areas and projects | Rename, color, emoji icon; move a project to another area (open tasks follow); delete project (tasks go to Trash, Undo restores project, sections, milestones and tasks); delete area only when it is empty and not the last one | Pinning (needs a schema change, Phase 4); icon is typed text, not a picker |
+
+Things that are different on purpose: a deleted project's tasks go to Trash (as on the desktop), so Undo is offered, not a "this cannot be undone" warning.

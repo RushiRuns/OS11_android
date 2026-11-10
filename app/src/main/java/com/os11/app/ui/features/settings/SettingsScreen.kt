@@ -76,7 +76,7 @@ fun SettingsScreen(onNavigate: (OS11Route) -> Unit = {}, modifier: Modifier = Mo
                 )
                 SettingsNavRow(
                     title = "Notifications & Alarms",
-                    subtitle = "Follow-up time, stale days, quiet hours",
+                    subtitle = "Follow-up time, stale days",
                     icon = Icons.Outlined.Notifications,
                     onClick = { onNavigate(OS11Route.SettingsNotifications) },
                 )

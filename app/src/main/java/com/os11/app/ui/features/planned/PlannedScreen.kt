@@ -30,10 +30,10 @@ import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIconButton
 import com.os11.app.ui.components.OSTextField
 import com.os11.app.ui.components.calendar.WeekStrip
-import com.os11.app.ui.features.task.TaskActionsSheet
-import com.os11.app.ui.features.task.TaskDetailSheet
+import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.TaskUiModel
+import com.os11.app.ui.features.task.rememberTaskInteractions
 import com.os11.app.ui.theme.OS11Theme
 import java.time.LocalDate
 
@@ -44,8 +44,7 @@ fun PlannedScreen(modifier: Modifier = Modifier, viewModel: PlannedViewModel = h
     val colors = OS11Theme.colors
     val spacing = OS11Theme.spacing
 
-    var selectedTaskForDetail by remember { mutableStateOf<TaskUiModel?>(null) }
-    var selectedTaskForActions by remember { mutableStateOf<TaskUiModel?>(null) }
+    val interactions = rememberTaskInteractions()
     var quickAddText by remember { mutableStateOf("") }
 
     val activeTargetDate = (state.selectedDate ?: LocalDate.now()).toString()
@@ -123,79 +122,20 @@ fun PlannedScreen(modifier: Modifier = Modifier, viewModel: PlannedViewModel = h
             PlannedTasksContent(
                 state = state,
                 onCompletedChange = { id, comp -> viewModel.setCompleted(id, comp) },
-                onSelectTask = { selectedTaskForDetail = it },
-                onSelectTaskForActions = { selectedTaskForActions = it },
+                onSelectTask = { interactions.openDetail(it.id) },
+                onSelectTaskForActions = interactions::openActions,
                 onToggleStar = { viewModel.toggleStar(it) },
+                onWhen = interactions::openDatePicker,
             )
         }
     }
 
-    // Detail Bottom Sheet
-    selectedTaskForDetail?.let { task ->
-        TaskDetailSheet(
-            title = task.title,
-            notes = null,
-            dueDate = task.dueDate,
-            dueTime = task.dueTime,
-            priority = task.priority,
-            isCompleted = task.isCompleted,
-            subtasks = emptyList(),
-            onTitleChange = { newTitle ->
-                viewModel.editTask(task.id, newTitle, null, task.dueDate, task.priority)
-            },
-            onNotesChange = { newNotes ->
-                viewModel.editTask(task.id, task.title, newNotes, task.dueDate, task.priority)
-            },
-            onDueDateChange = { newDueDate ->
-                viewModel.editTask(task.id, task.title, null, newDueDate, task.priority)
-            },
-            onPriorityChange = { newPriority ->
-                viewModel.editTask(task.id, task.title, null, task.dueDate, newPriority)
-            },
-            onCompletedChange = { completed ->
-                viewModel.setCompleted(task.id, completed)
-            },
-            onAddSubtask = { subtaskTitle ->
-                viewModel.addSubtask(task.id, subtaskTitle)
-            },
-            onSubtaskCompletedChange = { subtaskId, subtaskCompleted ->
-                viewModel.setCompleted(subtaskId, subtaskCompleted)
-            },
-            onDismissRequest = { selectedTaskForDetail = null },
-        )
+    val visibleTasks = if (state.selectedDate != null) {
+        state.filteredTasks
+    } else {
+        state.overdueTasks + state.todayTasks + state.tomorrowTasks + state.upcomingTasks
     }
-
-    // Actions Bottom Sheet
-    selectedTaskForActions?.let { task ->
-        TaskActionsSheet(
-            task = task,
-            onDismissRequest = { selectedTaskForActions = null },
-            onToggleCompleted = { viewModel.setCompleted(task.id, !task.isCompleted) },
-            onToggleStarred = { viewModel.toggleStar(task.id) },
-            onEdit = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onChangeDate = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onAddSubtask = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onDuplicate = {
-                selectedTaskForActions = null
-            },
-            onIndent = { },
-            onOutdent = { },
-            onPromote = { },
-            onTrash = {
-                selectedTaskForActions = null
-                viewModel.trashTask(task.id)
-            },
-        )
-    }
+    TaskInteractionHost(interactions = interactions, visibleTasks = visibleTasks)
 }
 
 @Composable
@@ -228,6 +168,7 @@ private fun PlannedTasksContent(
     onSelectTask: (TaskUiModel) -> Unit,
     onSelectTaskForActions: (TaskUiModel) -> Unit,
     onToggleStar: (String) -> Unit,
+    onWhen: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = OS11Theme.colors
@@ -244,6 +185,7 @@ private fun PlannedTasksContent(
                     onClick = { onSelectTask(task) },
                     onLongClick = { onSelectTaskForActions(task) },
                     onStarClick = { onToggleStar(task.id) },
+                    onWhenClick = { onWhen(task.id) },
                 )
             }
         } else {
@@ -255,6 +197,7 @@ private fun PlannedTasksContent(
                 onSelectTask = onSelectTask,
                 onSelectTaskForActions = onSelectTaskForActions,
                 onToggleStar = onToggleStar,
+                onWhen = onWhen,
             )
             plannedTaskSection(
                 title = "Today",
@@ -264,6 +207,7 @@ private fun PlannedTasksContent(
                 onSelectTask = onSelectTask,
                 onSelectTaskForActions = onSelectTaskForActions,
                 onToggleStar = onToggleStar,
+                onWhen = onWhen,
             )
             plannedTaskSection(
                 title = "Tomorrow",
@@ -273,6 +217,7 @@ private fun PlannedTasksContent(
                 onSelectTask = onSelectTask,
                 onSelectTaskForActions = onSelectTaskForActions,
                 onToggleStar = onToggleStar,
+                onWhen = onWhen,
             )
             plannedTaskSection(
                 title = "Upcoming",
@@ -282,6 +227,7 @@ private fun PlannedTasksContent(
                 onSelectTask = onSelectTask,
                 onSelectTaskForActions = onSelectTaskForActions,
                 onToggleStar = onToggleStar,
+                onWhen = onWhen,
             )
         }
     }
@@ -295,6 +241,7 @@ private fun LazyListScope.plannedTaskSection(
     onSelectTask: (TaskUiModel) -> Unit,
     onSelectTaskForActions: (TaskUiModel) -> Unit,
     onToggleStar: (String) -> Unit,
+    onWhen: (String) -> Unit,
 ) {
     if (tasks.isEmpty()) return
     item(key = "header_$title", contentType = "section_header") {
@@ -315,6 +262,7 @@ private fun LazyListScope.plannedTaskSection(
             onClick = { onSelectTask(task) },
             onLongClick = { onSelectTaskForActions(task) },
             onStarClick = { onToggleStar(task.id) },
+            onWhenClick = { onWhen(task.id) },
         )
     }
 }

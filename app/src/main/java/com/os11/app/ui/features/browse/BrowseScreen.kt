@@ -136,7 +136,7 @@ fun BrowseScreen(
                     add(
                         SmartCardInfo(
                             title = "All Tasks",
-                            count = state.counts.inboxCount + state.counts.plannedCount,
+                            count = state.allTasksCount,
                             icon = Icons.AutoMirrored.Outlined.List,
                             iconTint = colors.textSecondary,
                             route = OS11Route.AllTasks,

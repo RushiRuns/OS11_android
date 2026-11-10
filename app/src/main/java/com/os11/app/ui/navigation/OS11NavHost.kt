@@ -3,6 +3,7 @@ package com.os11.app.ui.navigation
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -41,6 +42,13 @@ fun OS11NavHost(
     modifier: Modifier = Modifier,
     startDestination: OS11Route = OS11Route.MyDay,
 ) {
+    CompositionLocalProvider(LocalNavigateToRoute provides { route -> navController.navigate(route) }) {
+        OS11NavGraph(navController = navController, modifier = modifier, startDestination = startDestination)
+    }
+}
+
+@Composable
+private fun OS11NavGraph(navController: NavHostController, modifier: Modifier, startDestination: OS11Route) {
     // Navigation Compose's default is a 700 ms cross-fade that keeps both screens composed and drawn at once.
     // Instead the old screen leaves immediately and the new one fades in with the token "fast" tween (instant when
     // reduced motion is on), so a tab switch feels instant and only one screen is being drawn.

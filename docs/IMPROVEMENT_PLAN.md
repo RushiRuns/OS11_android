@@ -5,7 +5,7 @@
 > true and has been checked, not when the code is merely written. Update "Last updated" and the checkboxes at the
 > end of every task.
 
-Last updated: 2026-11-10 (Phase 1 done; Phase 2 starting at P2.0)
+Last updated: 2026-11-10 (Phase 1 done; Phase 2 done: every task P2.1 to P2.10 checked on the phone, only the owner's "I have used the app and agree" of Gate 2 is open; next Phase 3; Gate G1 decisions 1-3 recorded in ADR-A15)
 
 ---
 
@@ -150,36 +150,165 @@ no UI caller and Inbox bulk "Move" is `{ }`; swipe-left "When" is wired only in 
       typing fix has no Compose UI test of the sheet's draft and flush wiring, only the `DebouncedDraft` unit tests and a
       phone check; (d) `DebouncedDraft` keeps its draft in `remember`, so an edit still inside its 400 ms window is
       lost if the process is killed, and process death was not tested; (e) no `@Preview` exists for the sheet.)*
-- [ ] **P2.1 Shared task interaction host.** Extract Inbox's detail sheet, actions sheet and pickers into one
+- [x] **P2.1 Shared task interaction host.** Extract Inbox's detail sheet, actions sheet and pickers into one
       composable keyed by task id. Migrate screens one at a time in this order: My Day, Planned, Project, Area,
       Important, All Tasks, Completed, Bucket, Tag detail, Search. Delete the duplicated per-screen code as each
       moves. One commit per screen group.
       *Done when:* on the perf copy, opening a task from each screen shows notes, subtasks, tags and attachments
       exactly as Inbox does, and no screen passes `notes = null`.
-- [ ] **P2.2 Reminders.** Wire add/delete reminder in the sheet to `ReminderService`. Check the notification and
+      *(Result, 2026-11-10: `TaskInteractionHost.kt` serves Inbox and the ten other screens; none passes
+      `notes = null` any more (grep finds only a mapper in `TaskItem.kt`). Each screen's own `selectedTaskFor*` state,
+      its sheet code and the per-screen `editTask` / `trashTask` / `addSubtask` ViewModel functions are deleted. The host
+      also takes an optional `onSkipOccurrence` (Bucket keeps "Skip this occurrence"), shows the task's repeat rule, and
+      exposes `toggleStarred` (the star on Tag detail rows did nothing before). On the perf copy (A142, 2,009 tasks) the
+      detail sheet was opened from My Day, Planned, Project, Area, Important, All Tasks, Completed, Tag detail, Search
+      and a Bucket (Anytime): every one shows Tags, Subtasks, Notes, Reminders, Attachments and Repeat, with real
+      subtasks and tags where the task has them (for example "Subtasks (3)" and 3 tags on "Draft schedule #41" from both
+      My Day and Search). On My Day, long-press opens the actions sheet and "Change date" then Tomorrow then Done moved
+      the task to 2026-11-11 with the "Date scheduled / Undo" snackbar. A task added in the Area screen appeared at once.
+      Not exercised on the phone: Indent, Duplicate and Trash from the non-Inbox screens (same host code as Inbox, which
+      was checked), "Skip this occurrence" (no recurring task in the data; covered by unit tests), the Search screen's
+      actions sheet (Search rows have no long-press). Behaviour changes to know about: Tag detail's "Move to trash" now
+      trashes the task (it used to only remove the tag; tag removal is in the detail sheet); the detail sheet no longer
+      closes itself when a Bucket task is completed. Still open and listed below: reminders (P2.2), repeat editing
+      (P2.3), Move to (P2.4), swipe-left When on every list (P2.5).)*
+- [x] **P2.1a Fix: lists did not update after a write (found while checking P2.1 on the phone).** `TrackedWriter`'s
+      write transaction did not notify Room, so every list kept its old rows until the screen was recreated.
+      *Done when:* a regression test fails without the fix and passes with it, and the phone shows a new task, a star
+      and an indent within a second.
+      *(Result: `LiveQueryUpdatesTest` (3 tests) fails on the writer path and passes after `inTransaction` calls
+      `db.invalidationTracker.refreshAsync()`; on the perf copy the Inbox count rose within 1 s of saving, a star
+      filled within 1 s and an indented row left the list within 1 s. Full suite: 228 tests, only the known
+      `MigrationTest` failure. **Commit still waiting for the user.** The real app on the phone was updated in place at
+      17:29 on 2026-11-10 (release build of the working tree, so it also carries the migrated Inbox; `firstInstallTime`
+      unchanged; Inbox and My Day compared by screenshot before and after: identical). No JSON export was taken first;
+      the owner chose that earlier. The fix itself was not exercised on the real app, to avoid writing to real data.)*
+- [x] **P2.2 Reminders.** Wire add/delete reminder in the sheet to `ReminderService`. Check the notification and
       exact-alarm permission flow.
       *Done when:* a reminder set 2 minutes ahead fires a notification on the phone, and survives an app restart.
-- [ ] **P2.3 Recurrence.** Wire `onRecurrenceRuleChange` with a real picker (daily, weekly, monthly, custom) using the
+      *(Result, 2026-11-10, **checked on the phone** (A142, Android 16, perf copy). FOUND AND FIXED a real bug: the app
+      never asked for the POST_NOTIFICATIONS permission anywhere, so on Android 13+ a reminder was saved but never
+      showed. Adding a reminder now asks (the system prompt appeared and was allowed), and the sheet says "Notifications
+      are off for OS11, so reminders will not appear" with a button to the settings if they stay off. Then: "+ In 1 hour"
+      showed "Tue 10 Nov, 9:17 pm" at 20:17 and Delete removed it; a reminder typed as "today 8:26pm" in the date sheet
+      fired a notification on the `os11_reminders` channel with its 4 action buttons at about 20:29, and the notification
+      center showed "Draft schedule #41: Reminder"; a second reminder (20:38) was set, the app's process was killed with
+      `am kill`, and the notification still arrived at about 20:42 (the alarm started the app). Delivery is late
+      because the perf copy does not have the "exact alarms" special access, so Android used an inexact alarm with a
+      window of 3 to 5 minutes (not changed: it is a system setting for the person to allow; the Reminder Reliability
+      screen explains it). Not tested: a reboot (`BootReceiver` re-arms after one; covered only by earlier work), and
+      force-stopping the app, which Android always treats as cancelling its alarms. The detail sheet's Reminders section
+      now lists the task's reminders (`ReminderService.observeItemsByTask`, new `ReminderItem`) and adds one from "+ In 1
+      hour", "+ Tomorrow 9 AM" or "+ Pick date and time" (the existing date sheet, so any date and a 15-minute time);
+      delete works. The time maths moved out of the composable into `ReminderPresets` (pure, takes "now" and a zone from
+      the clock, so no `Instant.now()` in UI); a time not in the future is refused. Tests: `ReminderChoiceTest` (10),
+      `TaskViewModelReminderTest` (6), host tests. Still to see on the phone: the notification actually arriving, the
+      POST_NOTIFICATIONS and exact-alarm permissions, and a reminder surviving an app restart.)*
+- [x] **P2.3 Recurrence.** Wire `onRecurrenceRuleChange` with a real picker (daily, weekly, monthly, custom) using the
       existing recurrence logic and `recurrence_vectors.json`.
       *Done when:* completing a recurring task creates exactly one next occurrence with the deterministic ID.
-- [ ] **P2.4 Move to.** A "Move to" picker (Inbox, Area, Project) in the actions sheet and the Inbox bulk bar, using
+      *(Result, 2026-11-10, **checked on the phone** (A142, perf copy): "Every week" saved and shown; custom "Every 4
+      weeks" saved and shown; completing that task (dated 2026-11-16) left one new copy dated 2026-12-14, exactly 28 days
+      later, and it kept the task's "waiting on" state. The Repeat row opens `RecurrencePickerSheet`
+      (does not repeat, every day/week/month/year, or custom "every N days/weeks/months/years", N up to 99), saved
+      through `TaskSchedulingService.setRecurrence` / `clearRecurrence` (so Undo works). A repeat needs a due date, so
+      with no date the row says "set a date first". `RecurrenceRules` builds and reads the rules; a test feeds every rule
+      the picker can build to the real `RecurrenceEngine`. Completing a recurring task was already covered by
+      `TaskSchedulingServiceTest` (next copy with the deterministic ID). Not built: "after completion" basis and weekday
+      rules (the service supports the basis; the picker does not offer it yet). Tests: `RecurrenceRulesTest` (8),
+      `TaskViewModelRecurrenceTest` (3), host tests.)*
+- [x] **P2.4 Move to.** A "Move to" picker (Inbox, Area, Project) in the actions sheet and the Inbox bulk bar, using
       `TaskService.moveTask`. Match the desktop's rule that moving a parent cascades its subtasks.
       *Done when:* tasks move and show up in the right list on the phone; unit tests cover subtask cascade.
-- [ ] **P2.5 Scheduling actions everywhere.** Swipe-left "When" on every list; Add/Remove My Day, Waiting For,
+      *(Result, 2026-11-10, **checked on the phone**: "Move to..." from My Day listed Inbox, every area and project and
+      moved "Plan backlog #81" to Health project 3 (the row showed it at once); moving the parent "Draft schedule #41"
+      (3 subtasks) to Work project 2 raised that project's count from 59 to 63, so the subtasks went with it. Found and
+      fixed a real gap first:
+      `TaskService.moveTask` and `bulkMove` moved only the one row, so a parent's subtasks stayed behind. Now, as on the
+      desktop, a parent takes all its subtasks (any depth) along, a subtask moved alone to another area or project leaves
+      its parent, bulk move takes the subtasks of each selected parent whatever the order, and Undo restores locations
+      and the parent link. 10 real-database tests (`TaskMoveIntegrationTest`; 6 failed before the fix). UI: "Move to..."
+      in the actions sheet and in Inbox's bulk bar opens `MoveToSheet` (Inbox, each area, its projects, search;
+      completed and archived projects hidden). Tests: `MoveTargetsTest` (8), `TaskViewModelMoveTest` (5).)*
+- [x] **P2.5 Scheduling actions everywhere.** Swipe-left "When" on every list; Add/Remove My Day, Waiting For,
       bucket moves in the actions sheet; replace the hard-coded `"Someone"` with the real waiting-on field.
       *Done when:* each action works from at least My Day, Planned and a project, verified on the phone.
-- [ ] **P2.6 Start Pomodoro / Focus from a task.**
+      *(Result, 2026-11-10, **checked on the phone**. From My Day: the long-press sheet lists Move to..., Remove from My Day, Waiting for..., Move to Anytime, Move to Someday,
+      Start Pomodoro focus and Fullscreen Focus Mode; "Waiting for..." with "Priya" and "In 3 days" put the task into
+      the Waiting For list ("Waiting For (1)"), and that list now has a "Waiting on (optional, default: Someone)"
+      field. Tapping "Remove from My Day" took a task out of My Day ("3 of 43" to "3 of 42" completed) and "Add to My
+      Day" from Inbox put one in (back to 43); "Move to Someday" put a task in the Someday list ("Someday (1)");
+      swipe-left on a Planned row and on a project row each opened "Set When". Swipe-left "When" is wired on every list
+      except Completed (My Day, Planned, Project list and calendar views, Area, Important, All Tasks, Bucket, Tag
+      detail). The actions sheet gained Add to / Remove from My Day, "Waiting for..." (asks who, with a follow-up of
+      none / tomorrow / 3 days / a week) or "Stop waiting", and Move to Anytime / Someday; it scrolls now. The Waiting
+      For list's hard-coded "Someone" is replaced by a "Waiting on" field (blank still means "Someone", shown in the
+      placeholder). Tests: `TaskViewModelSchedulingTest` (6), host tests.)*
+- [x] **P2.6 Start Pomodoro / Focus from a task.**
       *Done when:* the buttons appear in the sheet and start a session linked to that task.
-- [ ] **P2.7 Placeholders.** Real mic icon in Quick Add; hide "Component Gallery (Debug)" outside debug builds; board
+      *(Result, 2026-11-10, **checked on the phone**: from "Update summary #201" the Pomodoro screen opened running
+      (24:56, FOCUSING) with that task as the linked task, and "Fullscreen Focus Mode" opened focus mode on it ("FOCUSING
+      ON Update summary #201"). "Start Pomodoro focus" starts a work session
+      linked to the task (`PomodoroService.startSession(taskId, title)`) and opens the Pomodoro screen; "Fullscreen Focus
+      Mode" opens focus mode for the task. Both are hidden for a completed task. A `LocalNavigateToRoute` provided by
+      `OS11NavHost` lets the shared sheet navigate without every screen passing a callback.)*
+- [x] **P2.7 Placeholders.** Real mic icon in Quick Add; hide "Component Gallery (Debug)" outside debug builds; board
       "add" asks for a name instead of creating "New task"; remove the quiet-hours claim in Settings (or build it);
       fix the Browse "All Tasks" count; fix the "Per SCHEMA.md" text in Settings -> Data.
       *Done when:* none of these remain; screenshot each.
-- [ ] **P2.8 Area and Project management.** Rename, color, icon, move project to another area, delete with
+      *(Result, 2026-11-10, **checked on the phone**: Browse's "All Tasks" reads 1803 and the All Tasks screen reads
+      "All Tasks (1803)" (it was 747); "Component Gallery (Debug)" is gone from the profile menu on the perf build;
+      Quick Add shows a blue microphone (screenshot taken); a project section's "Add task" opens a "New Task" dialog and
+      the task got the typed name ("Plan the budget"); Settings reads "Follow-up time, stale days"; the Data screen
+      reads "When sync is on, only these 7 settings are shared between your devices. Every other preference stays on
+      this device." Quick Add's voice button is a real microphone
+      (`OSMicIcon`, drawn in code; it was a play arrow); "Component Gallery (Debug)" shows only when
+      `BuildConfig.DEBUG`; the project board and list "add task" buttons ask for a name (`NewTaskDialog`) instead of
+      creating "New task"; Settings no longer promises quiet hours (not built); Browse's "All Tasks" count is the number
+      of open tasks (it was Inbox plus Planned, 747 against 1,801 on the perf copy); the Data screen's sentence no longer
+      says "Per SCHEMA.md".)*
+- [x] **P2.8 Area and Project management.** Rename, color, icon, move project to another area, delete with
       confirmation and undo. (Pinning needs a schema change: defer to Phase 4.)
       *Done when:* all work on the phone, and delete is covered by a test that checks children are handled safely.
-- [ ] **P2.9 Notification center.** Log fired reminders into notification history so the center is not Pomodoro-only.
-- [ ] **P2.10 Close the phase.** Update `ANDROID_VS_DESKTOP.md`. Run a full pass on the perf copy: every screen, every
+      *(Result, 2026-11-10, **checked on the phone**. Seen working:
+      the area's "Edit name, icon, color" dialog renamed "Work" to "Studio" and set a color, shown at once;
+      "Delete area..." on an area with projects was refused with "Move or delete this area's projects and tasks
+      first."; "Move to area..." took "Work project 1" to Home (the Studio area went from 4 projects to 3); "Delete
+      project..." asked first ("Its 71 tasks go to Trash...") and then "Project deleted / Undo" appeared; deleting
+      "Work project 3" and pressing Undo straight away brought it back with its 62 tasks (62 before and after);
+      "Work project 2" was left deleted on purpose, so its tasks are in Trash on the perf copy. Later: a project's own
+      edit dialog renamed "Work project 3" to "Launch plan" and set a color; a new empty area was deleted ("Area
+      deleted / Undo") and Undo brought it back in Browse. The services had no edit at all and a
+      lossy delete, so they were fixed first. `AreaService.updateArea`, `ProjectService.updateProject` (name, icon,
+      color; Undo), `moveProjectToArea` (open tasks follow, as on the desktop; Undo). `deleteArea` follows the desktop:
+      refused for the last area and for an area that still has projects or tasks. `deleteProject` used to restore only
+      the project row on Undo, although deleting also removes its sections and milestones and clears its tasks' project;
+      now tasks go to Trash (as on the desktop) and Undo restores the project, sections, milestones and every task's
+      project, section and trash state (a task that was already in Trash stays there). 10 real-database tests
+      (`ProjectAreaManagementIntegrationTest`). UI: the project's options menu has Edit name/icon/color, Move to
+      area, Delete project (with confirmation); the area screen has an options menu with Edit and Delete area; the area
+      screen now observes its area, so a rename shows at once. Pinning stays in Phase 4 (needs a schema change).)*
+- [x] **P2.9 Notification center.** Log fired reminders into notification history so the center is not Pomodoro-only.
+      *(Result, 2026-11-10, **checked on the phone**: after the reminder fired the notification center showed "Draft
+      schedule #41: Reminder" ("1 new"). `NotificationService.recordReminderFired`
+      writes a "reminder" history row and posts no second system notification; `AlarmReceiver` calls it after posting
+      the reminder notification. Done when: a fired reminder shows in the notification center on the phone.)*
+- [x] **P2.10 Close the phase.** Update `ANDROID_VS_DESKTOP.md`. Run a full pass on the perf copy: every screen, every
       action. Re-measure against section 0 baselines.
+      *(Result, 2026-11-10: `ANDROID_VS_DESKTOP.md` has a new "Status after Phase 2" section (what matches, what is
+      left). Full pass on the A142 perf copy: every task screen and every action this phase added was used (see
+      P2.1 to P2.9), and Dashboard, Day Plan, Goals, Pomodoro, Trash, Tag Manager, Notification Center, Settings and
+      Data all opened with no crash (0 `FATAL EXCEPTION` or `ANR in` lines in logcat over the whole session). Not
+      re-tested: editing inside Goals, Dashboard export, Day Plan scheduling, Tag Manager merge (untouched by this
+      phase). **Re-measured** with the section 3 protocol, same phone, perf copy (now about 1,740 tasks after test
+      edits, 2,009 at the baseline, so not exactly like for like): cold start median **247 ms** (7 runs after
+      discarding the first: 270, 226, 266, 239, 262, 233, 247; range 226 to 270; baseline about 500); warm scroll, My
+      Day, 90th percentile **9, 8, 9 ms** (3 runs; baseline 11 to 13); warm scroll, Inbox, **12 and 9 ms** (2 runs;
+      baseline 12); first scroll after launch **9, 9, 9 ms** (3 runs; baseline 24 to 29); idle **0 frames** in 10 s;
+      frames after one tab switch **198 to 206** in 3 s (baseline 190 to 200, cause still unknown, Phase 3). So no
+      baseline is worse. The perf copy now has the "Full GTD" module preset on, a deleted "Work project 2" (its tasks
+      are in Trash), a renamed "Studio" area, a "Launch plan" project, a daily repeat on "Read summary #121" and two
+      "Temp" test areas; it can be re-seeded.)*
 
 **Gate 2:** no no-op buttons remain; baselines not worse; parity doc updated; user has used the app and agrees.
 
@@ -207,12 +336,18 @@ that justifies it; skip any that does not show a gain.
 
 ### Phase 4 - Missing desktop features
 
-**Gate G1 (decisions needed from the user before any data-model change):**
-1. Default IDs: desktop uses `ws_default` / `area_default`; Android uses UUIDv5. Recommended: Android adopts the
-   desktop literals.
-2. Sync scope for v1.1: core hierarchy only; OKR, custom groups, legacy lists and history stay device-local.
-3. Timestamp format: ISO 8601 UTC for new data; tolerate the desktop's old `datetime('now')` format.
-4. Which desktop features the user actually uses, ranked by how often.
+**Gate G1 (decisions needed before any data-model change).** Decisions 1 to 3 were delegated by the owner and are
+recorded in `docs/decisions/ADR-A15-schema-decisions-before-sync.md` (2026-11-10):
+1. Default IDs: Android adopts the desktop literals `ws_default` / `area_default`. **First Phase 4 task:** change the two
+   `IdGenerator` functions, write a Room migration that rewrites the default rows and every row that points at them,
+   update the shared ID vectors. Needs a fresh JSON export, a test on a realistically shaped database and the owner's
+   review of the migration path before it ships.
+2. Sync scope for v1.1: core hierarchy only; OKR goals, custom groups, legacy lists and history stay device-local
+   (so goals and Pomodoro history will not appear on the other device in v1.1).
+3. Timestamp format: ISO 8601 UTC with milliseconds and `Z` for new data; tolerate the desktop's legacy
+   `YYYY-MM-DD HH:MM:SS` on read. Merges order by hybrid logical clock, not by these strings.
+4. **Still open (owner):** which desktop features to build on Android, ranked by how much the owner relies on them.
+   This orders Phase 4; it does not block sync. See the feature list in the Phase 4 text below.
 
 Then, in the user's order (candidates from the parity review): group-by (time, tag, project, area, priority);
 in-view search with highlight; row badges (recurrence, waiting-on, pomodoro/attachment counts); My Day suggestion
