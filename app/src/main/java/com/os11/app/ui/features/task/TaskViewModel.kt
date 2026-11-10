@@ -300,6 +300,13 @@ class TaskViewModel @Inject constructor(
         }
     }
 
+    /** Nests [taskId] under the task shown directly above it in [visibleTasks]. Does nothing for the first row. */
+    fun indentUnderPreviousTask(taskId: String, visibleTasks: List<TaskUiModel>) {
+        val index = visibleTasks.indexOfFirst { it.id == taskId }
+        if (index <= 0) return
+        indentSubtask(taskId, visibleTasks[index - 1].id)
+    }
+
     fun outdentSubtask(taskId: String) {
         viewModelScope.launch {
             taskService.outdentSubtask(taskId)

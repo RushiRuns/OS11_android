@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.os11.app.service.tag.TagItem
 import com.os11.app.ui.components.OSDatePickerSheet
 import com.os11.app.ui.components.OSIconButton
 import com.os11.app.ui.components.OSPriority
@@ -35,12 +34,11 @@ import com.os11.app.ui.components.OSPriorityPickerSheet
 import com.os11.app.ui.components.OSTextField
 import com.os11.app.ui.components.TagPickerSheet
 import com.os11.app.ui.features.task.ReorderableTaskList
-import com.os11.app.ui.features.task.TaskActionsSheet
 import com.os11.app.ui.features.task.TaskBulkActionBar
-import com.os11.app.ui.features.task.TaskDetailSheet
+import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskSortFilterSheet
-import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.features.task.TaskViewModel
+import com.os11.app.ui.features.task.rememberTaskInteractions
 import com.os11.app.ui.theme.OS11Theme
 
 /**
@@ -60,17 +58,12 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
     val isInboxLoading by viewModel.isInboxLoading.collectAsStateWithLifecycle()
     val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
     val filterOption by viewModel.filterOption.collectAsStateWithLifecycle()
-    val selectedDetail by viewModel.selectedDetailTask.collectAsStateWithLifecycle()
-    val detailSubtasks by viewModel.detailSubtasks.collectAsStateWithLifecycle()
-    val detailTags by viewModel.detailTags.collectAsStateWithLifecycle()
-    val detailAttachments by viewModel.detailAttachments.collectAsStateWithLifecycle()
     val allTags by viewModel.allTags.collectAsStateWithLifecycle()
-    val selectedActionTask by viewModel.selectedActionsTask.collectAsStateWithLifecycle()
     val isSelectionMode by viewModel.isSelectionMode.collectAsStateWithLifecycle()
     val selectedTaskIds by viewModel.selectedTaskIds.collectAsStateWithLifecycle()
+    val interactions = rememberTaskInteractions(viewModel)
 
     var showSortFilterSheet by remember { mutableStateOf(false) }
-    var showDatePickerForAction by remember { mutableStateOf<String?>(null) }
     var showBulkDatePicker by remember { mutableStateOf(false) }
     var showBulkPriorityPicker by remember { mutableStateOf(false) }
     var showBulkTagPicker by remember { mutableStateOf(false) }
@@ -116,12 +109,12 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
                     if (isSelectionMode) {
                         viewModel.toggleSelect(task.id)
                     } else {
-                        viewModel.openDetail(task.id)
+                        interactions.openDetail(task.id)
                     }
                 },
-                onLongClick = { task -> viewModel.openActions(task) },
+                onLongClick = { task -> interactions.openActions(task) },
                 onStarClick = { task -> viewModel.toggleStarred(task.id, task.isStarred) },
-                onWhenClick = { task -> showDatePickerForAction = task.id },
+                onWhenClick = { task -> interactions.openDatePicker(task.id) },
                 onReorderDrop = { _, _, task, newOrder -> viewModel.reorderTask(task.id, newOrder) },
                 isSelectionMode = isSelectionMode,
                 selectedTaskIds = selectedTaskIds,
@@ -150,35 +143,11 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
         }
     }
 
-    selectedDetail?.let { detail ->
-        InboxDetailSheetDelegate(
-            detail = detail,
-            detailSubtasks = detailSubtasks,
-            detailTags = detailTags,
-            detailAttachments = detailAttachments,
-            allTags = allTags,
-            viewModel = viewModel,
-        )
-    }
-
-    selectedActionTask?.let { actionTask ->
-        InboxActionsSheetDelegate(
-            actionTask = actionTask,
-            tasks = tasks,
-            viewModel = viewModel,
-            onShowDatePicker = { showDatePickerForAction = actionTask.id },
-        )
-    }
-
-    showDatePickerForAction?.let { taskId ->
-        OSDatePickerSheet(
-            onDismissRequest = { showDatePickerForAction = null },
-            onDateSelected = { date, _ ->
-                viewModel.updateDueDate(taskId, date)
-                showDatePickerForAction = null
-            },
-        )
-    }
+    TaskInteractionHost(
+        interactions = interactions,
+        visibleTasks = tasks,
+        supportsSelection = true,
+    )
 
     if (showBulkDatePicker) {
         OSDatePickerSheet(
@@ -317,84 +286,4 @@ private fun InboxQuickAddBar(text: String, onTextChange: (String) -> Unit, onSav
             )
         }
     }
-}
-
-@Composable
-private fun InboxDetailSheetDelegate(
-    detail: com.os11.app.service.task.TaskItem,
-    detailSubtasks: List<TaskUiModel>,
-    detailTags: List<TagItem>,
-    detailAttachments: List<com.os11.app.service.attachment.AttachmentItem>,
-    allTags: List<TagItem>,
-    viewModel: TaskViewModel,
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    TaskDetailSheet(
-        title = detail.title,
-        notes = detail.notes,
-        dueDate = detail.dueDate,
-        dueTime = detail.dueTime,
-        priority = detail.priority,
-        isCompleted = detail.isCompleted,
-        subtasks = detailSubtasks,
-        tags = detailTags,
-        allTags = allTags,
-        attachments = detailAttachments,
-        onTitleChange = { newTitle -> viewModel.updateTitle(detail.id, newTitle) },
-        onNotesChange = { newNotes -> viewModel.updateNotes(detail.id, newNotes) },
-        onDueDateChange = { newDueDate -> viewModel.updateDueDate(detail.id, newDueDate) },
-        onPriorityChange = { newPriority -> viewModel.updatePriority(detail.id, newPriority) },
-        onCompletedChange = { completed -> viewModel.toggleCompleted(detail.id, completed) },
-        onAddSubtask = { subtaskTitle -> viewModel.addSubtask(detail.id, subtaskTitle) },
-        onSubtaskCompletedChange = { subtaskId, completed ->
-            viewModel.toggleCompleted(subtaskId, completed)
-        },
-        onAddTag = { tagId -> viewModel.addTagToTask(detail.id, tagId) },
-        onRemoveTag = { tagId -> viewModel.removeTagFromTask(detail.id, tagId) },
-        onCreateTag = { name, parentId -> viewModel.createTagAndAddToTask(detail.id, name, parentId) },
-        onAddFileAttachment = { uri -> viewModel.addFileAttachment(detail.id, uri) },
-        onAddLinkAttachment = { url, title -> viewModel.addLinkAttachment(detail.id, url, title) },
-        onOpenAttachment = { item -> viewModel.openAttachment(item, context) },
-        onDeleteAttachment = { id -> viewModel.deleteAttachment(id) },
-        onDismissRequest = { viewModel.closeDetail() },
-    )
-}
-
-@Composable
-private fun InboxActionsSheetDelegate(
-    actionTask: TaskUiModel,
-    tasks: List<TaskUiModel>,
-    viewModel: TaskViewModel,
-    onShowDatePicker: () -> Unit,
-) {
-    TaskActionsSheet(
-        task = actionTask,
-        onDismissRequest = { viewModel.closeActions() },
-        onToggleCompleted = { viewModel.toggleCompleted(actionTask.id, !actionTask.isCompleted) },
-        onToggleStarred = { viewModel.toggleStarred(actionTask.id, actionTask.isStarred) },
-        onEdit = {
-            viewModel.closeActions()
-            viewModel.openDetail(actionTask.id)
-        },
-        onChangeDate = {
-            viewModel.closeActions()
-            onShowDatePicker()
-        },
-        onAddSubtask = {
-            viewModel.closeActions()
-            viewModel.openDetail(actionTask.id)
-        },
-        onDuplicate = { viewModel.duplicateTask(actionTask.id) },
-        onIndent = {
-            val index = tasks.indexOfFirst { it.id == actionTask.id }
-            if (index > 0) {
-                val prevTask = tasks[index - 1]
-                viewModel.indentSubtask(actionTask.id, prevTask.id)
-            }
-        },
-        onOutdent = { viewModel.outdentSubtask(actionTask.id) },
-        onPromote = { viewModel.promoteSubtask(actionTask.id) },
-        onTrash = { viewModel.trashTask(actionTask.id) },
-        onSelect = { viewModel.enterSelectionMode(actionTask.id) },
-    )
 }
