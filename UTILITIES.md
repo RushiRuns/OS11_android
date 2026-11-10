@@ -36,6 +36,7 @@ Each of these exists exactly once. A second copy is a bug.
 | Note HTML sanitizer | `NoteSanitizer` |
 | Secret storage | `SecretStore` |
 | Error mapping to user messages | `AppError.toMessage()` |
+| Debounced saving of typed text | `DebouncedDraft` / `rememberDebouncedDraft` |
 
 ---
 
@@ -215,6 +216,20 @@ Record query methods here as they are written, grouped by repository, so a new q
 | `AppLockManager` | App lock lifecycle state, background timeout check, and BiometricPrompt invocation | 16 | Built |
 | `AppShortcutManager` | Dynamic launcher shortcut manager synchronizing with enabled modules | 16 | Built |
 | `FilePicker` | SAF OpenDocument activity result launcher | 15 | Built |
+
+---
+
+## Added 2026-11-10
+
+| Name | Location | Purpose | Phase | Status |
+|---|---|---|---|---|
+| `DebouncedDraft`, `rememberDebouncedDraft` | `ui/components/DebouncedDraft.kt` | Save typed text once, 400 ms after typing stops, and flush immediately when the editor leaves composition. Use for any text field that writes to the database | - | Built |
+| `PerfDataSeeder` | `platform/startup/PerfDataSeeder.kt` | Seeds about 2,000 realistic tasks through `TrackedWriter` on first launch of the `perf` build only (`BuildConfig.PERF_SEED`) | - | Built |
+
+**`PerfDataSeeder` is not a second `SeedGenerator`.** `SeedGenerator` (`data/seed/`) bulk-inserts through the DAOs for
+tests and benchmarks: it creates no sync clocks or outbox rows and uses fixed October dates. `PerfDataSeeder` goes through
+`TrackedWriter` on purpose (realistic write cost, sync metadata) and uses today-relative dates so My Day is populated.
+Use `SeedGenerator` in tests, `PerfDataSeeder` for on-device measurement.
 
 ---
 

@@ -5,7 +5,7 @@
 > true and has been checked, not when the code is merely written. Update "Last updated" and the checkboxes at the
 > end of every task.
 
-Last updated: 2026-11-10 (plan created; Phase 1 not started)
+Last updated: 2026-11-10 (Phase 1 done; Phase 2 starting at P2.0)
 
 ---
 
@@ -20,10 +20,13 @@ Last updated: 2026-11-10 (plan created; Phase 1 not started)
 - [x] Removed 49 `FLOWDBG` log lines, replaced the 700 ms tab fade, added loading states, lifecycle-aware state
       collection (`5e3b184`, `84c0c24`, `6d08651`, `7155950`).
 
-### Not yet on the phone
+### On the phone
 
-The real app (`com.os11.app`) on the user's phone is still the **old release build** from 2026-11-10 morning.
-It has none of the fixes above. Phase 1 fixes that.
+The real app (`com.os11.app`) was updated in place on 2026-11-10 (16:06) with a release build of `main` at `7155950`,
+so it has all the fixes above. The user's data was checked before and after (My Day: "class", due 2026-10-13;
+Inbox: 2 tasks, "ajdjsn" and "bbb b"). **No JSON export of that data exists**: the user chose to install without one
+(the in-app export could not be located on the phone). The only older copy is the stale tar from the morning in
+`C:\Users\H P\OS11-phone-backup-2026-11-10\`. Re-export from the app before any risky step.
 
 ### Measured baselines (perf copy, 2,009 tasks, A142 / Android 16 / 120 Hz, release-equivalent)
 
@@ -38,7 +41,7 @@ Do not let any phase make these worse. Re-measure with the protocol in section 3
 | Frames drawn after one tab switch | about 190-200 in 3 s | Cause unknown. Each frame is cheap |
 | Idle drawing | 0 frames in 10 s | All four tabs |
 | Typing in task title | 1 database write per pause | Was 1 per keystroke |
-| Unit tests | 214 run, 1 known failure | `MigrationTest.migration_1_2_executes_ddl_for_version_history`, fails on the original code too |
+| Unit tests | 215 run (214 plus `TaskViewModelInboxLoadingTest`), 1 known failure; `:domain:test` also green | `MigrationTest.migration_1_2_executes_ddl_for_version_history`, fails on the original code too |
 | `spotlessCheck` | "Violations also present in 10 other files" (11 total) | Pre-existing. New code must not add any |
 
 ---
@@ -65,7 +68,15 @@ Do not let any phase make these worse. Re-measure with the protocol in section 3
    `SYSTEM.md` (NEVER DO list) before Phase 2 code. A new dependency needs a `DEPENDENCIES.md` entry. Changes to
    `SCHEMA.md` or a Room migration need the user's review of the migration path. Feature changes update
    `ANDROID_VS_DESKTOP.md`. Reusable code goes in `UTILITIES.md`. Consult `DONE.md` before closing a feature.
-9. **At the end of each task:** tick its boxes here, update "Last updated", and update the memory note
+9. **SYSTEM.md conventions apply to all new code** (read in full on 2026-11-10): Route/Screen split for features,
+   `@Preview` (dark theme) for every new component and screen, tokens only (no literal dp, sp, color or duration;
+   motion via `OS11AnimationSpecs` and `LocalReduceMotion`), `collectAsStateWithLifecycle()`, 48dp targets plus
+   semantics, no gesture as the only path, reversible actions get Undo and no confirmation, no `System.currentTimeMillis()`
+   or `LocalDate.now()` outside `Clock`, no business rules in ViewModels or composables, scheduling fields only via
+   `TaskSchedulingService`. Run `:domain:test` too (it holds the Konsist architecture tests); `:app:testDebugUnitTest`
+   alone is not the whole check. At the end of a feature also update `CHANGELOG_INTERNAL.md` and `UTILITIES.md` and
+   walk `DONE.md`.
+10. **At the end of each task:** tick its boxes here, update "Last updated", and update the memory note
    (`os11-sync-and-android-quality-plan`) if something durable changed.
 
 ### The loop for every task
@@ -85,20 +96,21 @@ says to.
 
 Goal: the user's actual OS11 gets the data-loss fix, the typing fix and the quick wins, with their data intact.
 
-- [ ] **P1.1 Pre-flight.** Phone connected, unlocked, `adb get-state` says `device`, keyguard not showing.
+- [x] **P1.1 Pre-flight.** *(Result: pre-flight clean; the user could not produce an export and chose to install without one.)* Phone connected, unlocked, `adb get-state` says `device`, keyguard not showing.
       Confirm the installed `com.os11.app` version and flags. **`run-as` no longer works on the real app** (it is a
       release build, so it is not debuggable): the earlier tar backup at
       `C:\Users\H P\OS11-phone-backup-2026-11-10\` is from the morning and is stale. Ask the user to run the in-app
       JSON export (Settings -> Data) and confirm it saved, before continuing.
       *Done when:* the user confirms a fresh export exists, or explicitly accepts installing without one.
-- [ ] **P1.2 Build.** `:app:assembleRelease` from `main` at the latest commit (about 8 minutes).
+- [x] **P1.2 Build.** *(Result: succeeded in 3 min 23 s.)* `:app:assembleRelease` from `main` at the latest commit (about 8 minutes).
       *Done when:* `app/build/outputs/apk/release/app-release.apk` exists and the build succeeded.
-- [ ] **P1.3 Install in place.** `adb install -r <apk>`. Never uninstall. The signing key is unchanged, so data is kept.
+- [x] **P1.3 Install in place.** *(Result: `Success`, both packages present, no uninstall.)* `adb install -r <apk>`. Never uninstall. The signing key is unchanged, so data is kept.
       *Done when:* install prints `Success` and `pm list packages os11` shows both apps.
-- [ ] **P1.4 Verify.** Launch, screenshot My Day, confirm the user's tasks are still there. Do not edit them. Ask the
+- [x] **P1.4 Verify.** *(Result: data identical before and after by screenshot; cold start median about 300 ms, 7 runs,
+      286-380 ms; no crashes. Still to do by the user: try the typing fix on a throwaway task.)* Launch, screenshot My Day, confirm the user's tasks are still there. Do not edit them. Ask the
       user to try the typing fix on a throwaway task. Re-time cold start (7 runs).
       *Done when:* data is visible and intact and no crash appears in logcat.
-- [ ] **P1.5 Decide the perf copy.** Keep `com.os11.app.perf` installed (needed for measuring) or remove it with
+- [x] **P1.5 Decide the perf copy.** *(Result: the user chose to keep it installed for Phase 2 testing.)* Keep `com.os11.app.perf` installed (needed for measuring) or remove it with
       `adb uninstall com.os11.app.perf` (this does not touch the real app).
 
 **Gate 1:** real app updated, data verified, user told what changed.
@@ -113,9 +125,31 @@ Evidence to start from (verify each before coding, line numbers drift):
 no UI caller and Inbox bulk "Move" is `{ }`; swipe-left "When" is wired only in Inbox; `onStartPomodoro` /
 `onStartFocusMode` are never passed; `BucketTasksScreen` hard-codes `"Someone"` for waiting-on.
 
-- [ ] **P2.0 Read and design.** Read `ARCHITECTURE.md`, `SYSTEM.md`, `DONE.md`, and `InboxScreen.kt`'s wiring in
+- [x] **P2.0 Read and design.** Read `ARCHITECTURE.md`, `SYSTEM.md`, `DONE.md`, and `InboxScreen.kt`'s wiring in
       full. Write a short ADR (`docs/decisions/ADR-A14-shared-task-interaction-host.md`) for the approach in P2.1.
       *Done when:* the ADR is written and the user has seen the approach.
+      *(Result: ADR-A14 Accepted on 2026-11-10. Decisions: approach and screen order as written; the "Move to" picker is
+      a bottom sheet with Inbox, then Areas with Projects, plus search; keep conventional commit messages and
+      `type/short-name` branches, not SYSTEM.md's `Phase N:` format.)*
+- [x] **P2.0a Fix two slips from earlier work (found while reading SYSTEM.md).** The tab fade used a hard-coded 120 ms:
+      now `OS11AnimationSpecs.fastTween(LocalReduceMotion.current)`. `PerfDataSeeder` read
+      `System.currentTimeMillis()`: now `clock.wallMs()`.
+      *Done when:* full check passes and a commit exists (`fix(ui): use motion tokens for the tab fade`).
+      *(Result: full check passed: `:domain:test` green, 214 tests with only the known `MigrationTest` failure, lint
+      unchanged and neither edited file listed. Also added `TaskViewModelInboxLoadingTest` because the quick wins had no
+      test (DONE.md section 7); it passes. **Commit still waiting for the user.**)*
+- [x] **P2.0b Catch up the governance docs for work already shipped.** SYSTEM.md section 9 requires
+      `CHANGELOG_INTERNAL.md` and `UTILITIES.md` updates and a `DONE.md` walk per feature; the data-loss fix, the perf
+      build, `DebouncedDraft` (reusable: belongs in `UTILITIES.md`), the quick wins and the real-app update have none.
+      Also walk `DONE.md` honestly for each and record any unticked line.
+      *Done when:* entries exist and the user has seen which `DONE.md` lines could not be ticked.
+      *(Result: `CHANGELOG_INTERNAL.md` has seven new entries with the measured numbers; `UTILITIES.md` lists
+      `DebouncedDraft` and `PerfDataSeeder` and explains why `PerfDataSeeder` is not a duplicate of `SeedGenerator`.
+      `DONE.md` lines that could NOT be ticked for work already shipped: (a) commit format `Phase N: ...` (owner chose
+      conventional commits); (b) the quick wins had no test until `TaskViewModelInboxLoadingTest` was added; (c) the
+      typing fix has no Compose UI test of the sheet's draft and flush wiring, only the `DebouncedDraft` unit tests and a
+      phone check; (d) `DebouncedDraft` keeps its draft in `remember`, so an edit still inside its 400 ms window is
+      lost if the process is killed, and process death was not tested; (e) no `@Preview` exists for the sheet.)*
 - [ ] **P2.1 Shared task interaction host.** Extract Inbox's detail sheet, actions sheet and pickers into one
       composable keyed by task id. Migrate screens one at a time in this order: My Day, Planned, Project, Area,
       Important, All Tasks, Completed, Bucket, Tag detail, Search. Delete the duplicated per-screen code as each
