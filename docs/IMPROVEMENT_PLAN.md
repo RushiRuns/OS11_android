@@ -5,7 +5,7 @@
 > true and has been checked, not when the code is merely written. Update "Last updated" and the checkboxes at the
 > end of every task.
 
-Last updated: 2026-11-10 (Phase 1 done; Phase 2 done: every task P2.1 to P2.10 checked on the phone, only the owner's "I have used the app and agree" of Gate 2 is open; next Phase 3; Gate G1 decisions 1-3 recorded in ADR-A15)
+Last updated: 2026-11-10 (Phase 1 done; Phase 2 done: every task P2.1 to P2.10 checked on the phone, only the owner's "I have used the app and agree" of Gate 2 is open; Phase 3 done by measuring, no app code changed; next Phase 4, which starts with the owner's ranked feature list; Gate G1 decisions 1-3 recorded in ADR-A15)
 
 ---
 
@@ -317,22 +317,75 @@ no UI caller and Inbox bulk "Move" is `{ }`; swipe-left "When" is wired only in 
 Goal: remove the rough first scroll and the unexplained post-switch drawing. Every optimisation needs a measurement
 that justifies it; skip any that does not show a gain.
 
-- [ ] **P3.1 Real baseline profile.** Add a baseline-profile / Macrobenchmark module (new dependencies: add to
+- [x] **P3.1 Real baseline profile.** Add a baseline-profile / Macrobenchmark module (new dependencies: add to
       `DEPENDENCIES.md` first, get the user's OK). Replace the hand-written class-only `baseline-prof.txt`. Delete the
       fake `MacrobenchmarkBaselines.kt` (hard-coded "passed" constants).
       *Done when:* the profile is generated on the phone, and first-scroll 90th percentile and cold start are
       measured against section 0.
-- [ ] **P3.2 Trace the frames after a tab switch.** Record a Perfetto trace of one tab switch on the perf copy and find
+      *(Result, 2026-11-10: **skipped on purpose, because the measurements show no gain is possible**; the fake
+      `MacrobenchmarkBaselines.kt` is deleted. Instead of building the module, the best any profile could achieve was
+      measured with no new dependency, by forcing three compile levels on the phone with `cmd package compile` (cold
+      start median of 8 runs after discarding the first; first scroll = 3 runs, 90th and 99th percentile frame time):
+      **no precompiled code** (as with no profile) 365 ms, first scroll 11 to 16 ms and 44 to 57 ms, 1.3 to 2.2 % janky
+      frames; **the profile that ships** (hand-written `baseline-prof.txt`, installed by `profileinstaller`, after
+      `compile --reset` so no usage data from my testing was in it) 283 ms, 9 to 10 ms and 14 to 16 ms, 0.1 to 0.2 %
+      janky; **everything precompiled**, the ceiling for any profile, 305 ms, 9 ms and 13 to 14 ms, 0.1 to 0.2 %. The
+      shipped profile already reaches the ceiling, so a generated one cannot add anything measurable and the
+      Macrobenchmark module (new dependencies, long builds) is not justified. Caveat: this is the state after
+      `compile -m speed-profile`, which is what a Play Store install gets; a sideloaded APK stays on the slower
+      "no profile" numbers until Android's background compile runs. `DEPENDENCIES.md` S-7 records the decision.)*
+- [x] **P3.2 Trace the frames after a tab switch.** Record a Perfetto trace of one tab switch on the perf copy and find
       what draws for about 1.6 s.
       *Done when:* the cause is named, or ruled out as harmless with evidence.
-- [ ] **P3.3 Data-layer candidates, only if measured.** Reminder reconcile runs on every write with no debounce;
+      *(Result, 2026-11-10: **named and harmless: it is Android's normal response to a tap on a ripple button, not
+      OS11 work.** What the experiments showed on the A142 (Android 16, 120 Hz): a burst of about 200 frames (about 1.7
+      s at 120 Hz) follows a tap on the bottom tab even when the tab is **already selected** (no navigation); tapping
+      the Quick Add button gave 361 and a task row 275; tapping a blank area gave 0; opening the same four screens
+      through Search's quick-navigation buttons, or opening Important, Completed and All Tasks (up to 1,700 rows), gave
+      only 8 to 24 frames; turning on the app's own Reduce Motion (animation tokens off) changed nothing (202 to 206);
+      turning off save/restore state on the tab navigation changed nothing (196 to 204; the change was reverted); and
+      **Google's own Clock app gave 204 frames for the same test**, tapping its already-selected bottom tab. Each frame
+      is cheap (average 3.2 ms, GPU 90th percentile 6 ms, 1 janky frame in 200, 0 missed vsyncs), the burst ends by
+      itself, and the screen draws 0 frames when nothing is touched. A burst of about the same size also appeared once
+      at about 12 s after launch with no touch; it was not traced (a normal app leaves no per-frame trace data unless
+      it is marked "profileable", and Android Studio's trace reader is a server with no command line, so Perfetto
+      could not be used on the app's frames; a standalone reader would have to be downloaded, which was not done). That
+      one is unexplained but cheap in the same way. No code change.)*
+- [x] **P3.3 Data-layer candidates, only if measured.** Reminder reconcile runs on every write with no debounce;
       screens that load the whole tasks table (`observeAllSlim`) for counts; about 40 seed INSERTs on every launch;
       `PRAGMA synchronous` set only on one connection; per-write cost in `TrackedWriter`; per-tag count queries; the
       500 ms Pomodoro ticker. For each: measure on the 2,009-task copy, fix only if it matters, re-measure.
-- [ ] **P3.4 Make the docs true.** Replace the invented numbers in `PERFORMANCE.md` and the QA report with measured
+      *(Result, 2026-11-10: **measured on the phone with a temporary instrumented build (reverted, not committed);
+      nothing justified a change, so no code was changed.** `PRAGMA synchronous`: the writer and the reader connection
+      both report `synchronous=1` (NORMAL), `foreign_keys=1`, WAL; so it is applied to every connection, not just one.
+      Seed inserts on every launch: `seedDefaults` took 4.6 ms (1.6 % of the 283 ms cold start). Write cost: 40 star
+      toggles, median 6.2 ms, 90th percentile 17.8 ms, 95th 19.0 ms, one outlier of 143 ms (the target is a 95th
+      percentile under 20 ms, so it holds, narrowly). Reminder reconcile after each write: median 2 ms, maximum 7 ms
+      with no pending reminders; it costs about one extra query per pending reminder and runs in the background, so
+      it cannot stall the screen; worth a debounce only if bulk operations on a person with dozens of reminders ever
+      feel slow. Screens that load the whole table: after a tab switch to Browse the slowest frame was 12 to 14 ms in
+      two runs, so no stall. Per-tag counts: Browse (50 tags) is covered by the same measurement. Pomodoro 500 ms
+      ticker: not measured; it only runs while a timer is active (ADR-A09 computes time from timestamps). Left over
+      from the tab-switch measurements: opening Planned has one slow frame of about 35 ms in both runs (34.6 and 36.1
+      ms); small and one-off, not chased.)*
+- [x] **P3.4 Make the docs true.** Replace the invented numbers in `PERFORMANCE.md` and the QA report with measured
       ones, and save the measurement script as `tools/perf/measure.sh`.
+      *(Result, 2026-11-10: `PERFORMANCE.md` lost its invented "measured" table and its fully ticked pre-ship
+      checklist (14 boxes with no evidence); it now has a table of real phone measurements and a checklist where only
+      the two checks that were run are ticked. `docs/QA_AND_SOAK_REPORT.md` lost its unreproducible 50,000-event monkey
+      run, 24-hour battery soak, reboot, low-storage and "denied permissions PASS" claims (the last was false: the app
+      never asked for the notification permission) and now lists what was really checked and what has not been run.
+      `tools/perf/measure.sh` repeats the section 3 protocol and prints a Markdown table; it refuses to run against the
+      real app. `DEPENDENCIES.md` S-7 no longer claims a "verified" baseline profile. The first full run of the script exposed two
+      weaknesses (the phone's screen had turned off, giving 0-frame rows, and the compile level was not shown), which
+      were fixed; the re-run on 2026-11-10 22:50 with `COLD_RUNS=6 SCROLL_RUNS=2`: compile level speed-profile, cold
+      start median 236 ms (5 runs after the first), first scroll 90th percentile 9 ms (2 runs), My Day 8 to 9 ms,
+      Inbox 9 to 12 ms, idle 0 frames, 204 to 206 frames after each tab tap, 0 crashes.)*
 
 **Gate 3:** baselines improved or unchanged, `PERFORMANCE.md` matches reality, measurement is repeatable by script.
+*(Met 2026-11-10: Phase 3 changed no app code, so the baselines are unchanged from the end of Phase 2 (cold start about
+283 ms and first scroll 90th percentile 9 to 10 ms on the same build); the docs now match reality; and the script
+repeats the measurements.)*
 
 ### Phase 4 - Missing desktop features
 

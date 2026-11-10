@@ -95,6 +95,7 @@ Nothing else. No coroutines in `:domain` unless an ADR says so. No Android, no H
 ### S-7: Baseline Profile toolchain
 - **Evaluation**: Integrated `androidx.profileinstaller` and verified baseline profile configuration (`baseline-prof.txt`) for startup and list scrolling. Confirmed readiness for Macrobenchmark profile generation in release builds.
 - **Decision**: **KEEP** `androidx.profileinstaller` and the baseline profile toolchain.
+- **Measured 2026-11-10 (P3.1 in `docs/IMPROVEMENT_PLAN.md`)**: the earlier "verified" and "readiness" wording above was not backed by a measurement. On the owner's phone (A142, Android 16) with the perf copy, forcing three compile levels with `cmd package compile`: no precompiled code gave cold start about 365 ms and first-scroll 99th percentile 44 to 57 ms (1.3 to 2.2 % janky frames); the profile that ships (hand-written `baseline-prof.txt`, installed by `profileinstaller`, after a full profile reset) gave about 283 ms and 15 to 16 ms (0.1 to 0.2 %); full precompilation of the whole app, the best any profile could do, gave about 305 ms and 13 to 14 ms (0.1 to 0.2 %). So the shipped profile already reaches the upper bound and a generated one has nothing left to gain. **Do not add** the Macrobenchmark and Baseline Profile Gradle plugin module for now (it would add dependencies and long builds for no measured benefit). Revisit if the start-up path or the amount of code on it changes a lot.
 
 ### S-8: Exact alarm + boot re-arming
 - **Evaluation**: Verified `AlarmManager.setExactAndAllowWhileIdle` paired with `RECEIVE_BOOT_COMPLETED` and `SCHEDULE_EXACT_ALARM`. Scaffolded `AlarmScheduler` and `BootReceiver`. Documented OEM aggressive battery optimization behaviors (e.g. Samsung OneUI and Xiaomi MIUI killing background alarms unless battery optimization is disabled by the user).
@@ -112,7 +113,7 @@ Nothing else. No coroutines in `:domain` unless an ADR says so. No Android, no H
 | androidx.compose.ui-test-junit4 | Compose UI tests |
 | androidx.test (runner, ext) | Instrumented tests |
 | Robolectric | Optional JVM tests that need Android classes |
-| androidx.benchmark-macro-junit4 + Baseline Profile Gradle plugin | Startup, scroll, baseline profile generation |
+| androidx.benchmark-macro-junit4 + Baseline Profile Gradle plugin | **Not added** (see S-7: no measurable gain over the shipped profile). Startup and scroll are measured with `tools/perf/measure.sh` instead |
 | Konsist | Architecture tests (layer imports, token use, forbidden APIs) |
 | LeakCanary | `debugImplementation` only |
 | Spotless (ktlint) + detekt | Formatting and static analysis |

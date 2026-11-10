@@ -3,7 +3,7 @@
 The simple view. Tick a box (`- [x]`) only when the task is really finished and checked.
 The detailed working plan, with the exact "done when" rules for each task, is `docs/IMPROVEMENT_PLAN.md`.
 
-Last updated: 2026-11-10 (after Phase 2 work)
+Last updated: 2026-11-10 (after Phase 3)
 
 **Sync costs nothing.** It works directly between your phone and your computer over your own Wi-Fi.
 No cloud, no subscription, no outside service. Both devices must be on the same network when they sync.
@@ -47,11 +47,11 @@ Goal: every task screen behaves like Inbox does.
 
 ## Phase 3: Speed  (measure first, only fix what the numbers justify)
 
-- [ ] Add a proper start-up speed profile (replaces the fake one in the code)
-- [ ] Find out why the screen redraws about 200 times after switching tabs
-- [ ] Look at the database for slow spots, but only fix the ones that measure as slow
-- [ ] Replace the invented speed numbers in the docs with real measured ones
-- [ ] Save the measuring script so anyone can repeat the test
+- [x] Start-up speed profile: measured, and the one that ships already gives the best possible result, so no new one is needed (the fake one in the code is deleted)
+- [x] Why the screen draws about 200 frames after a tap: it is Android's normal button ripple (Google's own Clock app does the same); cheap and harmless
+- [x] Database slow spots: measured, none slow enough to change
+- [x] Replace the invented speed numbers in the docs with real measured ones
+- [x] Save the measuring script so anyone can repeat the test
 
 **Phase 3 is finished when:** speed is the same or better, and the docs tell the truth.
 

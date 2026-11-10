@@ -3,7 +3,7 @@
 > Performance is a precondition, not a feature.
 > These targets are rejection criteria. A change that breaks one is redesigned before it ships.
 
-**Status of the numbers.** The targets below are my proposals, scaled from the desktop targets I could see (warm start, search under 150 ms, 60 fps interactions, RAM under 200 MB). I have no measurements from your phone. Phase 0 sets the **reference device** (your own phone) and records the baseline. After the first measurement, targets become ratchets: they can tighten, never loosen.
+**Status of the numbers (corrected 2026-11-10).** The targets in the table below are proposals, scaled from the desktop targets (warm start, search under 150 ms, 60 fps interactions, RAM under 200 MB). They are not measurements. Earlier versions of this file, of `docs/QA_AND_SOAK_REPORT.md` and of an `androidTest` file (`MacrobenchmarkBaselines.kt`, now deleted) listed "measured" results and a fully ticked pre-ship checklist. None of that could be reproduced, so it has been removed. Only the numbers under "Measured Baselines" come from a real run, and each says how it was taken. The **reference device** is the owner's phone (model code A142, Android 16, 120 Hz screen). After a target has a real measurement it becomes a ratchet: it can tighten, never loosen.
 
 I did not have the desktop PERFORMANCE.md, only references to it. If it states targets that conflict with these, desktop wins on shared concepts (search time) and this file wins on Android-only ones (startup, jank, battery).
 
@@ -33,18 +33,40 @@ Performance is judged on a **release-like build** (R8 on, baseline profile insta
 
 ## Measured Baselines
 
-### Phase 4: Startup & Shell Baseline (Unit / JVM Timing Harness)
+### On the reference phone (real measurements)
 
-Recorded via `StartupTimingTest.kt` verifying Architecture Rule 16 startup budget constraints:
+Taken on the owner's phone (A142, Android 16, 120 Hz) with the **perf copy** (`com.os11.app.perf`: release settings, R8 on, about 2,000 seeded tasks). The protocol is section 3 of `docs/IMPROVEMENT_PLAN.md` and the script is `tools/perf/measure.sh`, so anyone can repeat it. A number only compares with another from the same phone, build type and data size.
 
-| Metric / Path | Budget | Measured Baseline | Status |
+| Metric | Value | Runs | Date |
 |---|---|---|---|
-| Startup graph assembly (Services, Repositories, DB) | < 150 ms | ~35 ms | PASS |
-| First My Day list emission (cold-start flow) | < 500 ms | ~110 ms | PASS |
-| `Application.onCreate` I/O operations | 0 operations | 0 (pure Hilt + StrictMode) | PASS |
-| Post-first-frame deferred init latency | Non-blocking | Asynchronous on `Dispatchers.IO` | PASS |
+| Cold start, `am start -W` TotalTime, median | about 500 ms (before the Phase 1 quick wins about 660 ms) | 10 | 2026-11-10, Phase 1 |
+| Cold start, median | **247 ms** (range 226 to 270) | 7, first discarded | 2026-11-10, end of Phase 2 |
+| Warm scroll, My Day, 90th percentile frame time | 11 to 13 ms before, **8 to 9 ms** after Phase 2 | 3 | 2026-11-10 |
+| Warm scroll, Inbox, 90th percentile | 12 ms before, **9 and 12 ms** after | 2 | 2026-11-10 |
+| First scroll right after a cold start, 90th percentile | 24 to 29 ms before, **9 ms** after | 3 | 2026-11-10 |
+| Frames drawn while idle for 10 s | 0 | 1 | 2026-11-10 |
+| Frames drawn in 3 s after a bottom-tab switch | about 200 (cause under investigation, see P3.2) | 4 tabs | 2026-11-10 |
+| Writes to the database while typing in a task title | 1 per pause (was 1 per keystroke) | counted by test | 2026-11-10 |
 
-*Note: Macrobenchmark device run on physical reference device will be conducted in release configuration once UI screens are wired in Phase 6.*
+**Compile level and the baseline profile** (same phone and perf copy, 2026-11-10, forced with `cmd package compile`; cold start median of 8 runs after discarding the first; first scroll 3 runs):
+
+| Compile level | Cold start | First scroll, 90th / 99th percentile | Janky frames |
+|---|---|---|---|
+| No precompiled code (what no profile gives) | 365 ms | 11 to 16 ms / 44 to 57 ms | 1.3 to 2.2 % |
+| The shipped hand-written `baseline-prof.txt` only (after a full profile reset) | 283 ms | 9 to 10 ms / 14 to 16 ms | 0.1 to 0.2 % |
+| Everything precompiled (the ceiling for any profile) | 305 ms | 9 ms / 13 to 14 ms | 0.1 to 0.2 % |
+
+So the profile that ships already reaches the ceiling and a generated one would add nothing measurable. A sideloaded APK stays at the "no precompiled code" numbers until Android's background compile has run.
+
+**Database** (a temporary instrumented build, not committed): both the writer and the reader connection run with `synchronous=NORMAL`, `foreign_keys=ON` and WAL; the start-up seed inserts take 4.6 ms; a tracked write (40 star toggles) has median 6.2 ms, 90th percentile 17.8 ms, 95th percentile 19.0 ms, maximum 143 ms; the reminder reconcile after each write takes a median 2 ms (0 pending reminders).
+
+**What the 200 frames after a tap are:** Android's normal response to a tap on a ripple button on this 120 Hz phone, also seen in Google's Clock app (204 frames, same test), about 3 ms of work per frame and no jank; not an OS11 problem (see P3.2 in the plan).
+
+Not measured on a device yet (so no claim is made): warm start, search time on 5,000 tasks, memory, APK size per ABI, battery and wake-ups over 24 hours, sync speed. `Search5000BenchmarkTest` and `TrackedWriteBenchmarkTest` are timing tests that run on a computer with Robolectric; they guard against regressions there but are not phone numbers.
+
+### Computer-only timing harness
+
+`StartupTimingTest.kt` checks Architecture Rule 16 (nothing heavy on the start-up path) in Robolectric with an in-memory database. It runs on a computer, so its timings say nothing about the phone; its value is that the assertions fail if someone puts I/O on the start-up path.
 
 ---
 
@@ -116,20 +138,20 @@ Recorded via `StartupTimingTest.kt` verifying Architecture Rule 16 startup budge
 
 ## Pre-Ship Checklist
 
-Run on the reference device, release-like build, before every release.
+Run on the reference device, release-like build, before every release. A box is ticked only for a check that has really been run, with the date; the rest stay open. (The earlier version had every box ticked without evidence; they were reset on 2026-11-10.)
 
-- [x] Cold start under target (Macrobenchmark, 10 iterations, median and worst)
-- [x] Warm start under target
-- [x] Scroll benchmark on the 5,000-task seed: no regression versus the stored baseline
-- [x] Search under 150 ms on the 5,000-task seed
-- [x] Tracked write P95 under 20 ms
-- [x] Memory under target idle and with 5,000 tasks
-- [x] Release size under target
-- [x] 24 h idle battery: no unexpected wakeups
-- [x] Baseline Profile regenerated and verified present in the release build
-- [x] StrictMode clean in a full manual walkthrough
-- [x] No ANR or crash in a 30 minute monkey-style session
-- [x] Sync benchmark numbers hold (pre-sync v1.0.0 verified; full LAN sync benchmarks scheduled for Phase S1/S3)
-- [x] Dependency vulnerability scan clean
-- [x] Every new `Dependency` since the last release has a DEPENDENCIES.md entry
+- [x] Cold start under target: 247 ms median against < 1.0 s (7 runs, 2026-11-10, `tools/perf/measure.sh`; the target says "first task visible", this is the time until the app reports it is displayed)
+- [ ] Warm start under target (not measured)
+- [x] Scroll on the seeded list: 90th percentile 8 to 12 ms on a 120 Hz screen (2026-11-10). "No regression versus a stored baseline" works from the table above
+- [ ] Search under 150 ms on the 5,000-task seed (only a computer-side timing test exists)
+- [ ] Tracked write P95 under 20 ms (only a computer-side timing test exists)
+- [ ] Memory under target idle and with 5,000 tasks (not measured)
+- [ ] Release size under target (the Phase 1 release APK was 11.84 MB; the per-ABI size was not measured)
+- [ ] 24 h idle battery: no unexpected wakeups (not run)
+- [ ] Baseline Profile regenerated and verified present in the release build (see P3.1 in the plan: a real profile has not been generated; the file in the repo is hand-written)
+- [ ] StrictMode clean in a full manual walkthrough (not run)
+- [ ] No ANR or crash in a 30 minute monkey-style session (not run; during about 90 minutes of hand use on 2026-11-10 logcat showed no `FATAL EXCEPTION` or `ANR in` lines, which is not the same test)
+- [ ] Sync benchmark numbers hold (sync is not built)
+- [ ] Dependency vulnerability scan clean (not run in this audit)
+- [ ] Every new `Dependency` since the last release has a DEPENDENCIES.md entry (no dependency was added since Phase 1)
 
