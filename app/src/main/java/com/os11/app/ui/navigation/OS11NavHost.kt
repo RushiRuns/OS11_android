@@ -1,7 +1,6 @@
 package com.os11.app.ui.navigation
 
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -30,8 +29,8 @@ import com.os11.app.ui.features.smartlists.AllTasksScreen
 import com.os11.app.ui.features.smartlists.CompletedScreen
 import com.os11.app.ui.features.smartlists.ImportantScreen
 import com.os11.app.ui.features.trash.TrashScreen
-
-private const val NAV_FADE_IN_MS = 120
+import com.os11.app.ui.theme.LocalReduceMotion
+import com.os11.app.ui.theme.OS11AnimationSpecs
 
 /**
  * Main application navigation graph with type-safe route destinations.
@@ -43,15 +42,16 @@ fun OS11NavHost(
     startDestination: OS11Route = OS11Route.MyDay,
 ) {
     // Navigation Compose's default is a 700 ms cross-fade that keeps both screens composed and drawn at once.
-    // Instead the old screen leaves immediately and the new one fades in briefly, so a tab switch feels instant
-    // and only one screen is being drawn.
+    // Instead the old screen leaves immediately and the new one fades in with the token "fast" tween (instant when
+    // reduced motion is on), so a tab switch feels instant and only one screen is being drawn.
+    val fadeInEnter = fadeIn(animationSpec = OS11AnimationSpecs.fastTween<Float>(LocalReduceMotion.current))
     NavHost(
         navController = navController,
         startDestination = startDestination,
         modifier = modifier,
-        enterTransition = { fadeIn(animationSpec = tween(NAV_FADE_IN_MS)) },
+        enterTransition = { fadeInEnter },
         exitTransition = { ExitTransition.None },
-        popEnterTransition = { fadeIn(animationSpec = tween(NAV_FADE_IN_MS)) },
+        popEnterTransition = { fadeInEnter },
         popExitTransition = { ExitTransition.None },
     ) {
         composable<OS11Route.MyDay> {
