@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import com.os11.app.ui.theme.OS11Theme
 
 /**
@@ -91,9 +92,13 @@ fun OSChip(
                 leadingContent()
             }
 
+            // A chip is one word group: at large font sizes it moves to the next line whole, never breaks inside.
             Text(
                 text = label,
                 style = type.chip.copy(color = textColor),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
 
             if (trailingContent != null) {

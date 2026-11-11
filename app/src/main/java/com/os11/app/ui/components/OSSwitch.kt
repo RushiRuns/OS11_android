@@ -18,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -64,8 +63,12 @@ fun OSSwitch(
         else -> colors.surfaceRaised
     }
 
-    val borderColor = if (checked) colors.accent else colors.borderDefault
-    val thumbColor = if (enabled) Color.White else colors.textDisabled
+    val borderColor = if (checked) colors.accent else colors.checkboxBorder
+    val thumbColor = when {
+        !enabled -> colors.textDisabled
+        checked -> colors.textOnAccent
+        else -> colors.checkboxBorder
+    }
 
     Box(
         modifier = modifier

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -385,10 +387,20 @@ private fun OS11BottomNavBar(currentRoute: String?, onNavigate: (OS11Route) -> U
     val layout = OS11Theme.layout
     val type = OS11Theme.type
 
+    // At the default font size the bar keeps its fixed height. When the phone's font size is above default the
+    // labels need more room, so the bar may grow instead of clipping them.
+    val largeText = LocalDensity.current.fontScale > 1f
+    val barHeight = if (largeText) {
+        Modifier.heightIn(min = layout.bottomBarHeight)
+    } else {
+        Modifier.height(layout.bottomBarHeight)
+    }
+    val tabHeight = if (largeText) Modifier else Modifier.height(layout.bottomBarHeight)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(layout.bottomBarHeight)
+            .then(barHeight)
             .background(colors.surfaceSidebar)
             .border(spacing.px, colors.borderSubtle)
             .windowInsetsPadding(WindowInsets.navigationBars),
@@ -402,7 +414,7 @@ private fun OS11BottomNavBar(currentRoute: String?, onNavigate: (OS11Route) -> U
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .height(layout.bottomBarHeight)
+                    .then(tabHeight)
                     .clickable(
                         role = Role.Tab,
                         interactionSource = interactionSource,

@@ -37,6 +37,31 @@ import com.os11.app.ui.components.OSSwitch
 import com.os11.app.ui.theme.OS11Density
 import com.os11.app.ui.theme.OS11FontStep
 import com.os11.app.ui.theme.OS11Theme
+import com.os11.app.ui.theme.OS11ThemeMode
+import com.os11.app.ui.theme.os11ReadableOn
+import com.os11.app.ui.theme.os11ResolveAccent
+
+@Composable
+private fun ThemeModeSection(selected: OS11ThemeMode, onSelected: (OS11ThemeMode) -> Unit) {
+    val colors = OS11Theme.colors
+    Text(
+        text = "Theme",
+        style = OS11Theme.type.sectionHeader.copy(color = colors.textPrimary),
+    )
+    Spacer(modifier = Modifier.height(OS11Theme.spacing.s2))
+    OSSegmented(
+        options = OS11ThemeMode.entries,
+        selectedOption = selected,
+        onOptionSelected = onSelected,
+        labelProvider = { mode ->
+            when (mode) {
+                OS11ThemeMode.System -> "System"
+                OS11ThemeMode.Light -> "Light"
+                OS11ThemeMode.Dark -> "Dark"
+            }
+        },
+    )
+}
 
 @Composable
 @Suppress("TooGenericExceptionCaught")
@@ -52,7 +77,7 @@ fun SettingsAppearanceScreen(
     val radius = OS11Theme.radius
 
     val accentPresets = listOf(
-        Pair("#4da3ff", "Blue"),
+        Pair("#4da3ff", "Sky"),
         Pair("#10b981", "Emerald"),
         Pair("#8b5cf6", "Purple"),
         Pair("#f59e0b", "Amber"),
@@ -92,6 +117,14 @@ fun SettingsAppearanceScreen(
             }
         }
 
+        // 0. Theme: light, dark, or follow the phone. Device-local, never synced.
+        item(key = "theme_section") {
+            ThemeModeSection(
+                selected = state.appearance.themeMode,
+                onSelected = viewModel::setThemeMode,
+            )
+        }
+
         // 1. Accent Color
         item(key = "accent_color_section") {
             Text(
@@ -106,8 +139,9 @@ fun SettingsAppearanceScreen(
             ) {
                 accentPresets.forEach { (hex, name) ->
                     val isSelected = state.appearance.accentColorHex.equals(hex, ignoreCase = true)
+                    // The stored default (#4da3ff) means "the theme's default accent", so show what it renders as.
                     val swatchColor = try {
-                        Color(android.graphics.Color.parseColor(hex))
+                        os11ResolveAccent(Color(android.graphics.Color.parseColor(hex)), colors.isDark)
                     } catch (_: Exception) {
                         colors.accent
                     }
@@ -134,7 +168,7 @@ fun SettingsAppearanceScreen(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Selected",
-                                tint = Color.White,
+                                tint = os11ReadableOn(swatchColor),
                                 modifier = Modifier.size(20.dp),
                             )
                         }

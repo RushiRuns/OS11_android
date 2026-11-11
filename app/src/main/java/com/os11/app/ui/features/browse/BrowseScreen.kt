@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -569,18 +571,20 @@ private fun SmartListCard(
     val type = OS11Theme.type
     val radius = OS11Theme.radius
 
+    // Large font sizes: the card may grow, the count never breaks across lines, and the title gives way first.
     Row(
         modifier = modifier
-            .height(56.dp)
+            .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(radius.md))
             .background(colors.surfaceRaised)
             .border(spacing.px, colors.borderSubtle, RoundedCornerShape(radius.md))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = spacing.s3),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
@@ -593,11 +597,15 @@ private fun SmartListCard(
             Text(
                 text = title,
                 style = type.body.copy(color = colors.textPrimary),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Text(
             text = count.toString(),
             style = type.meta.copy(color = colors.textSecondary),
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

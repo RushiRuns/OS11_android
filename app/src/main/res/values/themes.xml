@@ -1,14 +1,15 @@
 <resources>
-    <!-- Base application theme for Jetpack Compose (dark only per ARCHITECTURE.md) -->
-    <style name="Theme.OS11" parent="android:Theme.Material.NoActionBar">
+    <!-- Light base theme. The phone's own night mode switches to values-night/themes.xml. Compose then draws the
+         palette chosen in Settings > Appearance; these only cover the frames before Compose is ready. -->
+    <style name="Theme.OS11" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowBackground">#FF1C1C1C</item>
+        <item name="android:windowBackground">#FFFBFAF7</item>
     </style>
 
     <!-- Splash screen theme using core-splashscreen -->
     <style name="Theme.OS11.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#FF1C1C1C</item>
+        <item name="windowSplashScreenBackground">#FFFBFAF7</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="postSplashScreenTheme">@style/Theme.OS11</item>
     </style>

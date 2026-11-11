@@ -231,6 +231,7 @@ class TrackedWriterTest {
 
         val localKeys = listOf(
             "accent_color",
+            "appearance_mode",
             "font_size",
             "density",
             "app_lock_enabled",

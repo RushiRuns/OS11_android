@@ -17,6 +17,7 @@ import com.os11.app.service.settings.SecuritySettings
 import com.os11.app.service.settings.SettingsService
 import com.os11.app.service.tag.TagService
 import com.os11.app.service.task.TaskService
+import com.os11.app.ui.theme.OS11ThemeMode
 import com.os11.domain.id.DeterministicIds
 import com.os11.domain.result.AppResult
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -115,6 +116,12 @@ class SettingsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = SettingsUiState(),
     )
+
+    fun setThemeMode(mode: OS11ThemeMode) {
+        viewModelScope.launch {
+            settingsService.setThemeMode(mode)
+        }
+    }
 
     fun setAccentColor(hex: String) {
         viewModelScope.launch {
