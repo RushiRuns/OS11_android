@@ -66,9 +66,9 @@ Goal: every task screen behaves like Inbox does.
 - [ ] **Your ranked list:** which desktop features matter most to you (I will give you a short list to rank)
 
 ### Database change (careful, needs a backup and your review)
-- [ ] Take a fresh export of your data from the app
-- [ ] Switch the default IDs to the desktop's fixed IDs, with a safe migration
-- [ ] Test the migration on a database shaped like yours
+- [ ] Take a fresh export of your data from the app (Profile menu, Settings, Data, Export JSON). Do this before the update: once your phone has the new database, an older build cannot open it, so the export is the only way back
+- [x] Switch the default IDs to the desktop's fixed IDs, with a safe migration (built 2026-11-11, not on your real phone yet)
+- [x] Test the migration on a database shaped like yours (the 2,000-task test copy of the app upgraded with nothing lost; testing it also found and fixed a crash that any future database update would have caused)
 - [ ] You review and approve before it goes on your real phone
 
 ### Features (in the order you choose)

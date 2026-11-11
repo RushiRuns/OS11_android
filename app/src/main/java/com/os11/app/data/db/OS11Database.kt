@@ -74,7 +74,7 @@ import com.os11.app.data.db.entities.TaskTagEntity
 import com.os11.app.data.db.entities.UserEntity
 import com.os11.app.data.db.entities.VersionHistoryEntity
 import com.os11.app.data.db.entities.WorkspaceEntity
-import com.os11.app.data.db.migrations.MIGRATION_1_2
+import com.os11.app.data.db.migrations.ALL_MIGRATIONS
 
 @Database(
     entities = [
@@ -112,7 +112,7 @@ import com.os11.app.data.db.migrations.MIGRATION_1_2
         SyncConflictLogEntity::class,
         VersionHistoryEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @Suppress("TooManyFunctions")
@@ -163,14 +163,14 @@ abstract class OS11Database : RoomDatabase() {
                 .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                 .setDriver(BundledSQLiteDriver())
                 .addCallback(OS11DatabaseCallback())
-                .addMigrations(MIGRATION_1_2)
+            ALL_MIGRATIONS.forEach { builder.addMigrations(it) }
             return builder.build()
         }
 
         fun buildInMemory(context: Context, useBundledDriver: Boolean = false): OS11Database {
             val builder = Room.inMemoryDatabaseBuilder(context, OS11Database::class.java)
                 .addCallback(OS11DatabaseCallback())
-                .addMigrations(MIGRATION_1_2)
+            ALL_MIGRATIONS.forEach { builder.addMigrations(it) }
             if (useBundledDriver) {
                 builder.setDriver(BundledSQLiteDriver())
             }

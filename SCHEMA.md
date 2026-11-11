@@ -36,9 +36,38 @@ Some synced columns merge **together as a group** (for example `bucket` with `du
 
 ## Schema Version
 
-Current version: `2` (Room database version, tracked by Room).
+Current version: `3` (Room database version, tracked by Room).
 Schema JSON: `app/schemas/`
 Migrations: `app/src/main/java/com/os11/app/data/db/migrations/`
+
+| Version | Change |
+|---|---|
+| 1 | First release schema (32 tables) |
+| 2 | Adds the `version_history` table (33 tables) |
+| 3 | **Data-only migration, no table changes:** default workspace and area ids become `ws_default` / `area_default` (ADR-A15). `3.json` has the same tables and identity hash as `2.json` |
+
+### Rule for every migration: use `migration()`, not `Migration(...)`
+
+A real database has three indexes that Room's schema does not declare: `idx_tasks_bucket`, `idx_tasks_waiting` and
+`idx_tasks_inbox`. They are partial indexes (they have a `WHERE`), which `@Index` cannot express, so
+`OS11DatabaseCallback` creates them. Room only compares a table with its entity right after a migration, and it treats
+any index it does not know as a mismatch: it throws `Migration didn't properly handle: tasks` and the app crashes at
+launch. This was found on 2026-11-11 by upgrading the perf copy; unit tests on the JVM did not show it because their
+SQLite is too lenient. So:
+
+- Build every new migration with `migration(from, to) { statements }` in `Migrations.kt`. It drops the three indexes
+  first (`DROP INDEX IF EXISTS`, safe if a database never had them).
+- `OS11DatabaseCallback.onOpen` recreates them (`CREATE INDEX IF NOT EXISTS`) on every open, after Room's check.
+  This also repairs a database that was created before the indexes existed.
+- If another hand-written index, trigger-less table or column is ever added outside Room's schema, add its name to
+  `PARTIAL_INDEX_NAMES` (indexes) or declare it in the entity. `DefaultIdMigrationTest` fails if a migration leaves an
+  index that `3.json` does not declare.
+
+Known problem in migration 1 -> 2 (found 2026-11-11, not fixed here): `MIGRATION_1_2` does not create
+`version_history`, tries to add `sync_queue.retry_count` (already in the version 1 schema, so SQLite would refuse with
+"duplicate column name") and adds `sync_queue.last_attempt_at` (in neither schema). A real version 1 database would
+therefore fail to upgrade. Installs created at version 2 never run it, and as far as is known every current install is
+at version 2. Tracked in the housekeeping backlog of `docs/IMPROVEMENT_PLAN.md`.
 
 ---
 
@@ -90,14 +119,23 @@ Not in v1: `calendar_integration` data, `task_history` UI, Todoist/Notion/MS To 
 Seeded rows must have the same ID on every device, or the first sync creates duplicates.
 
 ```
-OS11_NAMESPACE = UUID v5 namespace constant, fixed in :domain/ids and in desktop
+default workspace   = "ws_default"      (literal, not a UUID; ADR-A15 decision 1)
+default area        = "area_default"    (literal, not a UUID; ADR-A15 decision 1)
 
-default workspace   = uuidv5(OS11_NAMESPACE, "workspace:default")
-default area        = uuidv5(OS11_NAMESPACE, "area:default")
+OS11_NAMESPACE = UUID v5 namespace constant, fixed in :domain/ids and in desktop
 recurring occurrence= uuidv5(OS11_NAMESPACE, "occurrence:" + sourceTaskId + ":" + occurrenceDate)
 ```
 
-All other IDs are random UUID v4. The namespace constant and the three derivations must be byte-identical on desktop. They are part of the parity checklist.
+All other IDs are random UUID v4. The two default literals, the namespace constant and the occurrence derivation must
+be byte-identical on desktop. They are part of the parity checklist. Nothing may assume that every ID is a UUID.
+
+History: database versions 1 and 2 derived the two defaults with UUIDv5 (`workspace:default`, `area:default`). Room
+migration 2 -> 3 (`MIGRATION_2_3`, `defaultIdMigrationStatements()`) rewrites those rows and everything that refers to
+them: tasks, projects and areas, plus the text copies in the sync outbox, field clocks, tombstones, pending and
+conflict rows, version history and task history. If a desktop JSON import had already created `ws_default` /
+`area_default`, the two rows are merged and the desktop's row is kept. The legacy ids survive only as the constants
+`LEGACY_DEFAULT_WORKSPACE_ID` / `LEGACY_DEFAULT_AREA_ID` in `Migrations.kt`, which the migration test checks against the
+old derivation.
 
 ---
 

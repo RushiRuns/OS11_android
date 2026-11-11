@@ -47,3 +47,25 @@ Sync freezes the schema: once two devices exchange rows, an ID or timestamp conv
 - Phase 4 gains a first task: the default-ID migration, with export, test and owner review.
 - Desktop ADR-0011 must state the same three decisions from its side.
 - Before the migration is written, re-check that no other table stores the UUIDv5 default values as data.
+
+## Implementation notes (2026-11-11, decision 1)
+Built as database version 3 (`MIGRATION_2_3`, task P4.1 in `docs/IMPROVEMENT_PLAN.md`). Not yet on the owner's phone.
+- **Re-check result.** Every column of the 33 tables was checked. Besides the five foreign keys (`areas.workspace_id`,
+  `projects.workspace_id`, `projects.area_id`, `tasks.workspace_id`, `tasks.area_id`), the default ids can also be stored
+  as text in: `sync_queue` (`entity_id`, `payload`), `sync_field_clock`, `sync_tombstone`, `sync_pending`
+  (`entity_id`, `waiting_for_entity_id`, `payload`), `sync_conflict_log` (`entity_id`, both values), `version_history`
+  (`entity_id`, `snapshot_data`) and `task_history` (`changed_fields`). All are rewritten. They matter: the outbox is
+  what a later sync would send, so a stale id there would have created a second default workspace on the desktop. A search of
+  the app code found nothing that keeps either id in settings or shared preferences, `goal_links` only point at tasks
+  and projects, and `collaboration_members` belongs to a module that is off by default.
+- **If the desktop's rows already exist.** After a desktop JSON import the database can hold both Android's UUIDv5 default
+  rows and the desktop's `ws_default` / `area_default`. The migration merges them into one and keeps the desktop's row
+  (its name and icon), keeps the area flagged as default, and drops the duplicate field clock.
+- **Safety.** Old rows are deleted last and only when nothing refers to them, because the foreign keys cascade on delete
+  (a workspace takes its tasks with it). Statements are repeatable, so an interrupted migration can run again.
+- **A finding that is bigger than this ADR.** The first run on the phone crashed: Room refuses any migration when the
+  database has indexes its schema does not declare, and `OS11DatabaseCallback` creates three (partial indexes). The unit
+  tests could not show it. Every migration now drops them first and `onOpen` recreates them (`migration()` in
+  `Migrations.kt`, rule in `SCHEMA.md`).
+- **Consequence for the owner.** After the real phone migrates, an older build cannot open the database (version 3 to 2
+  needs a migration that does not exist). The JSON export taken before the update is the way back.

@@ -58,7 +58,8 @@ Each of these exists exactly once. A second copy is a bug.
 | `RecurrenceEngine` | `domain/logic/recurrence/RecurrenceEngine.kt` | Next occurrence, fixed and after-completion, RFC 5545 | 11 | Built |
 | `SchedulingTransitions` | `domain/logic/scheduling/SchedulingTransitions.kt` | The 27-row bucket/waiting transition table (ADR-0010) | 11 | Built |
 | `DayPlanLayout` | `domain/dayplan/DayPlanLayout.kt` | Snap, clamp, lane assignment for overlapping blocks | 13 | Planned |
-| `DeterministicIds` | `domain/id/IdGenerator.kt` | RFC 4122 UUIDv5 for default workspace/area and recurring occurrences | 3 | Built |
+| `DeterministicIds` | `domain/id/IdGenerator.kt` | The desktop's literal default ids (`ws_default`, `area_default`) and RFC 4122 UUIDv5 for recurring occurrences | 3 | Built |
+| `defaultIdMigrationStatements` | `app/data/db/migrations/Migrations.kt` | The SQL of migration 2 -> 3 (default ids), shared by both Room `migrate` overloads and the test | 4 | Built |
 | `AppResult`, `AppError` | `domain/result/AppResult.kt` | Typed Result error model for all fallible operations | 4 | Built |
 
 ## Application Services (`:app`)

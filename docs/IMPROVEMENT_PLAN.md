@@ -5,7 +5,7 @@
 > true and has been checked, not when the code is merely written. Update "Last updated" and the checkboxes at the
 > end of every task.
 
-Last updated: 2026-11-10 (Phase 1 done; Phase 2 done: every task P2.1 to P2.10 checked on the phone, only the owner's "I have used the app and agree" of Gate 2 is open; Phase 3 done by measuring, no app code changed; next Phase 4, which starts with the owner's ranked feature list; Gate G1 decisions 1-3 recorded in ADR-A15)
+Last updated: 2026-11-11 (Phase 4 started: P4.1 default-ID migration built, tested and passed on the perf copy, uncommitted; waiting for the owner's export and review before the real phone; the phone test also found a crash-at-launch bug in any migration, fixed; earlier: Phase 1 done; Phase 2 done: every task P2.1 to P2.10 checked on the phone, only the owner's "I have used the app and agree" of Gate 2 is open; Phase 3 done by measuring, no app code changed; next Phase 4, which starts with the owner's ranked feature list; Gate G1 decisions 1-3 recorded in ADR-A15)
 
 ---
 
@@ -402,6 +402,42 @@ recorded in `docs/decisions/ADR-A15-schema-decisions-before-sync.md` (2026-11-10
 4. **Still open (owner):** which desktop features to build on Android, ranked by how much the owner relies on them.
    This orders Phase 4; it does not block sync. See the feature list in the Phase 4 text below.
 
+- [ ] **P4.1 Default-ID migration (Gate G1 decision 1).** Database version 3: the default workspace and area become
+      `ws_default` / `area_default`, with every row that refers to them.
+      *Done when:* code and tests are green (done), the migration passed on the perf copy (done), **the owner has a
+      fresh JSON export and has reviewed the migration path (open)**, and only then it goes on the real phone (open).
+      - [x] `DeterministicIds.defaultWorkspaceId()` / `defaultAreaId()` return the literals; `Migrations.kt`
+            `MIGRATION_2_3` rewrites `workspaces`, `areas`, `projects`, `tasks`, plus the id text stored in
+            `sync_queue`, `sync_field_clock`, `sync_tombstone`, `sync_pending`, `sync_conflict_log`,
+            `version_history`, `task_history`. Copy first, repoint children, delete the old row last and only when
+            nothing refers to it (foreign keys cascade on delete). A desktop-import overlap (`ws_default` already
+            there) is merged, the desktop row wins. Every statement is repeatable.
+      - [x] `DefaultIdMigrationTest` (8 tests): a version 2 database built from `2.json` with a renamed default area, 400
+            bulk tasks, subtasks, trash, reminders, sync outbox and history; whole-database before/after comparison
+            (only the two ids change, `updated_at` untouched); foreign keys ON; repeat run; desktop-import merge; no
+            legacy rows; fresh install; the three partial indexes.
+      - [x] Perf copy (2,009 tasks, A142, Android 16): upgraded in place from version 2. All Tasks 1741, Inbox 192,
+            Important 137, Planned 536, Completed 204 and every area total unchanged; adding a task works (needs the
+            `ws_default` row); search finds old and new tasks (the search index was rebuilt by the trigger on every
+            task row); no crash. First launch after the upgrade took 1,860 ms including the migration (app not yet
+            precompiled), so the migration of 2,009 tasks took under 1.9 s. Cold start afterwards: median 274 ms, 7
+            runs, range 255 to 289, speed-profile, **phone held in landscape** (the Phase 3 baseline of 236 ms was
+            portrait, so not strictly comparable; the same code measured 283 ms in another Phase 3 set).
+      - [x] **Found by the phone, not by the unit tests:** Room's schema check after any migration rejects the three
+            partial `tasks` indexes (`idx_tasks_bucket`, `idx_tasks_waiting`, `idx_tasks_inbox`) that `OS11DatabaseCallback`
+            creates, so the first attempt crashed the perf copy at launch ("Migration didn't properly handle: tasks";
+            the database was intact afterwards: the fixed build upgraded it with every count unchanged). Fixed: every migration is built with `migration()` which drops
+            them first; `onOpen` recreates them. This would have crashed the real app on its first launch after the
+            update, with or without the default-ID change. See `SCHEMA.md`.
+      - [ ] Owner: fresh JSON export from the real app (Profile menu, Settings, Data, Export JSON) and review of this
+            migration. Rollback note: once the real app has migrated to version 3 an older build cannot open the
+            database, so the export is the only way back.
+      - [ ] Install on the real phone (needs the owner's OK in that turn), check My Day (`class`, due 2026-10-13) and
+            Inbox (2 tasks) as in section 0.
+      - Not done: shared ID test vectors. No default-ID vector file exists on either side (`domain/src/test/resources/
+        vectors` holds NLP, recurrence and scheduling only); the two literals are pinned in `DeterministicIdsTest`.
+        The desktop needs the same pin in its ADR-0011 work.
+
 Then, in the user's order (candidates from the parity review): group-by (time, tag, project, area, priority);
 in-view search with highlight; row badges (recurrence, waiting-on, pomodoro/attachment counts); My Day suggestion
 categories; month calendar in Planned; OKR model (Android still has the old goals); custom groups; fuller Dashboard;
@@ -518,8 +554,14 @@ Screen is 1084 x 2412 px. Bottom tabs at y=2305: My Day x=136, Inbox x=408, Plan
 
 ## 5. Housekeeping backlog (do when convenient, one small commit each)
 
-- [ ] Fix `MigrationTest.migration_1_2_executes_ddl_for_version_history` (it is a mock test of migration SQL text and
-      has been failing since before this plan).
+- [ ] Fix `MIGRATION_1_2` and its test `MigrationTest.migration_1_2_executes_ddl_for_version_history` (failing since
+      before this plan). Found 2026-11-11: the migration does not create `version_history`, tries to add
+      `sync_queue.retry_count` (already in version 1, SQLite would refuse) and adds `last_attempt_at` (in neither
+      schema), so a real version 1 database could not upgrade. Probably no install is at version 1; confirm, then
+      rewrite it with `migration()` or delete it with a decision recorded.
+- [ ] `tasks_fts` and its triggers are created only in `onCreate`. A database created before they existed has no search
+      index. Not known whether the real phone is affected (its database cannot be read without an export). Consider
+      creating them in `onOpen` the way the partial indexes now are.
 - [ ] Clear the 11 pre-existing Spotless violations in one formatting-only commit, so the check can pass.
 - [ ] Delete the merged local branches (`fix/replace-upsert-cascade`, `fix/task-sheet-typing`, `perf/quick-wins`).
 - [ ] Check whether the repo-root `temp/` folder (contains `.bak` copies) is tracked; if so, remove it.
