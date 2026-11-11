@@ -77,7 +77,7 @@ Goal: every task screen behaves like Inbox does.
 - [ ] More info on task rows (repeat, waiting-on, counts)
 - [ ] My Day suggestions
 - [ ] Month calendar in Planned
-- [ ] Goals (the desktop's newer goals model)
+- [ ] Goals (the desktop's newer goals model): built and tested in code on 2026-11-11, with your existing goals converted rather than dropped. Not yet checked on a phone and not yet on your real phone
 - [ ] Custom groups
 - [ ] Fuller dashboard
 - [ ] Backup list and restore

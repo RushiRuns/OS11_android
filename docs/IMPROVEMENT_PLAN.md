@@ -403,8 +403,8 @@ recorded in `docs/decisions/ADR-A15-schema-decisions-before-sync.md` (2026-11-10
    (so goals and Pomodoro history will not appear on the other device in v1.1).
 3. Timestamp format: ISO 8601 UTC with milliseconds and `Z` for new data; tolerate the desktop's legacy
    `YYYY-MM-DD HH:MM:SS` on read. Merges order by hybrid logical clock, not by these strings.
-4. **Still open (owner):** which desktop features to build on Android, ranked by how much the owner relies on them.
-   This orders Phase 4; it does not block sync. See the feature list in the Phase 4 text below.
+4. **Partly answered (owner, 2026-11-11):** "for now just implement goals feature" - Goals first and nothing else yet.
+   The rest of the list is still unranked. This orders Phase 4; it does not block sync. See the feature list below.
 
 - [ ] **P4.1 Default-ID migration (Gate G1 decision 1).** Database version 3: the default workspace and area become
       `ws_default` / `area_default`, with every row that refers to them.
@@ -450,6 +450,63 @@ recorded in `docs/decisions/ADR-A15-schema-decisions-before-sync.md` (2026-11-10
       - Not done: shared ID test vectors. No default-ID vector file exists on either side (`domain/src/test/resources/
         vectors` holds NLP, recurrence and scheduling only); the two literals are pinned in `DeterministicIdsTest`.
         The desktop needs the same pin in its ADR-0011 work.
+
+- [ ] **P4.2 Goals (the desktop's OKR model), database version 4.** Objectives with key results (number, work, habit),
+      check-ins, habit ticks, linking tasks and projects; the old single-number goals are converted, not dropped.
+      Decisions and the list of deliberate differences from the desktop: `docs/decisions/ADR-A17-goals-okr-model.md`.
+      *Done when:* tests green (done), migration passed on the perf copy with old goals in it (done 2026-11-11),
+      screens checked on the phone (done on the perf copy), the owner has reviewed the migration and the screens, then
+      the real phone is updated with a fresh export (done 2026-11-11 11:18, see below; the owner's review of the screens is open).
+      - [x] `:domain` `logic/okr` (progress, health, pace, check-in due, list state, habit week streaks, validation),
+            ported from the desktop's `okr.ts`; 20 tests, among them every case of the shared `okr_vectors.json`, which
+            is built from the desktop's own `okr-domain.test.ts` plus boundary cases (pace grace edge, month-end
+            clamping, April financial year). The numbers match the desktop's expected values.
+      - [x] Tables `objectives`, `key_results`, `kr_check_ins`, `kr_habit_logs`, `key_result_id` on `tasks` and
+            `projects`; `MIGRATION_3_4` converts old goals (each becomes an objective with a "Progress" number key
+            result; goals with linked work also get a "Linked work" key result; a task linked to several goals goes to
+            the oldest goal; the old streak counter is not carried over). `GoalsMigrationTest` (8) checks the
+            conversion on a version 3 database built from `3.json`, and the migrated structure against Room's own
+            `4.json` column by column, foreign key by foreign key and index by index; the SQL also matches Room's
+            generated DDL character for character. Safe with foreign keys on and when run twice.
+      - [x] `GoalService` (20 tests on a real in-memory database): create/edit/validate, check-ins and Undo, habit
+            ticks, work rollups (a task counts once; trashed, subtask and archived items do not), link/unlink (linking
+            again moves it), delete goal and delete key result with Undo restoring history and links, complete/pause/
+            archive with Undo, reset history.
+      - [x] Screens: goals list (active/paused, collapsed completed and archived, state badge, check-in button, options),
+            goal detail (progress, key result cards per kind, quick update, linked work, history, edit/delete), sheets
+            for create, edit, key result, check-in (stale first) and link work. Undo through the app's snackbar.
+      - [x] Backup: export and import carry the new tables with the desktop's key names; a backup from before version
+            4 (old `goals` / `goal_links`) imports as objectives (`GoalsBackupTest`, 4 tests).
+      - [x] Full check (2026-11-11, after the habit, task sheet and the two fixes): 365 unit tests, only the known
+            `MigrationTest` failure; Spotless flags only the 3 old files; Detekt 14 issues, all old, none in goals
+            code.
+      - [x] **Perf copy on the phone** (2026-11-11, real device, release-like perf build): upgraded in place from
+            version 3 with old-style goals created beforehand: no crash, every Browse count identical, the old goals
+            converted (progress and periods kept). Created a goal and used all three key result kinds, a check-in with
+            Undo, a habit tick, deleting a goal with Undo (restores it with its key result), the task sheet's Goal row
+            and picker, and the habit auto-tick (completing a linked task ticked today). Search still finds tasks
+            ("summary" returned 50) and the cold start is a median of 240 ms over 7 runs (225 to 525 ms; the first run
+            was 525), speed-profile compiled, so the migration did not slow it. Two defects found and fixed: a goal made
+            today showed "Overdue by 34d" (first check-in now counted from the creation day), and converted goals
+            showed "Linked work 0 of 0" because the old app allowed linking a subtask (now moved to its top-level
+            task). The second fix is covered by tests only: the perf copy had already been converted before it.
+      - [x] **Real phone** 2026-11-11 11:18: the owner confirmed a fresh JSON export in chat (I never saw the file), then
+            the release build was installed in place (`adb install -r`, package `com.os11.app`, same signing certificate
+            `797e8bea...`, version code unchanged). First launch: no crash (cold start 439 ms), the migration ran, My Day
+            ("bbb b", 0 of 1), Inbox (2 tasks) and Browse counts (Important 0, My Day 1, Inbox 2, Planned 1, All 3,
+            Completed 1) look right, and Goals opens on its empty state (the real app had no goals, so nothing was
+            converted). No buttons that edit data were tapped.
+      - [ ] Owner review of the goals screens on the real phone, then commit (nothing in P4.2 is committed yet).
+      - [x] Added 2026-11-11 at the owner's request: **habit auto-tick** (completing a task whose own link is a habit
+            key result ticks today; `HabitAutoTick`, hooked into single and bulk completion; never un-ticks;
+            best effort so a failure cannot stop a completion; 7 tests on a real database) and **a Goal row in the
+            task detail sheet** (pick a key result of an active goal, or none; moving is automatic; 3 view model
+            tests and 2 service tests). Both checked on the perf copy on the phone 2026-11-11 (completing a linked task ticked
+            today on the goal's habit key result; the Goal row and its picker opened and listed the goals' key results).
+      - Still not built (listed in ANDROID_VS_DESKTOP.md): key result choice on the project form, sparkline,
+        "show completed" in the link picker, goal glyph on task cards, the separate Habits tab.
+      - Open question for the desktop side: because goals are device-local, `tasks.key_result_id` and
+        `projects.key_result_id` must be excluded from the synced fields (SYNC.md section 12 item 6; desktop ADR-0011).
 
 Then, in the user's order (candidates from the parity review): group-by (time, tag, project, area, priority);
 in-view search with highlight; row badges (recurrence, waiting-on, pomodoro/attachment counts); My Day suggestion

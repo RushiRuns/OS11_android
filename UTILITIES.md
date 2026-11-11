@@ -76,7 +76,8 @@ Each of these exists exactly once. A second copy is a bug.
 | `TagService` | `service/tag/TagService.kt` | Tag management use cases | 4 | Built |
 | `ReminderService` | `service/reminder/ReminderService.kt` | Reminder scheduling, next alarm arming, post-commit reconciliation | 11 | Built |
 | `PomodoroService` | `service/pomodoro/PomodoroService.kt` | Pomodoro session tracking use cases | 4 | Built |
-| `GoalService` | `service/goal/GoalService.kt` | Goal tracking use cases | 4 | Built |
+| `GoalService` | `service/goal/GoalService.kt` | Goals: objectives, key results, check-ins, habit ticks, linking work, Undo | 4 | Built |
+| `OkrCalculator`, `OkrProgress`, `OkrStatus`, `OkrDates`, `OkrValidation` | `domain/logic/okr/` | Every goal figure (progress, health, pace, check-in due, list state); shared vectors `okr_vectors.json` | 4 | Built |
 | `SettingsService` | `service/settings/SettingsService.kt` | App preferences use cases | 4 | Built |
 | `SearchService` | `service/search/SearchService.kt` | FTS5 task search use cases | 4 | Built |
 | `ExportService` | `service/export/ExportService.kt` | JSON/CSV export orchestration | 4 | Built |
@@ -127,7 +128,7 @@ Record query methods here as they are written, grouped by repository, so a new q
 | `AttachmentRepository` | `observeByTask(taskId)`, `getById(id)`, `save(attachment)`, `delete(id)` | Attachment queries | 3 | Built |
 | `CommentRepository` | `observeByTask(taskId)`, `save(comment)` | Comment queries | 3 | Built |
 | `PomodoroRepository` | `observeAll()`, `observeByTask(taskId)`, `save(session)` | Pomodoro queries | 3 | Built |
-| `GoalRepository` | `observeAll()`, `getById(id)`, `save(goal)`, `delete(id)` | Goal queries | 3 | Built |
+| `OkrRepository` | observe objectives, key results, check-ins, ticks, work; save, snapshot, delete, restore | Goal storage (device-local, no sync outbox) | 4 | Built |
 | `SettingsRepository` | `observeAll()`, `getByKey(key)`, `set(key, value)`, `delete(key)` | Setting queries | 3 | Built |
 | `ModuleRepository` | `observeAll()`, `observeEnabled()`, `setModuleEnabled(id, enabled)` | Module queries | 3 | Built |
 | `NotificationRepository`| `observeRecent()`, `observeUnreadCount()`, `markAsRead(id)`, `markAllAsRead()`, `clearAll()`, `recordNotification(history)` | In-app notification center queries & mutation | 9 | Built |
@@ -183,8 +184,8 @@ Record query methods here as they are written, grouped by repository, so a new q
 | `PomodoroService` | Exact alarm & timestamp-derived Pomodoro timer service with persistence & history | 12 | Built |
 | `DayPlanScreen` | Vertical timeline (80dp/hr), side-by-side lanes, unscheduled pool sheet, thumb quick-adjust sheet | 13 | Built |
 | `DayPlanLaneCalculator` | Interval graph coloring algorithm assigning overlapping day plan blocks to concurrent lanes | 13 | Built |
-| `GoalsScreen` | Goals cards with streak pills, progress bars, one-thumb quick progress logging, resource pickers | 13 | Built |
-| `GoalService` | Goal CRUD, device-local streak tracking (same day/consecutive/reset), task and project linking | 13 | Built |
+| `GoalsScreen`, `GoalDetailScreen` | Goals list with check-in and options, goal detail with key result cards, create/edit/check-in/link sheets | 4 | Built |
+| `migration()` helper | Builds a Room migration that drops the partial indexes first and supports add-column-if-missing | 4 | Built |
 | `DashboardScreen` | Analytics dashboard with stat cards, Canvas priority distribution, Canvas daily trend, Canvas activity heatmap | 14 | Built |
 | `DashboardService` | Aggregate metric flows, date range normalization, 12-week heatmap grid generator, RFC 4180 CSV export | 14 | Built |
 | `AttachmentStrip` | Horizontal scrolling attachment strip with Coil thumbnails, link sheet, and remove action | 15 | Built |

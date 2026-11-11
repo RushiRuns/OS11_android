@@ -150,7 +150,7 @@ So some fields merge **as a group**. When any field in a group is written, the p
 | tasks | `placement` | `area_id`, `project_id`, `section_id`, `parent_task_id` |
 | tasks | `myday` | `my_day_date`, `scheduled_start_min`, `scheduled_duration_min` |
 | projects | `status` | `status`, `due_date` |
-| goals | `progress` | `current_value`, `last_progress_at` |
+| goals | (none) | Goals are device-local in v1.1 (ADR-A15, ADR-A17); no merge groups |
 
 Every other synced field is its own one-field group. `sort_order`, `title`, `notes`, `priority`, `is_starred`, `reviewed_at`, `estimated_minutes` and the rest are plain independent fields.
 
@@ -394,8 +394,8 @@ None of these exist in the desktop docs I was given. Each needs a desktop ADR. S
 3. **HLC and merge groups** implemented identically (same format, same group table). Use the shared vector files as the conformance test.
 4. **TLS:** `wss://` with a self-signed certificate and fingerprint in the QR, instead of `ws://`.
 5. **Auth:** one-time pairing token, long-lived device secret, challenge-response. Not a bearer UUID.
-6. **Exclude per-device columns from sync:** `reminders.is_triggered`, `reminders.snoozed_until`, `tasks.pomodoro_count`, `tasks.follow_up_notified_on`, `goals.streak_count`, `sections.is_collapsed`, `attachments.local_path`, `devices.pairing_token`.
-7. **Deterministic IDs** for the default workspace, default area, and recurring occurrences (UUID v5, shared namespace constant).
+6. **Exclude per-device columns from sync:** `reminders.is_triggered`, `reminders.snoozed_until`, `tasks.pomodoro_count`, `tasks.follow_up_notified_on`, `tasks.key_result_id`, `projects.key_result_id` (goals are device-local, so a synced task must not carry a key-result id the other device does not have), `sections.is_collapsed`, `attachments.local_path`, `devices.pairing_token`.
+7. **Fixed IDs** for the default workspace and area (`ws_default`, `area_default`, ADR-A15) and **deterministic IDs** for recurring occurrences (UUID v5, shared namespace constant).
 8. **Tag-name collision merge** (lower ID wins, repoint, tombstone).
 9. **Tombstones and cascade tombstones** on every permanent delete.
 10. **`'local'` placeholder rewrite** to the real device ID before first send.

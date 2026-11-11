@@ -181,9 +181,27 @@ Timer is derived from a stored start timestamp. The end is an exact alarm. A run
 |---|---|---|
 | Daily Agenda (side panel on My Day, drag tasks into time blocks) | **Adapt as a separate page** | Spec in section 5 |
 | Weekly Agenda | Already dropped on desktop | Not built |
-| Goals with progress and streaks | Port | |
+| Goals (OKR): objectives, key results (number, work, habit), check-ins, habit ticks, linking tasks and projects | **Ported** (database v4, ADR-A17) | Differences below |
+| Habits tab (separate habit tasks, 52-week heatmap) | Defer | Not part of the OKR model |
 | Weekly review prompt | Defer | |
 | Habit tracker module | Defer | |
+
+#### Goals: how the phone differs from the desktop
+
+| Desktop behaviour | Android | Why |
+|---|---|---|
+| Delete goal and delete key result ask "are you sure" (a goal delete can be undone, a key result cannot) | No confirmation; both have Undo | SYSTEM.md: reversible actions get Undo, not a dialog |
+| Complete, pause and archive a goal have no undo | They have Undo | Same rule |
+| Key results listed alphabetically on the goal screen | Listed in their saved order | The desktop ignores `sort_order`, which looks like a bug |
+| A check-in stores `0` for work and habit key results | Stores no number | History never shows a meaningless "0" |
+| "Supporting work" of a number or habit key result always reads "none linked" | Shows what is really linked | Desktop bug (rollups only built for work key results) |
+| The first check-in is counted from the goal's period start, so a goal made today for a quarter that began weeks ago is "Overdue by 34d" the moment it exists | Counted from the later of the period start and the day the goal was made (`OkrObjective.startedOn`; with no known creation day it falls back to the desktop rule) | An overdue badge on a brand-new goal is noise. The shared test vectors still follow the desktop rule |
+| Old single-number goals were dropped (test data) | Converted. A link to a *subtask* in an old goal is moved to its top-level task, because goal screens ignore subtasks | Otherwise the link would be stored but never shown or counted |
+| Completing a task linked to a habit key result ticks today | **Built** (`HabitAutoTick`) | Same rule: the task's own link only, never un-ticks. Also only while the goal is active (a paused goal is not ticked) |
+| Pick a key result from the task detail panel and the project form | **Task sheet built** (a "Goal" row in the detail sheet, hidden for subtasks and when there are no goals); **project form not built** | Also still possible from the goal screen |
+| Sparkline of recent values, "show completed" in the link picker, goal glyph on task cards | Not built | Polish, after the model is on the phone |
+| Weeks start on Monday (hard-coded) | Same | |
+| Goals sync | Device-local in v1.1 | ADR-A15 decision 2 |
 
 ### Dashboard (desktop Phase 14)
 
