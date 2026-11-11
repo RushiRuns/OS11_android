@@ -6,8 +6,6 @@ import com.os11.app.data.db.OS11Database
 import com.os11.app.data.db.entities.AreaEntity
 import com.os11.app.data.db.entities.AttachmentEntity
 import com.os11.app.data.db.entities.CommentEntity
-import com.os11.app.data.db.entities.GoalEntity
-import com.os11.app.data.db.entities.GoalLinkEntity
 import com.os11.app.data.db.entities.LocalIdentityEntity
 import com.os11.app.data.db.entities.MilestoneEntity
 import com.os11.app.data.db.entities.ModuleEntity
@@ -548,56 +546,6 @@ class TrackedWriter(
         }
         notifyCommitted("pomodoro_sessions", session.id, Operation.UPSERT)
         return session
-    }
-
-    // --- Goals ---
-
-    suspend fun writeGoal(goal: GoalEntity): GoalEntity {
-        inTransaction {
-            val tickHlc = hlcClock.tick()
-            db.goalDao().upsert(goal)
-            val payload = mapOf(
-                "title" to FieldWrite(JsonPrimitive(goal.title), tickHlc.raw),
-                "goal_type" to FieldWrite(JsonPrimitive(goal.goalType), tickHlc.raw),
-                "current_value" to FieldWrite(JsonPrimitive(goal.currentValue), tickHlc.raw),
-                "target_value" to FieldWrite(JsonPrimitive(goal.targetValue), tickHlc.raw),
-            )
-            val clocks = payload.keys.map { field ->
-                SyncFieldClockEntity("goals", goal.id, field, tickHlc.raw)
-            }
-            db.syncFieldClockDao().upsertAll(clocks)
-            enqueueOutbox("goals", goal.id, Operation.UPSERT, json.encodeToString(payload))
-            db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
-            pruneOutboxIfNeeded()
-        }
-        notifyCommitted("goals", goal.id, Operation.UPSERT)
-        return goal
-    }
-
-    suspend fun deleteGoal(goalId: String) {
-        inTransaction {
-            val tickHlc = hlcClock.tick()
-            val nowIso = clock.nowIso()
-            db.syncTombstoneDao().upsert(SyncTombstoneEntity("goals", goalId, tickHlc.raw, nowIso))
-            enqueueOutbox("goals", goalId, Operation.DELETE, "{}")
-            db.goalDao().deleteById(goalId)
-            db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
-            pruneOutboxIfNeeded()
-        }
-        notifyCommitted("goals", goalId, Operation.DELETE)
-    }
-
-    suspend fun writeGoalLink(link: GoalLinkEntity): GoalLinkEntity {
-        inTransaction {
-            db.goalLinkDao().upsert(link)
-        }
-        return link
-    }
-
-    suspend fun deleteGoalLink(goalId: String, type: String, resourceId: String) {
-        inTransaction {
-            db.goalLinkDao().delete(goalId, type, resourceId)
-        }
     }
 
     suspend fun writeSetting(key: String, value: String) {

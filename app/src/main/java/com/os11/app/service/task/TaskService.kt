@@ -6,6 +6,7 @@ import com.os11.app.data.files.AttachmentStorageManager
 import com.os11.app.data.repository.CountsRepository
 import com.os11.app.data.repository.TaskRepository
 import com.os11.app.di.IoDispatcher
+import com.os11.app.service.goal.HabitAutoTick
 import com.os11.app.service.note.NoteSanitizer
 import com.os11.app.service.undo.UndoManager
 import com.os11.app.service.undo.UndoToken
@@ -41,6 +42,7 @@ class TaskService @Inject constructor(
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     private val taskSchedulingService: TaskSchedulingService? = null,
     private val attachmentStorageManager: AttachmentStorageManager? = null,
+    private val habitAutoTick: HabitAutoTick? = null,
 ) {
     fun observeById(id: String): Flow<TaskEntity?> = taskRepository.observeById(id)
     fun observeAllSlim(): Flow<List<SlimTask>> = taskRepository.observeAllSlim()
@@ -437,6 +439,7 @@ class TaskService @Inject constructor(
             if (completed && isRecurring && taskSchedulingService != null) {
                 val recurringResult = taskSchedulingService.completeRecurringTask(id)
                 if (recurringResult.isOk) {
+                    tickLinkedHabits(listOf(id))
                     val token = undoManager.registerUndo(description = "Task completed") {
                         val current = taskRepository.getById(id) ?: return@registerUndo AppResult.err(AppError.NotFound)
                         taskRepository.saveTask(
@@ -459,6 +462,7 @@ class TaskService @Inject constructor(
                 updatedAt = now,
             )
             taskRepository.saveTask(updated)
+            tickLinkedHabits(listOf(id), completed)
 
             val token = undoManager.registerUndo(
                 description = if (completed) "Task completed" else "Task uncompleted",
@@ -479,6 +483,11 @@ class TaskService @Inject constructor(
         } catch (e: Exception) {
             AppResult.err(AppError.Unexpected(e))
         }
+    }
+
+    /** A completed task on a habit key result counts as doing the habit today. Best effort, see [HabitAutoTick]. */
+    private suspend fun tickLinkedHabits(taskIds: Collection<String>, completed: Boolean = true) {
+        if (completed) habitAutoTick?.onCompleted(taskIds)
     }
 
     suspend fun setStarred(id: String, starred: Boolean): AppResult<TaskEntity> = withContext(ioDispatcher) {
@@ -882,6 +891,7 @@ class TaskService @Inject constructor(
                     )
                     taskRepository.saveTask(updated)
                 }
+                tickLinkedHabits(previousStates.keys, completed)
                 val token = undoManager.registerUndo(
                     description = if (completed) {
                         "${previousStates.size} tasks completed"

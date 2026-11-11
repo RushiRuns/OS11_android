@@ -88,32 +88,33 @@ class DefaultIdMigrationTest {
 
         assertEquals(listOf(listOf(NEW_WS)), db.rows("SELECT id FROM workspaces"))
         assertEquals(listOf(listOf(NEW_AREA)), db.rows("SELECT id FROM areas"))
-        assertEquals(listOf(listOf("3")), db.rows("PRAGMA user_version"))
+        assertEquals(listOf(listOf("4")), db.rows("PRAGMA user_version"))
         assertNoLegacyIds(db.asQuery())
         // A new database must end up exactly like a migrated one, partial indexes included.
         val expected =
-            declaredIndexNames() +
+            declaredIndexNames(CURRENT_SCHEMA) +
                 if (hostSupportsPartialIndexes()) OS11DatabaseCallback.PARTIAL_INDEX_NAMES else emptyList()
         assertEquals(expected, explicitIndexNames(db.asQuery()))
     }
 
     @Test
-    fun migrating_a_realistic_database_through_room_changes_only_the_two_ids() {
+    fun migrating_a_realistic_database_through_room_to_the_current_schema_changes_only_the_two_ids() {
         createVersion2Database { populateLegacyUser(it) }
         val before = readOnly { dumpAll(it.asQuery()) }
         // Sanity check of the fixture itself: it really is a version 2 database full of legacy ids.
         assertTrue(legacyOccurrences(before).isNotEmpty())
 
         val db = openThroughRoom()
-        val after = dumpAll(db.asQuery())
+        val after = dumpAll(db.asQuery(), roomTables())
 
-        assertEquals(listOf(listOf("3")), db.rows("PRAGMA user_version"))
+        assertEquals(listOf(listOf("4")), db.rows("PRAGMA user_version"))
         assertNoLegacyIds(db.asQuery())
         assertNoForeignKeyViolations(db.asQuery())
         // The strong claim: every table, every cell is the old value with the two ids swapped. Nothing else moved.
         // That includes updated_at (a sync-visible change would be wrong), row counts and the Home area's edits.
+        // Version 3 -> 4 adds columns and tables, so the comparison reads the version 2 columns only.
         val expected = before.mapValues { (_, rows) -> rows.map { row -> row.map(::mapLegacy) } }
-        for (table in tableNames()) {
+        for (table in roomTables()) {
             assertEquals("table $table", sorted(expected.getValue(table)), sorted(after.getValue(table)))
         }
         assertDefaultRowsKeepUserEdits(db.asQuery())
@@ -129,7 +130,7 @@ class DefaultIdMigrationTest {
         val before = readOnly { dumpAll(it.asQuery()) }
         // The fixture has what a real phone has: the three partial indexes next to Room's own.
         assertEquals(
-            declaredIndexNames() + OS11DatabaseCallback.PARTIAL_INDEX_NAMES,
+            declaredIndexNames(2) + OS11DatabaseCallback.PARTIAL_INDEX_NAMES,
             readOnly { explicitIndexNames(it.asQuery()) },
         )
 
@@ -154,7 +155,7 @@ class DefaultIdMigrationTest {
         // Room checks the indexes of every table right after a migration and throws on any it does not declare. On the
         // first phone test that crashed the app at launch ("Migration didn't properly handle: tasks"), because this
         // host's Room check is too lenient to show it, the test looks at the database itself.
-        assertEquals(declaredIndexNames(), explicitIndexNames(db.asQuery()))
+        assertEquals(declaredIndexNames(3), explicitIndexNames(db.asQuery()))
     }
 
     @Test
@@ -163,7 +164,7 @@ class DefaultIdMigrationTest {
         val db = openThroughRoom()
 
         val expected =
-            declaredIndexNames() +
+            declaredIndexNames(CURRENT_SCHEMA) +
                 if (hostSupportsPartialIndexes()) OS11DatabaseCallback.PARTIAL_INDEX_NAMES else emptyList()
         assertEquals(expected, explicitIndexNames(db.asQuery()))
     }
@@ -173,12 +174,12 @@ class DefaultIdMigrationTest {
         // A migration that crashed half way is retried by Room on the next launch, so it has to be repeatable.
         createVersion2Database { populateLegacyUser(it) }
         val db = openThroughRoom()
-        val once = dumpAll(db.asQuery())
+        val once = dumpAll(db.asQuery(), roomTables())
 
         defaultIdMigrationStatements().forEach { db.execSQL(it) }
-        val twice = dumpAll(db.asQuery())
+        val twice = dumpAll(db.asQuery(), roomTables())
 
-        for (table in tableNames()) {
+        for (table in roomTables()) {
             assertEquals("table $table", sorted(once.getValue(table)), sorted(twice.getValue(table)))
         }
     }
@@ -254,9 +255,9 @@ class DefaultIdMigrationTest {
         val before = readOnly { dumpAll(it.asQuery()) }
 
         val db = openThroughRoom()
-        val after = dumpAll(db.asQuery())
+        val after = dumpAll(db.asQuery(), roomTables())
 
-        for (table in tableNames()) {
+        for (table in roomTables()) {
             assertEquals("table $table", sorted(before.getValue(table)), sorted(after.getValue(table)))
         }
     }
@@ -638,7 +639,7 @@ class DefaultIdMigrationTest {
     }
 
     /** Index names Room's own schema (3.json) declares, over all tables. */
-    private fun declaredIndexNames(): Set<String> = schema(3).getValue("entities").jsonArray
+    private fun declaredIndexNames(version: Int): Set<String> = schema(version).getValue("entities").jsonArray
         .flatMap { it.jsonObject["indices"]?.jsonArray.orEmpty() }
         .map { it.jsonObject.getValue("name").jsonPrimitive.content }
         .toSet()
@@ -674,7 +675,20 @@ class DefaultIdMigrationTest {
 
     private fun SQLiteDatabase.asQuery(): (String) -> Rows = { rows(it) }
 
-    private fun dumpAll(q: (String) -> Rows): Map<String, Rows> = tableNames().associateWith { q("SELECT * FROM $it") }
+    /** Tables the app still has after the goals migration (the old single-number goal tables are gone). */
+    private fun roomTables(): List<String> = tableNames() - LEGACY_GOAL_TABLES
+
+    /** The columns of each table in version 2, so a later version's extra columns do not matter. */
+    private fun versionTwoColumns(): Map<String, List<String>> = schema(2).getValue("entities").jsonArray.associate {
+        val e = it.jsonObject
+        e.getValue("tableName").jsonPrimitive.content to
+            e.getValue("fields").jsonArray.map { f -> f.jsonObject.getValue("columnName").jsonPrimitive.content }
+    }
+
+    private fun dumpAll(q: (String) -> Rows, tables: List<String> = tableNames()): Map<String, Rows> {
+        val columns = versionTwoColumns()
+        return tables.associateWith { q("SELECT ${columns.getValue(it).joinToString(", ")} FROM $it") }
+    }
 
     private fun sorted(rows: Rows): Rows = rows.sortedBy { it.joinToString("\u0001") { cell -> cell ?: "\u0000" } }
 
@@ -690,7 +704,11 @@ class DefaultIdMigrationTest {
     /** Looks at every column of every table, so a table the migration forgot cannot hide. */
     private fun assertNoLegacyIds(q: (String) -> Rows) {
         val leftovers = mutableListOf<String>()
-        for (table in tableNames()) {
+        val live = q(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' " +
+                "AND name NOT IN ('android_metadata', 'room_master_table') AND sql NOT LIKE 'CREATE VIRTUAL%'",
+        ).map { it[0]!! }
+        for (table in live) {
             val columns = q("PRAGMA table_info($table)").map { it[1]!! }
             for (column in columns) {
                 val hits = q(
@@ -751,6 +769,8 @@ class DefaultIdMigrationTest {
         const val STAMP = "2026-10-01T09:00:00.000Z"
         const val DESKTOP_AREA_NAME_CLOCK = "hlc-from-the-desktop"
         const val BULK_TASKS = 400
+        const val CURRENT_SCHEMA = 4
+        val LEGACY_GOAL_TABLES = setOf("goals", "goal_links")
 
         // Column positions in `SELECT * FROM tasks`, from the schema: id, title, notes, workspace_id, area_id
         const val AREA_COLUMN_IN_TASKS = 4

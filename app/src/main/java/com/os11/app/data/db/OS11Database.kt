@@ -13,12 +13,11 @@ import com.os11.app.data.db.dao.CommentReactionDao
 import com.os11.app.data.db.dao.CountsDao
 import com.os11.app.data.db.dao.DashboardDao
 import com.os11.app.data.db.dao.DeviceDao
-import com.os11.app.data.db.dao.GoalDao
-import com.os11.app.data.db.dao.GoalLinkDao
 import com.os11.app.data.db.dao.LocalIdentityDao
 import com.os11.app.data.db.dao.MilestoneDao
 import com.os11.app.data.db.dao.ModuleDao
 import com.os11.app.data.db.dao.NotificationHistoryDao
+import com.os11.app.data.db.dao.OkrDao
 import com.os11.app.data.db.dao.PomodoroSessionDao
 import com.os11.app.data.db.dao.ProjectDao
 import com.os11.app.data.db.dao.ReminderDao
@@ -47,12 +46,14 @@ import com.os11.app.data.db.entities.CollaborationMemberEntity
 import com.os11.app.data.db.entities.CommentEntity
 import com.os11.app.data.db.entities.CommentReactionEntity
 import com.os11.app.data.db.entities.DeviceEntity
-import com.os11.app.data.db.entities.GoalEntity
-import com.os11.app.data.db.entities.GoalLinkEntity
+import com.os11.app.data.db.entities.KeyResultEntity
+import com.os11.app.data.db.entities.KrCheckInEntity
+import com.os11.app.data.db.entities.KrHabitLogEntity
 import com.os11.app.data.db.entities.LocalIdentityEntity
 import com.os11.app.data.db.entities.MilestoneEntity
 import com.os11.app.data.db.entities.ModuleEntity
 import com.os11.app.data.db.entities.NotificationHistoryEntity
+import com.os11.app.data.db.entities.ObjectiveEntity
 import com.os11.app.data.db.entities.PomodoroSessionEntity
 import com.os11.app.data.db.entities.ProjectEntity
 import com.os11.app.data.db.entities.ReminderDeviceStateEntity
@@ -94,8 +95,10 @@ import com.os11.app.data.db.migrations.ALL_MIGRATIONS
         CommentEntity::class,
         CommentReactionEntity::class,
         PomodoroSessionEntity::class,
-        GoalEntity::class,
-        GoalLinkEntity::class,
+        ObjectiveEntity::class,
+        KeyResultEntity::class,
+        KrCheckInEntity::class,
+        KrHabitLogEntity::class,
         NotificationHistoryEntity::class,
         TaskHistoryEntity::class,
         SettingEntity::class,
@@ -112,7 +115,7 @@ import com.os11.app.data.db.migrations.ALL_MIGRATIONS
         SyncConflictLogEntity::class,
         VersionHistoryEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @Suppress("TooManyFunctions")
@@ -134,8 +137,7 @@ abstract class OS11Database : RoomDatabase() {
     internal abstract fun commentDao(): CommentDao
     internal abstract fun commentReactionDao(): CommentReactionDao
     internal abstract fun pomodoroSessionDao(): PomodoroSessionDao
-    internal abstract fun goalDao(): GoalDao
-    internal abstract fun goalLinkDao(): GoalLinkDao
+    internal abstract fun okrDao(): OkrDao
     internal abstract fun notificationHistoryDao(): NotificationHistoryDao
     internal abstract fun taskHistoryDao(): TaskHistoryDao
     internal abstract fun settingDao(): SettingDao

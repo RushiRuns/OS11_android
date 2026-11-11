@@ -15,6 +15,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.os11.app.service.attachment.AttachmentItem
+import com.os11.app.service.goal.KeyResultOption
 import com.os11.app.service.tag.TagItem
 import com.os11.app.service.task.TaskItem
 import com.os11.app.ui.components.OSDatePickerSheet
@@ -23,6 +24,7 @@ import com.os11.app.ui.navigation.OS11Route
 import com.os11.app.ui.theme.OS11Theme
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 
 /**
  * The shared task interactions every task list screen uses (ADR-A14): the detail sheet, the long-press actions
@@ -96,6 +98,9 @@ data class TaskInteractionState(
     val waitingTask: TaskUiModel? = null,
     val moveTaskIds: List<String> = emptyList(),
     val moveTargets: ImmutableList<MoveTarget> = persistentListOf(MoveTarget.Inbox),
+    val keyResultOptions: ImmutableList<KeyResultOption> = persistentListOf(),
+    val keyResultLabels: Map<String, String> = emptyMap(),
+    val keyResultByTask: Map<String, String> = emptyMap(),
     val supportsSelection: Boolean = false,
     val supportsSkipOccurrence: Boolean = false,
 )
@@ -149,6 +154,9 @@ interface TaskInteractionCallbacks {
     fun onWaitingConfirm(taskId: String, waitingOn: String, followUpInDays: Int?) = Unit
     fun onWaitingDismiss() = Unit
 
+    // Goal row of the detail sheet
+    fun onKeyResultChange(taskId: String, keyResultId: String?) = Unit
+
     // Move to picker
     fun onMoveTo(taskIds: List<String>, target: MoveTarget) = Unit
     fun onMovePickerDismiss() = Unit
@@ -181,6 +189,7 @@ fun TaskInteractionHost(
     val allTags by viewModel.allTags.collectAsStateWithLifecycle()
     val actionsTask by viewModel.selectedActionsTask.collectAsStateWithLifecycle()
     val moveTargets by viewModel.moveTargets.collectAsStateWithLifecycle()
+    val keyResultChoices by viewModel.keyResultChoices.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val latestVisibleTasks by rememberUpdatedState(visibleTasks)
@@ -209,6 +218,9 @@ fun TaskInteractionHost(
             waitingTask = interactions.waitingTask,
             moveTaskIds = interactions.moveTaskIds,
             moveTargets = moveTargets,
+            keyResultOptions = keyResultChoices.options.toImmutableList(),
+            keyResultLabels = keyResultChoices.labelByKeyResult,
+            keyResultByTask = keyResultChoices.keyResultByTask,
             supportsSelection = supportsSelection,
             supportsSkipOccurrence = onSkipOccurrence != null,
         ),
@@ -233,6 +245,14 @@ fun TaskInteractionContent(state: TaskInteractionState, callbacks: TaskInteracti
             attachments = state.detailAttachments,
             recurrenceRule = detail.recurrenceRule,
             onRecurrenceRuleChange = { callbacks.onRecurrenceRuleChange(detail.id, it) },
+            keyResultOptions = state.keyResultOptions,
+            keyResultId = state.keyResultByTask[detail.id],
+            keyResultLabel = state.keyResultByTask[detail.id]?.let { state.keyResultLabels[it] },
+            onKeyResultChange = if (detail.parentTaskId == null) {
+                { callbacks.onKeyResultChange(detail.id, it) }
+            } else {
+                null
+            },
             reminders = state.detailReminders,
             onAddReminder = { callbacks.onAddReminder(detail.id, it) },
             onDeleteReminder = callbacks::onDeleteReminder,
@@ -392,6 +412,8 @@ private class ViewModelCallbacks(
         viewModel.closeActions()
         interactions.openMovePicker(listOf(task.id))
     }
+
+    override fun onKeyResultChange(taskId: String, keyResultId: String?) = viewModel.setKeyResult(taskId, keyResultId)
 
     override fun onMoveTo(taskIds: List<String>, target: MoveTarget) {
         viewModel.moveTasks(taskIds, target)

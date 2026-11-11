@@ -13,6 +13,7 @@ import com.os11.app.ui.features.browse.BrowseScreen
 import com.os11.app.ui.features.dashboard.DashboardScreen
 import com.os11.app.ui.features.dayplan.DayPlanScreen
 import com.os11.app.ui.features.gallery.ComponentGalleryScreen
+import com.os11.app.ui.features.goals.GoalDetailScreen
 import com.os11.app.ui.features.goals.GoalsScreen
 import com.os11.app.ui.features.inbox.InboxScreen
 import com.os11.app.ui.features.myday.MyDayScreen
@@ -89,7 +90,10 @@ private fun OS11NavGraph(navController: NavHostController, modifier: Modifier, s
             )
         }
         composable<OS11Route.Goals> {
-            GoalsScreen()
+            GoalsScreen(onOpenGoal = { goalId -> navController.navigate(OS11Route.GoalDetail(goalId)) })
+        }
+        composable<OS11Route.GoalDetail> {
+            GoalDetailScreen(onNavigateBack = { navController.popBackStack() })
         }
         composable<OS11Route.Pomodoro> {
             PomodoroScreen(

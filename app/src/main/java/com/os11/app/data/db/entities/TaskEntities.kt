@@ -39,8 +39,15 @@ import androidx.room.PrimaryKey
             childColumns = ["parent_task_id"],
             onDelete = ForeignKey.CASCADE,
         ),
+        ForeignKey(
+            entity = KeyResultEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["key_result_id"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
     ],
     indices = [
+        Index(name = "idx_tasks_key_result", value = ["key_result_id"]),
         Index(name = "idx_tasks_workspace", value = ["workspace_id"]),
         Index(name = "idx_tasks_area", value = ["area_id"]),
         Index(name = "idx_tasks_project", value = ["project_id", "sort_order"]),
@@ -125,6 +132,9 @@ data class TaskEntity(
     val createdAt: String,
     @ColumnInfo(name = "updated_at")
     val updatedAt: String,
+    /** The goal key result this task counts toward. At most one; device-local (ADR-A17), never synced. */
+    @ColumnInfo(name = "key_result_id")
+    val keyResultId: String? = null,
 )
 
 @Entity(

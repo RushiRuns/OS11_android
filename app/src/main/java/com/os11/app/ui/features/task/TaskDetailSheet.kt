@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import com.os11.app.service.attachment.AttachmentItem
+import com.os11.app.service.goal.KeyResultOption
 import com.os11.app.service.note.NoteSanitizer
 import com.os11.app.service.tag.TagItem
 import com.os11.app.ui.components.OSCheckbox
@@ -95,6 +97,10 @@ fun TaskDetailSheet(
     onCreateTag: ((String, String?) -> Unit)? = null,
     recurrenceRule: String? = null,
     onRecurrenceRuleChange: ((String?) -> Unit)? = null,
+    keyResultOptions: List<KeyResultOption> = emptyList(),
+    keyResultId: String? = null,
+    keyResultLabel: String? = null,
+    onKeyResultChange: ((String?) -> Unit)? = null,
     reminders: List<ReminderUiModel> = emptyList(),
     onAddReminder: ((ReminderChoice) -> Unit)? = null,
     onDeleteReminder: ((String) -> Unit)? = null,
@@ -176,6 +182,17 @@ fun TaskDetailSheet(
             )
 
             Spacer(modifier = Modifier.height(spacing.s3))
+
+            // Goal row: only when there is a goal to pick, or the task is already on one (so it can be cleared)
+            if (onKeyResultChange != null && (keyResultOptions.isNotEmpty() || keyResultId != null)) {
+                TaskDetailGoalRow(
+                    options = keyResultOptions,
+                    currentKeyResultId = keyResultId,
+                    currentLabel = keyResultLabel,
+                    onChange = onKeyResultChange,
+                )
+                Spacer(modifier = Modifier.height(spacing.s3))
+            }
 
             // Priority Selection Row
             TaskDetailPriorityRow(
@@ -690,6 +707,57 @@ private fun TaskDetailRecurrenceRow(
             onSelect = { rule ->
                 showPicker = false
                 onRecurrenceRuleChange(rule)
+            },
+            onDismissRequest = { showPicker = false },
+        )
+    }
+}
+
+/** "Goal: Launch v1 \u203a Revenue" or "Goal: none"; tapping opens the key result picker. */
+@Composable
+private fun TaskDetailGoalRow(
+    options: List<KeyResultOption>,
+    currentKeyResultId: String?,
+    currentLabel: String?,
+    onChange: (String?) -> Unit,
+) {
+    val colors = OS11Theme.colors
+    val spacing = OS11Theme.spacing
+    val type = OS11Theme.type
+    val radius = OS11Theme.radius
+    var showPicker by remember { mutableStateOf(false) }
+    val linked = currentKeyResultId != null
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(radius.sm))
+            .background(colors.surfaceRaised)
+            .border(spacing.px, colors.borderSubtle, RoundedCornerShape(radius.sm))
+            .clickable(role = Role.Button, onClick = { showPicker = true })
+            .padding(horizontal = spacing.s3, vertical = spacing.s2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.CheckCircle,
+            contentDescription = null,
+            tint = if (linked) colors.accent else colors.textTertiary,
+            modifier = Modifier.size(spacing.s4),
+        )
+        Text(
+            text = "Goal: ${if (linked) currentLabel ?: "linked" else "none"}",
+            style = type.meta.copy(color = if (linked) colors.textPrimary else colors.textSecondary),
+        )
+    }
+
+    if (showPicker) {
+        KeyResultPickerSheet(
+            options = options,
+            currentKeyResultId = currentKeyResultId,
+            onSelect = { id ->
+                showPicker = false
+                onChange(id)
             },
             onDismissRequest = { showPicker = false },
         )

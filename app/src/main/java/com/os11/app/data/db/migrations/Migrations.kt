@@ -150,22 +150,51 @@ internal fun dropUnmanagedIndexStatements(): List<String> =
  * that has the partial indexes. It overrides both `migrate` overloads: the driver path (production) calls the
  * `SQLiteConnection` one, builders without a driver call the `SupportSQLiteDatabase` one.
  */
-internal fun migration(startVersion: Int, endVersion: Int, statements: () -> List<String>): Migration =
+internal fun migration(startVersion: Int, endVersion: Int, steps: () -> List<MigrationStep>): Migration =
     object : Migration(startVersion, endVersion) {
         override fun migrate(connection: SQLiteConnection) {
-            (dropUnmanagedIndexStatements() + statements()).forEach { connection.execSQL(it) }
+            val all = dropUnmanagedIndexStatements().asSteps() + steps()
+            all.forEach { step ->
+                when (step) {
+                    is MigrationStep.Sql -> connection.execSQL(step.sql)
+                    is MigrationStep.AddColumn -> if (step.column !in connection.columnsOf(step.table)) {
+                        connection.execSQL("ALTER TABLE ${step.table} ADD COLUMN ${step.column} ${step.definition}")
+                    }
+                }
+            }
         }
 
         override fun migrate(db: SupportSQLiteDatabase) {
-            (dropUnmanagedIndexStatements() + statements()).forEach { db.execSQL(it) }
+            val all = dropUnmanagedIndexStatements().asSteps() + steps()
+            all.forEach { step ->
+                when (step) {
+                    is MigrationStep.Sql -> db.execSQL(step.sql)
+                    is MigrationStep.AddColumn -> if (step.column !in db.columnsOf(step.table)) {
+                        db.execSQL("ALTER TABLE ${step.table} ADD COLUMN ${step.column} ${step.definition}")
+                    }
+                }
+            }
         }
     }
+
+private fun SQLiteConnection.columnsOf(table: String): Set<String> = prepare("PRAGMA table_info($table)").use { st ->
+    buildSet { while (st.step()) add(st.getText(1)) }
+}
+
+private fun SupportSQLiteDatabase.columnsOf(table: String): Set<String> = query("PRAGMA table_info($table)").use { c ->
+    buildSet { while (c.moveToNext()) add(c.getString(1)) }
+}
 
 /**
  * Migration 2 -> 3: the default workspace and default area get the desktop's fixed ids (ADR-A15 decision 1), so a
  * synced row for either one means the same row on both devices. See [defaultIdMigrationStatements].
  */
-val MIGRATION_2_3: Migration = migration(2, 3) { defaultIdMigrationStatements() }
+val MIGRATION_2_3: Migration = migration(2, 3) { defaultIdMigrationStatements().asSteps() }
+
+/**
+ * Migration 3 -> 4: goals become the desktop's objectives and key results (ADR-A17). See [goalsMigrationSteps].
+ */
+val MIGRATION_3_4: Migration = migration(3, 4) { goalsMigrationSteps() }
 
 /** Every migration, in one place so the two database builders (and tests) cannot drift apart. */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)

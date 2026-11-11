@@ -83,8 +83,15 @@ data class AreaEntity(
             childColumns = ["area_id"],
             onDelete = ForeignKey.SET_NULL,
         ),
+        ForeignKey(
+            entity = KeyResultEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["key_result_id"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
     ],
     indices = [
+        Index(name = "idx_projects_key_result", value = ["key_result_id"]),
         Index(name = "idx_projects_workspace", value = ["workspace_id"]),
         Index(name = "idx_projects_area", value = ["area_id", "sort_order"]),
         Index(name = "idx_projects_status", value = ["status"]),
@@ -123,6 +130,9 @@ data class ProjectEntity(
     val createdAt: String,
     @ColumnInfo(name = "updated_at")
     val updatedAt: String,
+    /** The goal key result this project counts toward. At most one; device-local (ADR-A17), never synced. */
+    @ColumnInfo(name = "key_result_id")
+    val keyResultId: String? = null,
 )
 
 @Entity(

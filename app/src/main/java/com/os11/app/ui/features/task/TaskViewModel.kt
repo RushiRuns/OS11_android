@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.os11.app.service.area.AreaService
 import com.os11.app.service.attachment.AttachmentItem
 import com.os11.app.service.attachment.AttachmentService
+import com.os11.app.service.goal.GoalService
+import com.os11.app.service.goal.KeyResultChoices
 import com.os11.app.service.pomodoro.PomodoroService
 import com.os11.app.service.project.ProjectService
 import com.os11.app.service.reminder.ReminderService
@@ -56,6 +58,7 @@ class TaskViewModel @Inject constructor(
     private val areaService: AreaService? = null,
     private val projectService: ProjectService? = null,
     private val pomodoroService: PomodoroService? = null,
+    private val goalService: GoalService? = null,
 ) : ViewModel() {
 
     private val workspaceId = DeterministicIds.defaultWorkspaceId()
@@ -105,6 +108,22 @@ class TaskViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = persistentListOf<MoveTarget>(MoveTarget.Inbox),
     )
+
+    /** For the "Goal" row of the task sheet: key results to choose from, and which task is on which. */
+    val keyResultChoices: StateFlow<KeyResultChoices> =
+        (goalService?.observeKeyResultChoices() ?: flowOf(KeyResultChoices())).stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = KeyResultChoices(),
+        )
+
+    /** Attaches the task to a goal key result (moving it if it was on another), or detaches it with null. */
+    fun setKeyResult(taskId: String, keyResultId: String?) {
+        val service = goalService ?: return
+        viewModelScope.launch {
+            if (keyResultId == null) service.unlinkTask(taskId) else service.linkTask(keyResultId, taskId)
+        }
+    }
 
     private var detailTagsJob: Job? = null
     private var detailAttachmentsJob: Job? = null
