@@ -627,7 +627,8 @@ Everything else is device-local. Settings sync as `settings` entities keyed by `
 
 | Key | Default | Notes |
 |---|---|---|
-| `accent_color` | `"#4da3ff"` | Dark accent from desktop tokens. Desktop's seed `#0078d4` is the old light accent |
+| `accent_color` | `"#4da3ff"` | Dark accent from desktop tokens. Desktop's seed `#0078d4` is the old light accent. On Android `#4da3ff` is the marker for "the theme's default accent" and renders as Sky blue (`#0A66D8` light, `#5AAEFF` dark); any other value is the user's own accent. Device-local |
+| `appearance_mode` | not seeded (reads as `"system"`) | `system` `light` `dark`. Android only, device-local, NOT in the sync allowlist. Not the desktop's `theme` key |
 | `font_size` | `"md"` | `sm` `md` `lg` `xl` multiplier on top of system font scale |
 | `density` | `"comfortable"` | `compact` `comfortable` `cozy` |
 | `day_starts_at` | `"00:00"` | synced |
@@ -648,7 +649,7 @@ Everything else is device-local. Settings sync as `settings` entities keyed by `
 | `secure_screen` | `false` | Android only (FLAG_SECURE) |
 | `sync_attachment_max_mb` | `25` | Android only |
 
-**Desktop settings Android does not have:** `theme` (dark only), `font_family` (Inter only), `sidebar_position`, `launch_at_login`, `vim_keybindings`, `triage_keys_enabled` (keyboard triage). They are never created on Android and never sent.
+**Desktop settings Android does not have:** `theme` (Android has its own device-local `appearance_mode` instead, see above), `font_family` (Inter only), `sidebar_position`, `launch_at_login`, `vim_keybindings`, `triage_keys_enabled` (keyboard triage). They are never created on Android and never sent.
 
 ---
 

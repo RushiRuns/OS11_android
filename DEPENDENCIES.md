@@ -45,6 +45,24 @@
 | lib-recur (dmfs) | RFC 5545 RRULE parsing and expansion | Apache-2.0 | Pure Java, no Android dependency, usable from `:domain`. Parity with desktop's `rrule` is checked by shared vectors |
 | androidx.profileinstaller | Installs baseline profiles | Apache-2.0 | Startup performance |
 
+## Approved: Bundled fonts (files in the app, not libraries)
+
+Added 2026-11-11 (Phase 4B D3, ADR-A16). Both are free fonts under the SIL Open Font Licence 1.1, bundled in the app
+so there is no download at runtime and no Google Play Services (ADR-A08). Both are sans-serif; the app has no serif
+font. The licence texts ship in the APK under `assets/licenses/`.
+
+| Font | Used for | Licence | Size | Source | Why this one |
+|---|---|---|---|---|---|
+| Inter (variable, `res/font/inter_variable.ttf`, axes `opsz` 14-32 and `wght` 100-900) | All text | SIL OFL 1.1 | 876,576 bytes | `github.com/google/fonts`, `ofl/inter`, downloaded 2026-11-11 | The closest free font to Apple's SF Pro (which cannot be used on Android); clear at small sizes |
+| Bricolage Grotesque (variable, `res/font/bricolage_grotesque_variable.ttf`, axes `opsz` 12-96, `wght` 200-800, `wdth` 75-100) | Screen titles and big numbers only | SIL OFL 1.1 | 408,496 bytes | `github.com/google/fonts`, `ofl/bricolagegrotesque`, downloaded 2026-11-11 | A sans-serif with some character, so titles do not look like the iOS apps |
+
+Weight check (policy above: more than 500 KB needs a justification): Inter alone is 0.84 MB uncompressed because it
+is one variable file holding every weight (I did not compare it with static files). Variable fonts need API 26, the
+app's minSdk. The fonts are stored uncompressed in the APK (`noCompress += "ttf"`, `app/build.gradle.kts`): stored
+compressed, every open inflates the whole file. Measured on the perf copy: the two fonts add 1,306,228 bytes (+10.4%)
+to the APK and no cold-start change larger than the measurement noise (about +-20 ms); details in
+`docs/IMPROVEMENT_PLAN.md` (D3).
+
 ## Approved: `:domain` (pure Kotlin/JVM)
 
 | Library | Purpose |

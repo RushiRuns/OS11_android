@@ -199,7 +199,11 @@ Record query methods here as they are written, grouped by repository, so a new q
 
 | Name | Purpose | Phase | Status |
 |---|---|---|---|
-| `Modifier.os11MainPaneBackground` | Main pane surface | 2 | Built (compiled in `Tokens.kt`) |
+| `Modifier.os11MainPaneBackground` | Main pane surface (flat; draws a glow only if a palette sets one) | 2 | Built (compiled in `Tokens.kt`) |
+| `os11Colors(dark, accent)`, `os11LightColors`, `os11DarkColors` | The two palettes, same token names | 4B D2 | Built (`Tokens.kt`) |
+| `OS11ThemeMode` | Light / Dark / System, stored as `appearance_mode` | 4B D2 | Built (`Tokens.kt`) |
+| `InterFontFamily`, `DisplayFontFamily` | Inter for all text, Bricolage Grotesque for screen titles and big numbers (both variable, bundled, sans-serif only) | 4B D3 | Built (`ui/theme/Fonts.kt`) |
+| `contrastRatio(fg, bg)`, `os11ReadableOn(bg)`, `os11ResolveAccent(accent, dark)` | WCAG contrast, white-or-ink text on a fill, default-accent resolution | 4B D2 | Built (`Tokens.kt`; guarded by `ThemeContrastTest`) |
 | `rememberReducedMotion()` | Reads the system animation scale | 2 | Built (in `ui/util/MotionUtil.kt`) |
 | `OS11AnimationSpecs` | The 4 permitted animation sites and shared specs | 2 | Built (in `ui/theme/Motion.kt`) |
 

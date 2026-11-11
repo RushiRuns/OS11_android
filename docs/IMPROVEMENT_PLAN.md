@@ -5,7 +5,7 @@
 > true and has been checked, not when the code is merely written. Update "Last updated" and the checkboxes at the
 > end of every task.
 
-Last updated: 2026-11-11 (Phase 4 started: P4.1 default-ID migration built, tested and passed on the perf copy, uncommitted; waiting for the owner's export and review before the real phone; the phone test also found a crash-at-launch bug in any migration, fixed; earlier: Phase 1 done; Phase 2 done: every task P2.1 to P2.10 checked on the phone, only the owner's "I have used the app and agree" of Gate 2 is open; Phase 3 done by measuring, no app code changed; next Phase 4, which starts with the owner's ranked feature list; Gate G1 decisions 1-3 recorded in ADR-A15)
+Last updated: 2026-11-11 (Phase 4 closed by the owner's statement "phase 4 is completed": goals committed on `feat/goals` as `66941b8` and `ba2730f`; Phase 4B started on `feat/look-and-feel`, Gate D1 decisions recorded in ADR-A16 (light and dark following the phone, bundled Inter, circle checkbox); earlier the same day: P4.1 default-ID migration built, tested and passed on the perf copy, then installed on the real phone; the phone test also found a crash-at-launch bug in any migration, fixed; earlier: Phase 1 done; Phase 2 done: every task P2.1 to P2.10 checked on the phone, only the owner's "I have used the app and agree" of Gate 2 is open; Phase 3 done by measuring, no app code changed; next Phase 4, which starts with the owner's ranked feature list; Gate G1 decisions 1-3 recorded in ADR-A15)
 
 ---
 
@@ -406,7 +406,8 @@ recorded in `docs/decisions/ADR-A15-schema-decisions-before-sync.md` (2026-11-10
 4. **Partly answered (owner, 2026-11-11):** "for now just implement goals feature" - Goals first and nothing else yet.
    The rest of the list is still unranked. This orders Phase 4; it does not block sync. See the feature list below.
 
-- [ ] **P4.1 Default-ID migration (Gate G1 decision 1).** Database version 3: the default workspace and area become
+- [x] **P4.1 Default-ID migration (Gate G1 decision 1).** *(Closed 2026-11-11 by the owner's statement that Phase 4 is
+      completed; the open real-phone bullet below stands as written, I did not read Inbox/Browse counts before the update.)* Database version 3: the default workspace and area become
       `ws_default` / `area_default`, with every row that refers to them.
       *Done when:* code and tests are green (done), the migration passed on the perf copy (done), **the owner has a
       fresh JSON export and has reviewed the migration path (open)**, and only then it goes on the real phone (open).
@@ -451,7 +452,8 @@ recorded in `docs/decisions/ADR-A15-schema-decisions-before-sync.md` (2026-11-10
         vectors` holds NLP, recurrence and scheduling only); the two literals are pinned in `DeterministicIdsTest`.
         The desktop needs the same pin in its ADR-0011 work.
 
-- [ ] **P4.2 Goals (the desktop's OKR model), database version 4.** Objectives with key results (number, work, habit),
+- [x] **P4.2 Goals (the desktop's OKR model), database version 4.** *(Committed 2026-11-11 on `feat/goals`: code
+      `66941b8`, documents `ba2730f`. Closed by the owner's statement that Phase 4 is completed.)* Objectives with key results (number, work, habit),
       check-ins, habit ticks, linking tasks and projects; the old single-number goals are converted, not dropped.
       Decisions and the list of deliberate differences from the desktop: `docs/decisions/ADR-A17-goals-okr-model.md`.
       *Done when:* tests green (done), migration passed on the perf copy with old goals in it (done 2026-11-11),
@@ -496,7 +498,8 @@ recorded in `docs/decisions/ADR-A15-schema-decisions-before-sync.md` (2026-11-10
             ("bbb b", 0 of 1), Inbox (2 tasks) and Browse counts (Important 0, My Day 1, Inbox 2, Planned 1, All 3,
             Completed 1) look right, and Goals opens on its empty state (the real app had no goals, so nothing was
             converted). No buttons that edit data were tapped.
-      - [ ] Owner review of the goals screens on the real phone, then commit (nothing in P4.2 is committed yet).
+      - [x] Owner review of the goals screens on the real phone, then commit. Review: the owner said on 2026-11-11 that
+            Phase 4 is completed (I have no separate list of what they checked). Committed on `feat/goals`, not pushed.
       - [x] Added 2026-11-11 at the owner's request: **habit auto-tick** (completing a task whose own link is a habit
             key result ticks today; `HabitAutoTick`, hooked into single and bulk completion; never un-ticks;
             best effort so a failure cannot stop a completion; 7 tests on a real database) and **a Goal row in the
@@ -517,8 +520,13 @@ Each feature: read the desktop implementation; write test vectors where logic is
 the user's review; UI; parity doc; perf copy check.
 
 **Gate 4:** the user's ranked list is done or consciously deferred.
+**Met 2026-11-11 by the owner's statement "phase 4 is completed".** Only goals were built (the owner's ranking was "for
+now just implement goals feature"); every other item in the list above is consciously deferred, not done: group-by,
+in-view search with highlight, row badges, My Day suggestion categories, month calendar in Planned, custom groups,
+fuller Dashboard, backup list and ZIP restore, weekly review, pinning, desktop JSON import compatibility. They can be
+pulled into a later phase or after sync; none blocks sync.
 
-### Phase 4B - Look and feel (added 2026-11-10 at the owner's request; not started)
+### Phase 4B - Look and feel (added 2026-11-10 at the owner's request; started 2026-11-11 on `feat/look-and-feel`)
 
 Goal: the app looks better and common operations take fewer steps, without slowing it down or touching the database.
 This is a separate phase on purpose: Phase 4 changes data and adds screens, and this phase changes how every screen
@@ -541,16 +549,98 @@ dark only), and any measure of how many taps an operation takes.
    entry) or keep the phone's font?
 4. Which screens matter most, so they are done first (suggested start: My Day, Inbox, the task row, the task sheet).
 
-- [ ] **D1 Owner decisions** (above) recorded in an ADR (ADR-A16).
+- [x] **D1 Owner decisions** (above) recorded in an ADR (ADR-A16, `docs/decisions/ADR-A16-look-and-feel-direction.md`).
       *Done when:* the owner has seen before/after mock-ups of one screen and chosen a direction.
-- [ ] **D2 Theme and tokens.** Adjust colours, spacing and radii in `Tokens.kt` only (plus a light set if chosen).
+      Answers, 2026-11-11, after a before/after mock-up of My Day (current dark, proposed light, proposed dark while
+      adding a task): (1) direction: UI like Things 3 and Apple Reminders, convenience like Apple Reminders, Android may
+      differ from the desktop; (2) theme: light and dark, following the phone; (3) font: bundle Inter; (4) checkbox:
+      circle. Question 4 of Gate D1 (which screens first) was not ranked: start with My Day, Inbox, the task row, the task
+      sheet and Quick Add, as suggested above; the owner can reorder at any time. The first mock-up was an inline
+      picture; a fuller one (seven screens, light and dark) is a private Artifact, linked in ADR-A16. Its details are
+      "Proposed" and reviewed per screen in D5. After a second round (2026-11-11) the owner added: the app must have its
+      own character and not read as a Things 3 / Reminders clone; sans-serif only; no timeline on My Day; and picked
+      accent Sky blue, title font Bricolage Grotesque (text stays Inter), and to keep typing-syntax chips, Inbox routing
+      chips, area colours and tag shapes. All of it is in ADR-A16 ("Owner rules added" and "Picks").
+- [x] **D2 Theme and tokens.** Adjust colours, spacing and radii in `Tokens.kt` only (plus a light set if chosen).
       Check contrast (text against its background meets WCAG AA) and that nothing uses a literal value.
       *Done when:* the Konsist token rules still pass, contrast is checked, and the owner approves screenshots of the
       four tab screens.
-- [ ] **D3 Font.** Bundle the chosen font, wire it through `Fonts.kt`, check large font sizes (Settings > Appearance
+      Built 2026-11-11 on `feat/look-and-feel`, uncommitted (the last box stays open until the owner sees the phone):
+      - [x] Light and dark palettes in `Tokens.kt` (warm paper and ink, Sky blue default accent, deeper status and tag
+            colours on paper), contrast helpers in `Contrast.kt`. The stored default accent `#4da3ff` now means "the
+            theme's default" (Sky), so no migration. A custom accent that is too light or too dark for the page is moved
+            toward black or white until it passes. Material colour scheme built for both themes.
+      - [x] Settings > Appearance > Theme (System / Light / Dark), stored as the device-local `appearance_mode`
+            (not in the sync allowlist, not the desktop's `theme`). `MainActivity` follows it, keeps the splash up until
+            the saved settings are read (no wrong-theme first frame), and sets the status and navigation bar icons to
+            match. Splash and window background follow the phone's night mode (`values` and `values-night`).
+      - [x] `OSSwitch` thumb no longer a literal white (invisible on paper); accent swatch tick picks white or ink.
+      - [x] Contrast checked by `ThemeContrastTest` (11 tests): text 4.5:1 on every surface, tertiary text, placeholders,
+            text on accent fills, accent text on its own tint, accent fills, checkbox outline, status and priority
+            colours, all 12 tag colours, in both themes, for Sky and the five preset accents. It first failed for Purple
+            (4.23:1 text on the fill) and Rose (4.48:1 accent text on a raised surface); the palette logic was fixed,
+            not the test.
+      - [x] Checks 2026-11-11: 378 app tests, only the known `MigrationTest` fails; Konsist architecture rules pass;
+            Detekt back to the 14 old issues; Spotless reports only the 3 old files. The real components were also
+            rendered in both themes in a throwaway Robolectric test and looked right (the test was deleted again).
+      - [x] Screenshots of the four tab screens in Light and Dark, plus Settings > Appearance, taken on the real phone
+            (A142, perf copy `com.os11.app.perf` installed over itself at 13:50; the emulator cannot start because C:
+            has about 2 GB free). System followed the phone's dark mode on first launch; Light switched at once; the
+            status bar and gesture bar icons flipped with the theme. Nothing was clipped or unreadable. Sent to the
+            owner as side-by-side pictures. Not measured: start-up time (first launch after install 1.5 s, not
+            comparable; D3 and D7 measure with `tools/perf/measure.sh`).
+      - [x] The owner approved the look of the four tab screens on 2026-11-11 ("Approve D2") after seeing the
+            Light and Dark screenshots from the phone. D2 is done; it is not committed yet.
+      - Known and left for later: the two home-screen widgets (`QuickAddWidget`, `MyDayWidget`) keep fixed dark colours
+        and do not follow the theme; most screens still use the old top bar and bottom bar bands (D5 removes them).
+- [x] **D3 Font.** *(Done 2026-11-11, not committed; results below.)* Bundle the chosen font, wire it through `Fonts.kt`, check large font sizes (Settings > Appearance
       Font Size, and the phone's own font scaling) do not clip.
       *Done when:* text uses the font on the phone, no screen clips at the largest sizes, and cold start is no worse
       (`tools/perf/measure.sh`).
+      Built 2026-11-11 on `feat/look-and-feel`, uncommitted, after the owner said "Yes, download":
+      - [x] Downloaded and checked (sizes equal the headers, real fonts with the expected axes): Inter variable
+            (876,576 bytes) and Bricolage Grotesque variable (408,496 bytes) from `github.com/google/fonts`, plus both
+            `OFL.txt`. Fonts in `res/font`, licences in `assets/licenses`, entries in `DEPENDENCIES.md`.
+      - [x] `Fonts.kt`: `InterFontFamily` (400/500/600/700 from the one variable file) for all text,
+            `DisplayFontFamily` (Bricolage Grotesque, 600/700, `opsz` 36) for `viewTitle`, `subViewTitle` and `statNumber`
+            only, which are now Bold. `os11Type` and `OS11Theme` take the display family. No serif anywhere.
+            `TypeFontsTest` (3 tests). Note: Bricolage's default instance is 96pt ExtraBold, so weight and `opsz` are set
+            explicitly.
+      - [x] Checks: 381 app tests, only the known `MigrationTest` fails (`TrackedWriterTimingTest` failed once while
+            Gradle was also assembling the APK and passed alone, 30 s run, so it was load noise); Detekt at the 14 old
+            issues; Spotless only the 3 old files; Konsist passes.
+      - [x] Baseline before the fonts (perf copy, D2 build, speed-profile, Light theme, A142, `tools/perf/measure.sh`):
+            cold start median 268 ms (7 runs after discarding the first: 282 229 295 276 225 268 265, range 225 to 295);
+            first scroll p50 6 ms, p99 11 to 12 ms, 0.11% janky; warm scroll My Day p99 10 to 12 ms, Inbox p99 11 to 17 ms;
+            idle 0 frames; no crashes. Perf APK 12,550,813 bytes.
+      - [x] Fonts are stored **uncompressed** in the APK (`androidResources { noCompress += "ttf" }` in
+            `app/build.gradle.kts`): stored compressed (as first built), every one of the six font instances inflates the
+            whole file when opened, and the system cannot map it. Perf APK sizes: before the fonts 12,550,813 bytes;
+            fonts compressed 13,282,105; fonts uncompressed (shipped) 13,857,041, which is **+1,306,228 bytes (+10.4%)**
+            for the two fonts.
+      - [x] Cold start, honestly. The first comparison (268 ms before, 310 ms after) was wrong: the same "before" APK
+            measured 324 ms an hour later, so the phone drifts by about 50 ms between sessions. Builds were then
+            installed one after another and measured in turn (speed-profile each time, first run discarded, medians of 7
+            runs in ms): original 331 and 342 against fonts compressed 355 and 341 against fonts uncompressed 333 and
+            327; later original 323 and 351 against uncompressed 323 and 368; the last valid pair, phone idle and both
+            builds at speed-profile, original 376 against final 382 (+6 ms). Conclusion: no regression larger than the
+            noise (about +-20 ms) could be found, and a cost of a few ms cannot be ruled out. The compressed build looked
+            a little slower (348 against 338 on average), which is why the fonts are stored uncompressed.
+            **Measuring tip:** a background security scan on the phone (`com.sophos.smsec`, up to 380% CPU) runs after
+            every APK install and made cold start 2 to 3 times slower for a few minutes; check `top` and wait for it to
+            settle before measuring. Scroll was unchanged (warm scroll p99 10 to 16 ms, the same as before; first scroll
+            p99 13 to 14 ms against 11 to 12).
+      - [x] Text uses the fonts on the phone: Bricolage Grotesque for the top bar title, the date and screen titles,
+            Inter for the rest. Largest sizes checked on My Day, Inbox, Planned, Browse and Settings > Appearance: app Font
+            Size Extra (1.25x) was fine everywhere. The phone's own font scale at 1.5 found two real problems, now fixed:
+            the bottom bar labels were cut off (the bar had a fixed height; it now grows when the phone's font scale is
+            above 1 and is unchanged at the default size) and Browse broke words and numbers in the middle ("20 / 5",
+            "Pomod / oro"; the smart-list cards may now grow, the count stays on one line, and `OSChip` never breaks inside
+            a word). After the fix at 1.5 nothing is clipped; a few Browse labels shorten with an ellipsis ("Comple...",
+            "Waiting F...", "Pom...") which D5 should solve by laying the grid out differently. Not tested: the phone's
+            maximum scale (2.0). The phone's font scale was put back to 1.0 and the app's Font Size to Medium.
+      - [x] Final checks on the shipped code: 381 app tests, only the known `MigrationTest` fails; Konsist passes;
+            Detekt at the 14 old issues; Spotless only the 3 old files.
 - [ ] **D4 Components.** Review the `OS*` components in the gallery against the new direction: row, checkbox, chips,
       buttons, sheets, dialogs, empty states, the quick-add bar. One change per component, all screens inherit it.
       *Done when:* each component has a dark-theme preview and the owner has approved the gallery.

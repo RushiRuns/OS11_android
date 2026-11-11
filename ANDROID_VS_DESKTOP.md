@@ -75,7 +75,7 @@
 | `Ctrl+Z` / `Ctrl+Y` | Snackbar Undo after each reversible action |
 | `Ctrl+D`, `Ctrl+T`, `Ctrl+Shift+M` pickers | Rows in the actions sheet |
 | `Ctrl+Shift+F` focus mode | Focus button in the detail sheet |
-| `Ctrl+Shift+L` theme toggle | Skip (dark only) |
+| `Ctrl+Shift+L` theme toggle | Replaced by Settings > Appearance > Theme (Light / Dark / System) |
 | Tab / Shift+Tab subtasks | Indent / Outdent |
 
 ---
@@ -226,7 +226,7 @@ Timer is derived from a stored start timestamp. The end is an exact alarm. A run
 
 | Desktop feature | Status |
 |---|---|
-| Theme engine light/dark/auto, custom backgrounds | Skip (dark only) |
+| Theme engine light/dark/auto, custom backgrounds | Light / Dark / System built (ADR-A16, device-local `appearance_mode`); custom backgrounds skipped |
 | Accent color | Port |
 | Font size, density | Port |
 | Module toggles and profile presets | Port |
@@ -327,7 +327,7 @@ Replaces desktop's right-side panel. Separate page, reached from an icon opposit
 
 | Desktop token | Android |
 |---|---|
-| Light mode, `data-theme`, system auto | Dropped. Dark only |
+| Light mode, `data-theme`, system auto | Built as two Kotlin palettes (light, dark) chosen by the `appearance_mode` setting. Not the desktop's `data-theme`, and never synced. Values differ on purpose (warm paper and ink, Sky blue default accent), see ADR-A16 |
 | `--sidebar-*`, `--detail-panel-width`, `--planned-calendar-width` | Dropped. No sidebar, sheet instead of panel, week strip instead of side calendar |
 | `--titlebar-*` (height and window-control colors) | Dropped |
 | `--z-*` scale | Dropped. Compose layers by composition order and platform sheets |
