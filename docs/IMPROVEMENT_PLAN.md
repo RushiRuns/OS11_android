@@ -28,6 +28,10 @@ Inbox: 2 tasks, "ajdjsn" and "bbb b"). **No JSON export of that data exists**: t
 (the in-app export could not be located on the phone). The only older copy is the stale tar from the morning in
 `C:\Users\H P\OS11-phone-backup-2026-11-10\`. Re-export from the app before any risky step.
 
+**Update 2026-11-11 08:38:** the real app now has the release build of `dfdb924` (database version 3, default ids
+`ws_default` / `area_default`), installed in place after the owner said they had exported. See P4.1 for what was and
+was not checked.
+
 ### Measured baselines (perf copy, 2,009 tasks, A142 / Android 16 / 120 Hz, release-equivalent)
 
 Do not let any phase make these worse. Re-measure with the protocol in section 3.
@@ -429,11 +433,20 @@ recorded in `docs/decisions/ADR-A15-schema-decisions-before-sync.md` (2026-11-10
             the database was intact afterwards: the fixed build upgraded it with every count unchanged). Fixed: every migration is built with `migration()` which drops
             them first; `onOpen` recreates them. This would have crashed the real app on its first launch after the
             update, with or without the default-ID change. See `SCHEMA.md`.
-      - [ ] Owner: fresh JSON export from the real app (Profile menu, Settings, Data, Export JSON) and review of this
-            migration. Rollback note: once the real app has migrated to version 3 an older build cannot open the
-            database, so the export is the only way back.
-      - [ ] Install on the real phone (needs the owner's OK in that turn), check My Day (`class`, due 2026-10-13) and
-            Inbox (2 tasks) as in section 0.
+      - [x] Owner: fresh JSON export from the real app (Profile menu, Settings, Data, Export JSON) and review of this
+            migration. The owner said on 2026-11-11 that the export was done; **I could not see the file** (no new
+            JSON/ZIP/CSV under `/sdcard` in the last 36 hours; it may be in a cloud drive). Rollback note: once the real
+            app has migrated to version 3 an older build cannot open the database, so the export is the only way back.
+      - [ ] Real phone: **installed 2026-11-11 08:38** (release build of `dfdb924`, `adb install -r`, same package,
+            same signing key SHA-256 `797e8bea...`, `firstInstallTime` unchanged so data kept). First launch 1,540 ms,
+            no crash, no ANR, no database error in the log; My Day opened and showed one task, "bbb b" (due 2026-11-10,
+            "0 of 1 completed"). **Not finished:** the phone was in use (YouTube), so Inbox, Browse and the area totals
+            were not read, and I have no before/after counts for the real data. Open: the owner opens the app once and
+            confirms My Day, Inbox and Browse look right. Note: before the update the app showed the "Previous My Day
+            Tasks" prompt (1 task); after it, the prompt was not showing and "bbb b" was on My Day. I tapped nothing; the
+            migration does not touch My Day dates, so most likely the prompt was answered on the phone in between.
+            Android later reclaimed the background process (`LOW_MEMORY`), which is not a crash. The previous release APK
+            is kept at `app-release-previous-v2.apk` in the session scratchpad (it cannot open a version 3 database).
       - Not done: shared ID test vectors. No default-ID vector file exists on either side (`domain/src/test/resources/
         vectors` holds NLP, recurrence and scheduling only); the two literals are pinned in `DeterministicIdsTest`.
         The desktop needs the same pin in its ADR-0011 work.
