@@ -982,12 +982,80 @@ dark only), and any measure of how many taps an operation takes.
       - [x] Checks: 438 app tests, only the known `MigrationTest` fails; Detekt 12 (old).
       - [x] Phone (perf copy): each reduced operation tried before (build d5f) and after (build d6); the unchanged ones tried once.
             The inline add row was tried again afterwards, on Waiting For and on My Day.
-- [ ] **D7 Close the phase.** Re-measure with `tools/perf/measure.sh` against the Phase 3 numbers; update
+- [x] **D7 Close the phase.** (The owner approved Gate 4B on 2026-11-12.) Re-measure with `tools/perf/measure.sh` against the Phase 3 numbers; update
       `ANDROID_VS_DESKTOP.md`; walk `DONE.md` for each changed component.
       *Done when:* the numbers are not worse, accessibility checks (contrast, touch targets 48 dp, screen reader labels)
       were repeated on the changed screens, and the owner agrees.
+      D7 started 2026-11-12 on `feat/look-and-feel` (the owner said "now work on D7"), uncommitted.
+      - [x] Contrast: `ThemeContrastTest` has a new case for the goal pills, notification icons and Day Plan blocks (text and
+            icons against their tinted backgrounds, all six accents, light and dark); it passes.
+      - [x] Touch targets and labels, scanned on the phone (perf copy) with `uiautomator dump`: every clickable or checkable
+            node under 48 dp (126 px at 420 dpi) or without text or a description, on the four tabs, a project, an area, the task
+            sheet, Add Task, the profile menu, Goals, Goal details, Settings, Appearance, Notifications, Dashboard, Pomodoro,
+            Search, Day Plan, Waiting For, Important, Tag Manager, Trash, Focus mode and Onboarding.
+      - [x] Fixed after the scan: the task check circles had no name (now "Mark <task> done" / "not done", "Select <task>" in
+            selection mode, `CheckDescriptions.kt`) in task rows, Search, Day Plan's unscheduled list, Inbox, the Project board,
+            milestones, tag picker and the task sheet; header buttons were 44 dp high (now 48, `ActionsRowHeight`); the inline
+            add row's plus was 24 dp high (48); Planned's week arrows 40x32 (48x48); Browse room headers 46 (48); Inbox routing
+            chips, Add Task bar chips, project section name chips and menus, the reminder suggestion pills, "+ Tag" and Day
+            Plan's "Select All" now have a 48 dp target around the same-looking pill (the pill keeps its drawn size); the task
+            sheet's title row and subtask rows are 48 dp; the Appearance accent swatches are 48 dp and named; the Focus mode
+            "Keep screen on" switch has a name.
+      - [x] Checks after the fixes: 439 app tests, the known `MigrationTest` fails and `TrackedWriteBenchmarkTest` (a timing test)
+            failed once while the computer was busy building and passed alone; Detekt 12 (old).
+      - [x] Re-scan on the phone with the final accessibility build (d7): My Day, Inbox, Planned, Browse, the task sheet, Add
+            Task, Search, the profile menu, Goals, Goal details, Dashboard, Pomodoro, Trash, Tag Manager, Notification
+            Center, Settings and its six pages, Waiting For, Important, Anytime, Someday, All tasks, Completed, an area, a
+            project and Day Plan: no control under 48 dp and none without a name, except rows cut off by the tab bar or the
+            Add button (their visible slice is what the scan sees).
+      - [x] Found on the phone during that scan, a D6 bug: after "Goals, then Inbox (or Browse), then My Day" the My Day tab
+            did nothing (it showed Inbox/Browse again). Cause: the D6 tab rule dropped the screens above My Day inside the
+            same `navigate` call (`saveState = false`, `restoreState = false`), which left a saved stack that the next tap on
+            My Day restored. Fix: `openTab` in `OS11AppShell.kt` first pops to My Day when the tap comes from a screen that
+            is not a tab list, then does the usual save/restore navigate. `ShellTabNavigationTest` runs real
+            `NavHostController` sequences (the bug, the D6 case "Browse, Goals, Browse tab", tabs one after another, back);
+            the old rule fails two of them, the new one passes all.
+      - [x] Tab fix tried on the phone (build d7b): "Goals, Inbox, My Day", "Goals, Browse, My Day", "Browse, Inbox, Planned,
+            My Day" and "Browse, Goals, Browse tab" all end on the right screen; system Back from Browse goes to My Day.
+      - [x] 200% font (system font size at its largest, then put back to 1.0): My Day, Inbox, Planned, Browse, the task sheet,
+            Add Task, Goals, Settings, Appearance, Dashboard and Pomodoro. Everything wraps and nothing is cut off, except
+            four places that were not good and are fixed: the task sheet's labels ("Reminder", "Priority") broke mid-word, so
+            at a system text size of 1.5x or more the label sits above its value; Browse's six smart-list tiles showed
+            "Import...", "Some...", so they go two across at 1.5x or more; the segmented controls (Appearance font size and
+            density, Goal sheets, Dashboard) broke "Medium" and "Comfortable" in two, so they stack one under another at 1.5x
+            or more; Pomodoro's Focus / Break / Long switcher broke "Long 15m" into three lines, so it is a flow row.
+      - [x] The four fixes above tried on the phone at 200% (build d7c): task sheet, Browse, Appearance and Pomodoro now
+            wrap cleanly. Not looked at at 200%: Trash, Tag Manager, Notification Center, Search, Day Plan, Focus mode,
+            Onboarding, a project, an area, Goal details and the lower part of the task sheet (the earlier D5 pass looked at
+            most of these at the app's own Extra size, not at the system's 200%). System font size put back to 1.0.
+      - [x] Speed, final build d7c, `tools/perf/measure.sh` plus alternating installs on the same phone (table in
+            `PERFORMANCE.md`): cold start median 319 ms (306 to 335, 7 runs); against the build before the visual work in the
+            same session 331 and 326 ms before, 311 and 341 ms now (11 runs each); warm scroll 90th percentile 10 to 11 ms
+            both before and now, 99th 14 to 17 ms both; idle frames 0; tab switch 202 to 204 frames; no crash. The phone
+            itself is about 60 ms slower today than on 2026-11-11 for the same D2 build, so the Phase 2 and 3 absolute numbers
+            (247 ms, 8 to 9 ms) are not reproducible and are not claimed. The measure script's swipe now starts at y=800: the
+            header is 4 dp taller and the old y=500 landed on it in Inbox.
+      - [x] `DONE.md` walked for the components D7 changed (the header action buttons, `OSInlineAddRow`, `OSSegmented`, the
+            task row and its check circle, the Add Task and Inbox chips, the task sheet, Browse tiles, Pomodoro's switcher,
+            the shell tab rule). Ticked: touch targets and names (31 screens re-scanned on the final build); layout at 200% (11 screens, 4
+            fixed); empty metadata renders nothing; priority mark; no new animation, no new permission or dependency,
+            nothing on the start-up path; no network; Konsist passes; UTILITIES.md, ANDROID_VS_DESKTOP.md and the changelog
+            updated; tests written (`ShellTabNavigationTest`, the contrast case). Not ticked, with the reason:
+            - "No hardcoded dp": screens carry the board's literal dp values (as all of D5 does) and the new 48 dp targets are
+              literals too; `layout.minTouchTarget` exists and a sweep could move them onto it (a clean-up, not done here).
+            - "TalkBack reads in a sensible order and every gesture has a custom action": the names were checked with
+              `uiautomator`, not with TalkBack itself; the rows' custom actions are unchanged.
+            - "State survives a font scale change": the app was restarted after the change, not changed live.
+            - "Checked against the component gallery": the debug-only gallery was not re-rendered after the segmented control
+              and the new targets.
+            - "The full `./gradlew check` is green": `MigrationTest` still fails (old), Detekt shows its 12 old issues, and
+              Spotless still flags old files.
+      - [x] The formatter (`spotlessApply`) also added the missing last newline to `TrackedWriter.kt`; its other old rewrite
+            (`DriverTransactionTest`, androidTest) was put back.
+      - [x] The owner agreed on 2026-11-12 ("Approve Gate 4B"): the look on the main screens approved, nothing slower, no
+            behaviour lost. Nothing is committed yet (the owner has not asked for it).
 
-**Gate 4B:** the owner has approved the look on the main screens, nothing got slower, and no behaviour was lost.
+**Gate 4B:** the owner has approved the look on the main screens, nothing got slower, and no behaviour was lost. *Met 2026-11-12.*
 
 ### Phase 5 - Sync (not started)
 

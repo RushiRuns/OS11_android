@@ -43,7 +43,7 @@
 - [ ] Reduced motion handled for every animation; any new animation site has an ADR
 - [ ] Spring/overshoot motion only at the permitted sites
 - [ ] Metadata that is empty renders nothing (no "No date", no empty chips)
-- [ ] Priority is a left border only; star uses the star token
+- [ ] Priority is a mark in front of the title (`!`, `!!`, `!!!`) on task rows and Day Plan blocks, and a left border only in the priority picker (ADR-A16); star uses the star token
 - [ ] TalkBack: the screen reads in a sensible order and every gesture has a custom action
 - [ ] Checked against the component gallery; no one-off look
 

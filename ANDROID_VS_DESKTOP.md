@@ -29,7 +29,7 @@
 | Desktop | Android | Status |
 |---|---|---|
 | Sidebar: Smart Lists, Areas, Projects | Bottom bar (My Day, Inbox, Planned, Browse). Browse holds the Area and Project tree plus remaining smart lists | Adapt |
-| Sidebar profile block + glass dropdown (Dashboard, Goals, Pomodoro, Settings) | Avatar in the Browse top bar opens a glass sheet with the same four rows | Adapt |
+| Sidebar profile block + glass dropdown (Dashboard, Goals, Pomodoro, Settings) | A profile icon in every screen's header strip opens a rounded sheet with Dashboard, Goals, Pomodoro, Trash, Tag Manager, Notification Center, Settings and Welcome | Adapt |
 | Core four smart lists always on (My Day, Important, Planned, Inbox) | My Day, Inbox, Planned in the bottom bar. Important in Browse, pinned at the top | Adapt |
 | Optional smart lists (All Tasks, Completed), hidden by default | Same toggles in Settings, shown in Browse | Port |
 | Anytime / Someday / Waiting For modules | Same modules, same toggles, shown in Browse when on | Port |
@@ -333,10 +333,10 @@ Replaces desktop's right-side panel. Separate page, reached from an icon opposit
 | `--z-*` scale | Dropped. Compose layers by composition order and platform sheets |
 | `--shadow-*` | Replaced by elevation tokens. Glass menus use a translucent surface and border |
 | `--task-height-*` 34 / 44 / 56 | 44 / 52 / 60dp, because of the 48dp touch target |
-| `--checkbox-size` 20px | 20dp visual with a 48dp hit area |
+| `--checkbox-size` 20px | 24dp circle with a 1.5dp ring and a 48dp hit area (ADR-A16) |
 | `--text-*` px | Same numbers in sp. System font scale applies on top. App font-size step is a further multiplier |
 | `--ease-*`, `--motion-*` | Same values |
-| `--font-body` Inter | Same. Bundled as a font resource |
+| `--font-body` Inter | Same. Bundled as a font resource. Titles use Bricolage Grotesque, also bundled (ADR-A16) |
 | Accent derivation at runtime | Same, in `os11DarkColors(accent)` |
 | Added | `minTouchTarget`, `bottomBarHeight`, `fabSize`, `dayPlan*`, `focusRing`, `scrim` |
 
@@ -383,3 +383,21 @@ What now matches the desktop (all eleven task screens use the same detail and ac
 | Areas and projects | Rename, color, emoji icon; move a project to another area (open tasks follow); delete project (tasks go to Trash, Undo restores project, sections, milestones and tasks); delete area only when it is empty and not the last one | Pinning (needs a schema change, Phase 4); icon is typed text, not a picker |
 
 Things that are different on purpose: a deleted project's tasks go to Trash (as on the desktop), so Undo is offered, not a "this cannot be undone" warning.
+
+## Status after Phase 4B, look and feel (2026-11-12)
+
+What differs from the desktop on purpose, all decided in ADR-A16 and drawn on the design canvas before it was built:
+
+| Area | Android now | Desktop |
+|---|---|---|
+| Screen header | No top bar. Search and the profile icon sit in a strip under the status bar, then a large title in Bricolage Grotesque with one quiet line (the date, a count). A pushed screen has a back chevron | Title bar and sidebar |
+| Colour | Warm paper and ink, Sky blue accent, a light and a dark palette that follow the phone (or Settings > Appearance). Six area colours in order, tag shapes kept | Desktop's own palette |
+| Task row | Circle checkbox, priority as a mark in front of the title (`!`, `!!`, `!!!`), date red when overdue, one dot-joined meta line, a hairline under each row | Square box, priority bar |
+| Adding a task | A panel above the keyboard: parsed words are coloured as you type, pills show what was understood (with a small x), one chip bar with `@`, `/`, `#`, date, priority and microphone; Done adds and keeps the row open | Quick Add dialog |
+| Goals | Cards with a ring, a state pill, one bar per key result and a Check in button | Desktop's OKR screens |
+| Day Plan | Draggable timeline with blocks in the area colour, unscheduled tasks in a docked list | Desktop timeline |
+| Tabs | Tapping a tab from a screen that is not a tab list shows that tab's list | Not applicable |
+| Fewer taps | The date picker's Today, Tomorrow and Next Week set the date in one tap; Search opens with the keyboard ready | Keyboard shortcuts |
+| Touch and text | Every control has a 48dp target (a small pill keeps its drawn size inside it) and a name for a screen reader; check circles say "Mark <task> done". At a system text size of 1.5x or more the task sheet puts each field's label above its value, Browse's tiles go two across, segmented controls stack and Pomodoro's mode switcher wraps | Mouse and keyboard, no text-size step |
+
+Nothing here changes data, sync or behaviour. The phone-only additions (Fresh start sheet, inline add rows, the tab rule) are in the plan under D5 and D6.

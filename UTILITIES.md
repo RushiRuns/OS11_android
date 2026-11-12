@@ -161,6 +161,8 @@ Record query methods here as they are written, grouped by repository, so a new q
 | `OSListHeader`, `countText` | `OSScreenActions` plus `OSLargeTitle` in one call for a list screen that is not a tab (Someday, Important, All Tasks, Completed, area, tag, Trash); `countText` makes "No tasks", "1 task", "12 tasks" | 4B D5 | Built; `countText` tested |
 | `InboxTriageCard`, `InboxRouting`, `InboxFormat` | The Inbox's top task on a card with four routing chips, and the "Captured 2h ago" / "n to sort" text | 4B D5 | Built; tested by `InboxFormatTest` |
 | `OSInlineAddRow` | The quiet add row at the end of a list: a plus in the ring's place, then a field; Done on the keyboard adds | 4B D5 | Built; My Day and task-sheet subtasks |
+| `doneDescription`, `selectDescription` | What a check circle says to a screen reader: "Mark <task> done" / "not done", "Select <task>" / "Deselect <task>". Pass it as `OSCheckbox(contentDescription = ...)` | 4B D7 | Built; used on every task check circle |
+| `NavHostController.openTab` | The bottom-bar tap: keeps a tab's place from a tab list, and from a screen that is not a tab list first drops back to My Day so the tab shows its list | 4B D7 | Built; `ShellTabNavigationTest` runs it on a real nav controller |
 | `TaskDetailFormat`, `SheetBreadcrumb` | Pure text helpers for the task sheet: "Today / Tomorrow / Mon 16 Nov" with time, goal label split, area and project line | 4B D5 | Built, tested by `TaskDetailFormatTest` |
 | `OSTagShape` | Color-blind safe geometric shape silhouette mapping | 9 | Built |
 | `OSPriorityPicker`, `OSPriorityPickerSheet` | Priority picker inline row and bottom sheet with critical pulse | 9 | Built |
@@ -169,7 +171,7 @@ Record query methods here as they are written, grouped by repository, so a new q
 | `OSEmptyState` | Empty state | 2 | Built |
 | `OSProgressRing`, `OSProgressBar` | Progress indicators via Canvas | 2 | Built |
 | `OSDatePickerSheet`, `OSTimeList` | Date and time selection | 2 | Built |
-| `OSSwitch`, `OSSegmented` | Settings and view controls | 2 | Built |
+| `OSSwitch`, `OSSegmented` | Settings and view controls; `OSSegmented` stacks its options one under another at a system text size of 1.5x or more | 2 | Built |
 | `OS11AppShell` | Edge-to-edge shell, top bar, bottom bar, FAB | 2 | Built |
 | `ComponentGalleryScreen` | Visual component audit harness | 2 | Built |
 | `TaskRow` | The one task row | 5 | Built |
