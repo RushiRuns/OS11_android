@@ -1112,16 +1112,21 @@ Screen is 1084 x 2412 px. Bottom tabs at y=2305: My Day x=136, Inbox x=408, Plan
 
 ## 5. Housekeeping backlog (do when convenient, one small commit each)
 
-- [ ] Fix `MIGRATION_1_2` and its test `MigrationTest.migration_1_2_executes_ddl_for_version_history` (failing since
+- [x] (Done 2026-11-12: `MIGRATION_1_2` now creates `version_history` and its two indexes, built with `migration()`; the
+      test passes. No known install is at version 1.) Fix `MIGRATION_1_2` and its test `MigrationTest.migration_1_2_executes_ddl_for_version_history` (failing since
       before this plan). Found 2026-11-11: the migration does not create `version_history`, tries to add
       `sync_queue.retry_count` (already in version 1, SQLite would refuse) and adds `last_attempt_at` (in neither
       schema), so a real version 1 database could not upgrade. Probably no install is at version 1; confirm, then
       rewrite it with `migration()` or delete it with a decision recorded.
-- [ ] `tasks_fts` and its triggers are created only in `onCreate`. A database created before they existed has no search
+- [x] (Done 2026-11-12: the real database now runs the FTS statements on every open and rebuilds the index when the
+      table was missing, `OS11DatabaseCallback(repairSearchIndex = true)`; the in-memory test databases leave it off
+      because their SQLite cannot use FTS5. The missing-table path could only be checked by reading the statements: a
+      host JVM has no FTS5, and an instrumented test would install a debug build over the real app, so none was run.)
+      `tasks_fts` and its triggers are created only in `onCreate`. A database created before they existed has no search
       index. Not known whether the real phone is affected (its database cannot be read without an export). Consider
       creating them in `onOpen` the way the partial indexes now are.
-- [ ] Clear the 11 pre-existing Spotless violations in one formatting-only commit, so the check can pass.
-- [ ] Delete the merged local branches (`fix/replace-upsert-cascade`, `fix/task-sheet-typing`, `perf/quick-wins`).
-- [ ] Check whether the repo-root `temp/` folder (contains `.bak` copies) is tracked; if so, remove it.
+- [x] (Done 2026-11-12: `DriverTransactionTest` and `TrackedWriter.kt` reformatted, formatting only.) Clear the 11 pre-existing Spotless violations in one formatting-only commit, so the check can pass.
+- [x] (Done 2026-11-12: every local branch merged into `main` was deleted after the merge.) Delete the merged local branches (`fix/replace-upsert-cascade`, `fix/task-sheet-typing`, `perf/quick-wins`).
+- [x] (Done 2026-11-12: it was tracked, 22 files of old copies and unpacked libraries; removed with `git rm`.) Check whether the repo-root `temp/` folder (contains `.bak` copies) is tracked; if so, remove it.
 - [ ] Add tests for the leaf-table `REPLACE` upserts left unchanged on purpose (reminders reset fired state on edit).
 - [ ] `MainActivity` still uses `collectAsState` with `initial =`; revisit if it shows up in a trace.
