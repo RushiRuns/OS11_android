@@ -1199,6 +1199,18 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       through the Windows firewall when asked (the phone connects from outside the computer), put the app with the S2c
       screens on the phone (an install, which needs the owner's yes), then Settings, Sync (preview), Scan pairing code.
       After pairing nothing moves yet: that is S2f.
+      **First real pairing, 2026-11-12 23:13 (perf copy on the A142, mock desktop on the PC, same Wi-Fi):** the perf copy
+      was upgraded from database version 5 to 6 in place (first install time unchanged; it opened on My Day with its
+      seeded data, 40 tasks left today, no crash in the log). The owner scanned the code shown on the PC screen with the
+      in-app scanner; the mock logged `paired` (with the phone's name "My Android") and a fresh code, and the Sync screen
+      listed "Mock desktop, 192.168.1.5:7411, Not connected yet". That list only shows a desktop whose secret was read
+      back from the Keystore-backed store, so the store works on a real device too. So the camera permission, the
+      CameraX preview, decoding a roughly 250-character code from a monitor, pinned TLS to the OpenSSL certificate over
+      Wi-Fi, the pair frames and the SecretStore write all work on the real hardware. A bare connection from the phone to
+      the PC's port was tested first, to rule out the firewall (Node already had inbound rules for private networks).
+      **Not tried on the phone:** an expired or reused code, denying the camera permission, pairing the same computer
+      again. **The real phone is still on version 5**: the 5 to 6 upgrade needs the owner's yes and a fresh look at the
+      first launch afterwards.
       **Next in S2, in order:** S2d `NsdManager` discovery (the mock does not advertise `_os11-sync._tcp` yet); S2e
       Settings status line, Sync now, unpair (the store already has `remove`); S2f WorkManager (15 minutes, unmetered,
       no foreground service), which is also what finally makes data move; S2g network edge cases.
