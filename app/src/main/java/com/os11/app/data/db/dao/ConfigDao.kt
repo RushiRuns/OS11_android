@@ -4,61 +4,14 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import androidx.room.Update
-import androidx.room.Upsert
 import com.os11.app.data.db.entities.CollaborationMemberEntity
 import com.os11.app.data.db.entities.DeviceEntity
-import com.os11.app.data.db.entities.GoalEntity
-import com.os11.app.data.db.entities.GoalLinkEntity
 import com.os11.app.data.db.entities.ModuleEntity
 import com.os11.app.data.db.entities.NotificationHistoryEntity
 import com.os11.app.data.db.entities.SettingEntity
 import com.os11.app.data.db.entities.TaskHistoryEntity
 import com.os11.app.data.db.entities.UserEntity
 import kotlinx.coroutines.flow.Flow
-
-@Dao
-internal interface GoalDao {
-    @Query("SELECT * FROM goals WHERE id = :id")
-    suspend fun getById(id: String): GoalEntity?
-
-    @Query("SELECT * FROM goals ORDER BY created_at DESC")
-    fun observeAll(): Flow<List<GoalEntity>>
-
-    @Query("SELECT * FROM goals ORDER BY created_at ASC")
-    suspend fun getAll(): List<GoalEntity>
-
-    // @Upsert, not REPLACE: REPLACE would cascade-delete the goal's links.
-    @Upsert
-    suspend fun upsert(goal: GoalEntity)
-
-    @Update
-    suspend fun update(goal: GoalEntity)
-
-    @Query("DELETE FROM goals WHERE id = :id")
-    suspend fun deleteById(id: String)
-}
-
-@Dao
-internal interface GoalLinkDao {
-    @Query("SELECT * FROM goal_links WHERE goal_id = :goalId")
-    fun observeByGoal(goalId: String): Flow<List<GoalLinkEntity>>
-
-    @Query("SELECT * FROM goal_links")
-    fun observeAll(): Flow<List<GoalLinkEntity>>
-
-    @Query("SELECT * FROM goal_links")
-    suspend fun getAll(): List<GoalLinkEntity>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(link: GoalLinkEntity)
-
-    @Query("DELETE FROM goal_links WHERE goal_id = :goalId AND resource_type = :type AND resource_id = :resourceId")
-    suspend fun delete(goalId: String, type: String, resourceId: String)
-
-    @Query("DELETE FROM goal_links WHERE goal_id = :goalId")
-    suspend fun deleteByGoal(goalId: String)
-}
 
 @Dao
 internal interface NotificationHistoryDao {

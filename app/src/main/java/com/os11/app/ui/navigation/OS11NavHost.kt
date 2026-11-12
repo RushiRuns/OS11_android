@@ -1,9 +1,9 @@
 package com.os11.app.ui.navigation
 
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -13,6 +13,7 @@ import com.os11.app.ui.features.browse.BrowseScreen
 import com.os11.app.ui.features.dashboard.DashboardScreen
 import com.os11.app.ui.features.dayplan.DayPlanScreen
 import com.os11.app.ui.features.gallery.ComponentGalleryScreen
+import com.os11.app.ui.features.goals.GoalDetailScreen
 import com.os11.app.ui.features.goals.GoalsScreen
 import com.os11.app.ui.features.inbox.InboxScreen
 import com.os11.app.ui.features.myday.MyDayScreen
@@ -30,8 +31,8 @@ import com.os11.app.ui.features.smartlists.AllTasksScreen
 import com.os11.app.ui.features.smartlists.CompletedScreen
 import com.os11.app.ui.features.smartlists.ImportantScreen
 import com.os11.app.ui.features.trash.TrashScreen
-
-private const val NAV_FADE_IN_MS = 120
+import com.os11.app.ui.theme.LocalReduceMotion
+import com.os11.app.ui.theme.OS11AnimationSpecs
 
 /**
  * Main application navigation graph with type-safe route destinations.
@@ -42,16 +43,24 @@ fun OS11NavHost(
     modifier: Modifier = Modifier,
     startDestination: OS11Route = OS11Route.MyDay,
 ) {
+    CompositionLocalProvider(LocalNavigateToRoute provides { route -> navController.navigate(route) }) {
+        OS11NavGraph(navController = navController, modifier = modifier, startDestination = startDestination)
+    }
+}
+
+@Composable
+private fun OS11NavGraph(navController: NavHostController, modifier: Modifier, startDestination: OS11Route) {
     // Navigation Compose's default is a 700 ms cross-fade that keeps both screens composed and drawn at once.
-    // Instead the old screen leaves immediately and the new one fades in briefly, so a tab switch feels instant
-    // and only one screen is being drawn.
+    // Instead the old screen leaves immediately and the new one fades in with the token "fast" tween (instant when
+    // reduced motion is on), so a tab switch feels instant and only one screen is being drawn.
+    val fadeInEnter = fadeIn(animationSpec = OS11AnimationSpecs.fastTween<Float>(LocalReduceMotion.current))
     NavHost(
         navController = navController,
         startDestination = startDestination,
         modifier = modifier,
-        enterTransition = { fadeIn(animationSpec = tween(NAV_FADE_IN_MS)) },
+        enterTransition = { fadeInEnter },
         exitTransition = { ExitTransition.None },
-        popEnterTransition = { fadeIn(animationSpec = tween(NAV_FADE_IN_MS)) },
+        popEnterTransition = { fadeInEnter },
         popExitTransition = { ExitTransition.None },
     ) {
         composable<OS11Route.MyDay> {
@@ -81,7 +90,10 @@ fun OS11NavHost(
             )
         }
         composable<OS11Route.Goals> {
-            GoalsScreen()
+            GoalsScreen(onOpenGoal = { goalId -> navController.navigate(OS11Route.GoalDetail(goalId)) })
+        }
+        composable<OS11Route.GoalDetail> {
+            GoalDetailScreen(onNavigateBack = { navController.popBackStack() })
         }
         composable<OS11Route.Pomodoro> {
             PomodoroScreen(

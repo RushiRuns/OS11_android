@@ -73,10 +73,4 @@ class TagDetailViewModel @Inject constructor(
             }
         }
     }
-
-    fun removeTagFromTask(taskId: String) {
-        viewModelScope.launch {
-            tagService.removeTagFromTask(taskId, tagId)
-        }
-    }
 }

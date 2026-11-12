@@ -50,7 +50,8 @@ import com.os11.app.ui.components.OSIconButton
 import com.os11.app.ui.components.OSProgressRing
 import com.os11.app.ui.components.OSSearchField
 import com.os11.app.ui.features.quickadd.QuickAddSheet
-import com.os11.app.ui.features.task.TaskDetailSheet
+import com.os11.app.ui.features.task.TaskInteractionHost
+import com.os11.app.ui.features.task.rememberTaskInteractions
 import com.os11.app.ui.navigation.OS11Route
 import com.os11.app.ui.theme.OS11Theme
 
@@ -70,7 +71,7 @@ fun SearchScreen(
     val spacing = OS11Theme.spacing
 
     var showQuickAddSheet by remember { mutableStateOf(false) }
-    var selectedTaskForDetail by remember { mutableStateOf<TaskItem?>(null) }
+    val interactions = rememberTaskInteractions()
 
     Column(
         modifier = modifier
@@ -143,7 +144,7 @@ fun SearchScreen(
                             }
                         },
                         onTaskToggle = { viewModel.toggleTaskComplete(it) },
-                        onTaskClick = { selectedTaskForDetail = it },
+                        onTaskClick = { interactions.openDetail(it.id) },
                     )
                 }
             }
@@ -156,25 +157,7 @@ fun SearchScreen(
         )
     }
 
-    selectedTaskForDetail?.let { task ->
-        TaskDetailSheet(
-            title = task.title,
-            notes = task.notes,
-            dueDate = task.dueDate,
-            dueTime = task.dueTime,
-            priority = task.priority,
-            isCompleted = task.isCompleted,
-            subtasks = emptyList(),
-            onTitleChange = {},
-            onNotesChange = {},
-            onDueDateChange = {},
-            onPriorityChange = {},
-            onCompletedChange = { viewModel.toggleTaskComplete(task) },
-            onAddSubtask = {},
-            onSubtaskCompletedChange = { _, _ -> },
-            onDismissRequest = { selectedTaskForDetail = null },
-        )
-    }
+    TaskInteractionHost(interactions = interactions)
 }
 
 @Composable

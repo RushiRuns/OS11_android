@@ -5,9 +5,11 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.os11.app.data.db.OS11Database
 import com.os11.app.data.db.entities.AreaEntity
-import com.os11.app.data.db.entities.GoalEntity
-import com.os11.app.data.db.entities.GoalLinkEntity
+import com.os11.app.data.db.entities.KeyResultEntity
+import com.os11.app.data.db.entities.KrCheckInEntity
+import com.os11.app.data.db.entities.KrHabitLogEntity
 import com.os11.app.data.db.entities.MilestoneEntity
+import com.os11.app.data.db.entities.ObjectiveEntity
 import com.os11.app.data.db.entities.PomodoroSessionEntity
 import com.os11.app.data.db.entities.ProjectEntity
 import com.os11.app.data.db.entities.ReminderEntity
@@ -85,6 +87,7 @@ class BackupService @Inject constructor(
                     status = it.status,
                     sortOrder = it.sortOrder,
                     defaultView = it.defaultView,
+                    keyResultId = it.keyResultId,
                     createdAt = it.createdAt,
                     updatedAt = it.updatedAt,
                 )
@@ -134,6 +137,7 @@ class BackupService @Inject constructor(
                     reviewedAt = it.reviewedAt,
                     isTrashed = it.isTrashed,
                     trashedAt = it.trashedAt,
+                    keyResultId = it.keyResultId,
                     createdAt = it.createdAt,
                     updatedAt = it.updatedAt,
                 )
@@ -196,28 +200,54 @@ class BackupService @Inject constructor(
                 )
             }
 
-            val goals = db.goalDao().getAll().map {
-                GoalExportDto(
+            val objectives = db.okrDao().getObjectives().map {
+                ObjectiveExportDto(
                     id = it.id,
                     title = it.title,
-                    description = it.description,
-                    goalType = it.goalType,
-                    targetDate = it.targetDate,
-                    targetValue = it.targetValue,
-                    currentValue = it.currentValue,
-                    streakCount = it.streakCount,
-                    lastProgressAt = it.lastProgressAt,
+                    notes = it.notes,
+                    areaId = it.areaId,
+                    periodKind = it.periodKind,
+                    periodStart = it.periodStart,
+                    periodEnd = it.periodEnd,
+                    cadence = it.cadence,
+                    status = it.status,
+                    completedAt = it.completedAt,
                     createdAt = it.createdAt,
                     updatedAt = it.updatedAt,
                 )
             }
 
-            val goalLinks = db.goalLinkDao().getAll().map {
-                GoalLinkExportDto(
-                    goalId = it.goalId,
-                    resourceType = it.resourceType,
-                    resourceId = it.resourceId,
+            val keyResults = db.okrDao().getKeyResults().map {
+                KeyResultExportDto(
+                    id = it.id,
+                    objectiveId = it.objectiveId,
+                    title = it.title,
+                    kind = it.kind,
+                    unit = it.unit,
+                    startValue = it.startValue,
+                    targetValue = it.targetValue,
+                    currentValue = it.currentValue,
+                    status = it.status,
+                    sortOrder = it.sortOrder,
+                    createdAt = it.createdAt,
+                    updatedAt = it.updatedAt,
                 )
+            }
+
+            val krCheckIns = db.okrDao().getAllCheckIns().map {
+                KrCheckInExportDto(
+                    id = it.id,
+                    keyResultId = it.keyResultId,
+                    checkedInOn = it.checkedInOn,
+                    value = it.value,
+                    status = it.status,
+                    note = it.note,
+                    createdAt = it.createdAt,
+                )
+            }
+
+            val krHabitLogs = db.okrDao().getAllHabitLogs().map {
+                KrHabitLogExportDto(keyResultId = it.keyResultId, logDate = it.logDate, createdAt = it.createdAt)
             }
 
             val settings = db.settingDao().getAll().associate {
@@ -239,8 +269,10 @@ class BackupService @Inject constructor(
                 milestones = milestones,
                 reminders = reminders,
                 pomodoroSessions = pomodoroSessions,
-                goals = goals,
-                goalLinks = goalLinks,
+                objectives = objectives,
+                keyResults = keyResults,
+                krCheckIns = krCheckIns,
+                krHabitLogs = krHabitLogs,
                 settings = settings,
             )
 
@@ -316,6 +348,11 @@ class BackupService @Inject constructor(
                 )
             }
 
+            // 2b. Goals. They come before projects and tasks because those point at key results. A backup made
+            // before database version 4 has the single-number `goals`; they become objectives the same way the
+            // migration converts them. Goals are device-local, so they bypass the sync write path.
+            val goalKeyResultIds = importGoals(backup, now)
+
             // 3. Projects (normalize desktop legacy lists)
             val importedProjects = if (backup.projects.isNotEmpty()) {
                 backup.projects.map { dto ->
@@ -328,6 +365,7 @@ class BackupService @Inject constructor(
                             status = dto.status,
                             sortOrder = dto.sortOrder,
                             defaultView = dto.defaultView,
+                            keyResultId = dto.keyResultId?.takeIf { it in goalKeyResultIds },
                             createdAt = dto.createdAt ?: now,
                             updatedAt = dto.updatedAt ?: now,
                         ),
@@ -418,6 +456,7 @@ class BackupService @Inject constructor(
                         reviewedAt = dto.reviewedAt,
                         isTrashed = dto.isTrashed,
                         trashedAt = dto.trashedAt,
+                        keyResultId = dto.keyResultId?.takeIf { it in goalKeyResultIds },
                         createdAt = dto.createdAt ?: now,
                         updatedAt = dto.updatedAt ?: now,
                     ),
@@ -476,35 +515,29 @@ class BackupService @Inject constructor(
                 )
             }
 
-            // 12. Goals & Links
-            for (dto in backup.goals) {
-                trackedWriter.writeGoal(
-                    GoalEntity(
-                        id = dto.id,
-                        title = dto.title,
-                        description = dto.description,
-                        goalType = dto.goalType,
-                        targetDate = dto.targetDate,
-                        targetValue = dto.targetValue,
-                        currentValue = dto.currentValue,
-                        streakCount = dto.streakCount,
-                        lastProgressAt = dto.lastProgressAt,
-                        createdAt = dto.createdAt ?: now,
-                        updatedAt = dto.updatedAt ?: now,
-                    ),
-                )
-            }
-            for (dto in backup.goalLinks) {
-                val rType = dto.entityType.ifEmpty { dto.resourceType }
-                val rId = dto.entityId.ifEmpty { dto.resourceId }
-                if (rType.isNotEmpty() && rId.isNotEmpty()) {
-                    trackedWriter.writeGoalLink(
-                        GoalLinkEntity(
-                            goalId = dto.goalId,
-                            resourceType = rType,
-                            resourceId = rId,
-                        ),
-                    )
+            // 12. Links from the old single-number goals: attach each task or project to its goal's work key result.
+            // The oldest goal wins when several linked the same item; a linked subtask counts through its parent.
+            val goalCreated = backup.goals.associate { it.id to (it.createdAt ?: "") }
+            val parentOf = backup.tasks.associate { it.id to it.parentTaskId }
+            val projectIds = importedProjects.map { it.id }.toSet()
+            val links = backup.goalLinks
+                .sortedBy { goalCreated[it.goalId] ?: "" }
+                .mapNotNull { dto ->
+                    val type = dto.entityType.ifEmpty { dto.resourceType }
+                    val resourceId = dto.entityId.ifEmpty { dto.resourceId }
+                    val keyResultId = LegacyGoals.workKeyResultId(dto.goalId)
+                    if (resourceId.isEmpty() || keyResultId !in goalKeyResultIds) {
+                        null
+                    } else {
+                        val target = if (type == "task") LegacyGoals.topLevelTask(resourceId, parentOf) else resourceId
+                        Triple(type, target, keyResultId)
+                    }
+                }
+                .distinctBy { (type, target) -> type to target } // the first (oldest) goal keeps the item
+            for ((type, target, keyResultId) in links) {
+                when (type) {
+                    "task" -> if (target in parentOf) db.okrDao().setTaskKeyResult(target, keyResultId)
+                    "project" -> if (target in projectIds) db.okrDao().setProjectKeyResult(target, keyResultId)
                 }
             }
 
@@ -542,6 +575,81 @@ class BackupService @Inject constructor(
         } catch (e: Exception) {
             AppResult.err(AppError.Unexpected(e))
         }
+    }
+
+    /** Writes the goals of a backup and returns the ids of every key result now in the database from it. */
+    private suspend fun importGoals(backup: OS11BackupJson, now: String): Set<String> {
+        val dao = db.okrDao()
+        val keyResultIds = mutableSetOf<String>()
+        val areaIds = db.areaDao().getAll().map { it.id }.toSet()
+
+        for (dto in backup.objectives) {
+            dao.upsertObjective(
+                ObjectiveEntity(
+                    id = dto.id,
+                    title = dto.title,
+                    notes = dto.notes,
+                    areaId = dto.areaId?.takeIf { it in areaIds },
+                    periodKind = dto.periodKind,
+                    periodStart = dto.periodStart,
+                    periodEnd = dto.periodEnd,
+                    cadence = dto.cadence,
+                    status = dto.status,
+                    completedAt = dto.completedAt,
+                    createdAt = dto.createdAt ?: now,
+                    updatedAt = dto.updatedAt ?: now,
+                ),
+            )
+        }
+        val objectiveIds = backup.objectives.map { it.id }.toMutableSet()
+        for (dto in backup.keyResults.filter { it.objectiveId in objectiveIds }) {
+            dao.upsertKeyResult(
+                KeyResultEntity(
+                    id = dto.id,
+                    objectiveId = dto.objectiveId,
+                    title = dto.title,
+                    kind = dto.kind,
+                    unit = dto.unit,
+                    startValue = dto.startValue,
+                    targetValue = dto.targetValue,
+                    currentValue = dto.currentValue,
+                    status = dto.status,
+                    sortOrder = dto.sortOrder,
+                    createdAt = dto.createdAt ?: now,
+                    updatedAt = dto.updatedAt ?: now,
+                ),
+            )
+            keyResultIds += dto.id
+        }
+        for (dto in backup.krCheckIns.filter { it.keyResultId in keyResultIds }) {
+            dao.upsertCheckIn(
+                KrCheckInEntity(
+                    id = dto.id,
+                    keyResultId = dto.keyResultId,
+                    checkedInOn = dto.checkedInOn,
+                    value = dto.value,
+                    status = dto.status,
+                    note = dto.note,
+                    createdAt = dto.createdAt ?: now,
+                ),
+            )
+        }
+        for (dto in backup.krHabitLogs.filter { it.keyResultId in keyResultIds }) {
+            dao.insertHabitLog(KrHabitLogEntity(dto.keyResultId, dto.logDate, dto.createdAt ?: now))
+        }
+
+        // Old single-number goals, unless the same id already came in as an objective.
+        val linked = backup.goalLinks.map { it.goalId }.toSet()
+        for (dto in backup.goals.filter { it.id !in objectiveIds }) {
+            dao.upsertObjective(LegacyGoals.objective(dto, now))
+            dao.upsertKeyResult(LegacyGoals.progressKeyResult(dto, now))
+            keyResultIds += LegacyGoals.progressKeyResultId(dto.id)
+            if (dto.id in linked) {
+                dao.upsertKeyResult(LegacyGoals.workKeyResult(dto, now))
+                keyResultIds += LegacyGoals.workKeyResultId(dto.id)
+            }
+        }
+        return keyResultIds
     }
 
     // --- CSV Export (RFC 4180 Compliant) ---

@@ -6,6 +6,7 @@ import android.content.Intent
 import com.os11.app.data.repository.ReminderRepository
 import com.os11.app.data.repository.TaskRepository
 import com.os11.app.platform.notifications.NotificationPlatformDispatcher
+import com.os11.app.service.notification.NotificationService
 import com.os11.app.service.reminder.ReminderService
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +36,9 @@ class AlarmReceiver : BroadcastReceiver() {
     @Inject
     lateinit var notificationPlatformDispatcher: NotificationPlatformDispatcher
 
+    @Inject
+    lateinit var notificationService: NotificationService
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == AlarmScheduler.ACTION_FIRE_REMINDER) {
             val reminderId = intent.getStringExtra(AlarmScheduler.EXTRA_REMINDER_ID) ?: return
@@ -54,6 +58,7 @@ class AlarmReceiver : BroadcastReceiver() {
                             title = task.title,
                             content = "Reminder",
                         )
+                        notificationService.recordReminderFired(task.id, task.title)
                     }
                     reminderRepository.markTriggered(reminderId)
                     reminderService.reconcileAlarms()

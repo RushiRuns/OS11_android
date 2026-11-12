@@ -181,9 +181,27 @@ Timer is derived from a stored start timestamp. The end is an exact alarm. A run
 |---|---|---|
 | Daily Agenda (side panel on My Day, drag tasks into time blocks) | **Adapt as a separate page** | Spec in section 5 |
 | Weekly Agenda | Already dropped on desktop | Not built |
-| Goals with progress and streaks | Port | |
+| Goals (OKR): objectives, key results (number, work, habit), check-ins, habit ticks, linking tasks and projects | **Ported** (database v4, ADR-A17) | Differences below |
+| Habits tab (separate habit tasks, 52-week heatmap) | Defer | Not part of the OKR model |
 | Weekly review prompt | Defer | |
 | Habit tracker module | Defer | |
+
+#### Goals: how the phone differs from the desktop
+
+| Desktop behaviour | Android | Why |
+|---|---|---|
+| Delete goal and delete key result ask "are you sure" (a goal delete can be undone, a key result cannot) | No confirmation; both have Undo | SYSTEM.md: reversible actions get Undo, not a dialog |
+| Complete, pause and archive a goal have no undo | They have Undo | Same rule |
+| Key results listed alphabetically on the goal screen | Listed in their saved order | The desktop ignores `sort_order`, which looks like a bug |
+| A check-in stores `0` for work and habit key results | Stores no number | History never shows a meaningless "0" |
+| "Supporting work" of a number or habit key result always reads "none linked" | Shows what is really linked | Desktop bug (rollups only built for work key results) |
+| The first check-in is counted from the goal's period start, so a goal made today for a quarter that began weeks ago is "Overdue by 34d" the moment it exists | Counted from the later of the period start and the day the goal was made (`OkrObjective.startedOn`; with no known creation day it falls back to the desktop rule) | An overdue badge on a brand-new goal is noise. The shared test vectors still follow the desktop rule |
+| Old single-number goals were dropped (test data) | Converted. A link to a *subtask* in an old goal is moved to its top-level task, because goal screens ignore subtasks | Otherwise the link would be stored but never shown or counted |
+| Completing a task linked to a habit key result ticks today | **Built** (`HabitAutoTick`) | Same rule: the task's own link only, never un-ticks. Also only while the goal is active (a paused goal is not ticked) |
+| Pick a key result from the task detail panel and the project form | **Task sheet built** (a "Goal" row in the detail sheet, hidden for subtasks and when there are no goals); **project form not built** | Also still possible from the goal screen |
+| Sparkline of recent values, "show completed" in the link picker, goal glyph on task cards | Not built | Polish, after the model is on the phone |
+| Weeks start on Monday (hard-coded) | Same | |
+| Goals sync | Device-local in v1.1 | ADR-A15 decision 2 |
 
 ### Dashboard (desktop Phase 14)
 
@@ -349,3 +367,19 @@ Things I could not resolve from the docs I had.
 4. The final desktop shell gradient values (the Tokens.kt glow is a placeholder).
 5. Desktop font-size steps in px for sm, md, lg, xl.
 6. Whether `default_view = 'calendar'` is still a view on desktop (the Oct changes mention List, Board, Timeline, Table, with Calendar via Planned).
+
+## Status after Phase 2 (2026-11-10)
+
+What now matches the desktop (all eleven task screens use the same detail and actions sheets):
+
+| Area | Android now | Left to do |
+|---|---|---|
+| Task detail on every screen | Notes, subtasks, tags, attachments, reminders and repeat on My Day, Planned, Project, Area, Important, All Tasks, Completed, Bucket, Tag detail, Search and Inbox | Attachments and notes were checked by opening the sheet; editing them from every screen was not re-tested |
+| Reminders, several per task | Add (in 1 hour, tomorrow 9 AM, any date and time) and delete in the sheet; fired reminders appear in the notification center. The app now asks for the notification permission when the first reminder is added (before, it never asked, so on Android 13+ a reminder never showed) | Without the "exact alarms" access (a system setting the person must allow) Android may deliver a reminder up to about 4 minutes late. Seen on the A142: set for 20:26, delivered about 20:29 |
+| Repeat | Picker: every day, week, month, year, or every N of those (N up to 99); needs a due date; completing a task creates the next copy | "Repeat from completion date" and weekday rules (for example every Monday and Thursday) are not in the picker, although the engine supports them |
+| Move to | Picker with Inbox, areas, projects and search, from the actions sheet and Inbox's bulk bar. A parent takes its subtasks (any depth); a subtask moved alone to another area or project leaves its parent; Undo restores both | None known |
+| GTD actions in the sheet | Add or remove My Day, Waiting for (who, and when to follow up), Anytime, Someday, swipe-left "When" (every list except Completed) | "Waiting on" is plain text, not linked to a contact |
+| Focus | "Start Pomodoro focus" and "Fullscreen Focus Mode" from a task | None known |
+| Areas and projects | Rename, color, emoji icon; move a project to another area (open tasks follow); delete project (tasks go to Trash, Undo restores project, sections, milestones and tasks); delete area only when it is empty and not the last one | Pinning (needs a schema change, Phase 4); icon is typed text, not a picker |
+
+Things that are different on purpose: a deleted project's tasks go to Trash (as on the desktop), so Undo is offered, not a "this cannot be undone" warning.

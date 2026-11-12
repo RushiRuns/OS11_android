@@ -34,11 +34,11 @@ import com.os11.app.service.task.TaskService
 import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIconButton
 import com.os11.app.ui.components.OSTextField
-import com.os11.app.ui.features.task.TaskActionsSheet
-import com.os11.app.ui.features.task.TaskDetailSheet
+import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.TaskTreeFlattener
 import com.os11.app.ui.features.task.TaskUiModel
+import com.os11.app.ui.features.task.rememberTaskInteractions
 import com.os11.app.ui.theme.OS11Theme
 import com.os11.domain.id.DeterministicIds
 import com.os11.domain.time.Clock
@@ -50,6 +50,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+/** Used in the Waiting For list when a task is added without saying who it is waiting on. */
+private const val UNKNOWN_WAITING_ON = "Someone"
 
 @HiltViewModel
 class BucketTasksViewModel @Inject constructor(
@@ -89,7 +92,8 @@ class BucketTasksViewModel @Inject constructor(
         initialValue = emptyList(),
     )
 
-    fun addTask(title: String) {
+    /** [waitingOn] only matters in the Waiting For list; blank means the person is not known yet. */
+    fun addTask(title: String, waitingOn: String = "") {
         if (title.isBlank()) return
         viewModelScope.launch {
             val result = taskService.createTask(
@@ -99,7 +103,7 @@ class BucketTasksViewModel @Inject constructor(
             val taskId = result.getOrNull()?.id
             if (taskId != null) {
                 if (bucketType == "waiting") {
-                    taskSchedulingService.setWaiting(taskId, "Someone", null)
+                    taskSchedulingService.setWaiting(taskId, waitingOn.trim().ifEmpty { UNKNOWN_WAITING_ON }, null)
                 } else {
                     taskSchedulingService.moveToBucket(taskId, bucketType)
                 }
@@ -113,22 +117,6 @@ class BucketTasksViewModel @Inject constructor(
 
     fun toggleStar(taskId: String) {
         viewModelScope.launch { taskService.toggleStar(taskId) }
-    }
-
-    fun editTask(id: String, title: String, notes: String?, dueDate: String?, priority: Int) {
-        viewModelScope.launch {
-            taskService.editTask(
-                id = id,
-                title = title,
-                notes = notes,
-                dueDate = dueDate,
-                priority = priority,
-            )
-        }
-    }
-
-    fun trashTask(id: String) {
-        viewModelScope.launch { taskService.trashTask(id) }
     }
 
     fun skipOccurrence(id: String) {
@@ -149,11 +137,9 @@ fun BucketTasksScreen(
     val spacing = OS11Theme.spacing
     val type = OS11Theme.type
 
-    var showDetailSheet by remember { mutableStateOf(false) }
-    var selectedTask by remember { mutableStateOf<TaskUiModel?>(null) }
-    var showActionsSheet by remember { mutableStateOf(false) }
-    var actionTask by remember { mutableStateOf<TaskUiModel?>(null) }
+    val interactions = rememberTaskInteractions()
     var newTaskTitle by remember { mutableStateOf("") }
+    var waitingOnName by remember { mutableStateOf("") }
 
     val screenTitle = when (bucketType) {
         "waiting" -> "Waiting For"
@@ -212,8 +198,9 @@ fun BucketTasksScreen(
             OSIconButton(
                 onClick = {
                     if (newTaskTitle.isNotBlank()) {
-                        viewModel.addTask(newTaskTitle)
+                        viewModel.addTask(newTaskTitle, waitingOnName)
                         newTaskTitle = ""
+                        waitingOnName = ""
                     }
                 },
                 contentDescription = "Add task",
@@ -224,6 +211,17 @@ fun BucketTasksScreen(
                     tint = colors.accent,
                 )
             }
+        }
+
+        if (bucketType == "waiting") {
+            OSTextField(
+                value = waitingOnName,
+                onValueChange = { waitingOnName = it },
+                placeholder = "Waiting on (optional, default: $UNKNOWN_WAITING_ON)",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.s4),
+            )
         }
 
         // Task list
@@ -254,91 +252,21 @@ fun BucketTasksScreen(
                         onCompletedChange = { completed ->
                             viewModel.setCompleted(task.id, completed)
                         },
-                        onClick = {
-                            selectedTask = task
-                            showDetailSheet = true
-                        },
-                        onLongClick = {
-                            actionTask = task
-                            showActionsSheet = true
-                        },
+                        onClick = { interactions.openDetail(task.id) },
+                        onLongClick = { interactions.openActions(task) },
                         onStarClick = {
                             viewModel.toggleStar(task.id)
                         },
+                        onWhenClick = { interactions.openDatePicker(task.id) },
                     )
                 }
             }
         }
     }
 
-    // Detail Sheet
-    if (showDetailSheet && selectedTask != null) {
-        val task = selectedTask!!
-        TaskDetailSheet(
-            title = task.title,
-            notes = null,
-            dueDate = task.dueDate,
-            dueTime = task.dueTime,
-            priority = task.priority,
-            isCompleted = task.isCompleted,
-            subtasks = emptyList(),
-            recurrenceRule = task.recurrenceRule,
-            onTitleChange = { newTitle ->
-                viewModel.editTask(task.id, newTitle, null, task.dueDate, task.priority)
-            },
-            onNotesChange = { /* notes edit */ },
-            onDueDateChange = { newDate ->
-                viewModel.editTask(task.id, task.title, null, newDate, task.priority)
-            },
-            onPriorityChange = { newPriority ->
-                viewModel.editTask(task.id, task.title, null, task.dueDate, newPriority)
-            },
-            onCompletedChange = { completed ->
-                viewModel.setCompleted(task.id, completed)
-                showDetailSheet = false
-            },
-            onAddSubtask = { },
-            onSubtaskCompletedChange = { _, _ -> },
-            onDismissRequest = {
-                showDetailSheet = false
-                selectedTask = null
-            },
-        )
-    }
-
-    // Actions Sheet
-    if (showActionsSheet && actionTask != null) {
-        val task = actionTask!!
-        TaskActionsSheet(
-            task = task,
-            onDismissRequest = {
-                showActionsSheet = false
-                actionTask = null
-            },
-            onToggleCompleted = {
-                viewModel.setCompleted(task.id, !task.isCompleted)
-            },
-            onToggleStarred = {
-                viewModel.toggleStar(task.id)
-            },
-            onEdit = {
-                selectedTask = task
-                showDetailSheet = true
-            },
-            onChangeDate = { },
-            onAddSubtask = { },
-            onDuplicate = { },
-            onIndent = { },
-            onOutdent = { },
-            onPromote = { },
-            onTrash = {
-                viewModel.trashTask(task.id)
-            },
-            onSkipOccurrence = if (task.recurrenceRule != null) {
-                { viewModel.skipOccurrence(task.id) }
-            } else {
-                null
-            },
-        )
-    }
+    TaskInteractionHost(
+        interactions = interactions,
+        visibleTasks = tasks,
+        onSkipOccurrence = viewModel::skipOccurrence,
+    )
 }

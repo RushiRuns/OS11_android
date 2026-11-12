@@ -28,6 +28,9 @@ sealed interface OS11Route {
     data object Goals : OS11Route
 
     @Serializable
+    data class GoalDetail(val goalId: String) : OS11Route
+
+    @Serializable
     data object Pomodoro : OS11Route
 
     @Serializable

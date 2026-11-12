@@ -13,8 +13,6 @@ import com.os11.app.data.repository.DashboardRepository
 import com.os11.app.data.repository.DashboardRepositoryImpl
 import com.os11.app.data.repository.DependencyRepository
 import com.os11.app.data.repository.DependencyRepositoryImpl
-import com.os11.app.data.repository.GoalRepository
-import com.os11.app.data.repository.GoalRepositoryImpl
 import com.os11.app.data.repository.HistoryRepository
 import com.os11.app.data.repository.HistoryRepositoryImpl
 import com.os11.app.data.repository.LocalIdentityRepository
@@ -25,6 +23,8 @@ import com.os11.app.data.repository.ModuleRepository
 import com.os11.app.data.repository.ModuleRepositoryImpl
 import com.os11.app.data.repository.NotificationRepository
 import com.os11.app.data.repository.NotificationRepositoryImpl
+import com.os11.app.data.repository.OkrRepository
+import com.os11.app.data.repository.OkrRepositoryImpl
 import com.os11.app.data.repository.PomodoroRepository
 import com.os11.app.data.repository.PomodoroRepositoryImpl
 import com.os11.app.data.repository.ProjectRepository
@@ -123,8 +123,7 @@ object RepositoryModule {
 
     @Provides
     @Singleton
-    fun provideGoalRepository(db: OS11Database, trackedWriter: TrackedWriter): GoalRepository =
-        GoalRepositoryImpl(db, trackedWriter)
+    fun provideOkrRepository(db: OS11Database): OkrRepository = OkrRepositoryImpl(db)
 
     @Provides
     @Singleton

@@ -1,0 +1,103 @@
+{
+  "_comment": "Goals (OKR) shared vectors. Cases marked desktop come from C:/Dev/OS11/tests/domain/okr-domain.test.ts; the rest are boundary cases worked out by hand. The desktop can run the same file.",
+  "metricProgress": [
+    { "id": "desktop_ascending_42", "start": 0, "target": 5, "current": 2.1, "expected": 42 },
+    { "id": "desktop_below_start_clamps_0", "start": 0, "target": 5, "current": -1, "expected": 0 },
+    { "id": "desktop_above_target_clamps_100", "start": 0, "target": 5, "current": 10, "expected": 100 },
+    { "id": "desktop_descending_67", "start": 120, "target": 30, "current": 60, "expected": 67 },
+    { "id": "desktop_descending_slower_than_start_0", "start": 120, "target": 30, "current": 150, "expected": 0 },
+    { "id": "desktop_descending_faster_than_target_100", "start": 120, "target": 30, "current": 20, "expected": 100 },
+    { "id": "start_equals_target_is_0", "start": 5, "target": 5, "current": 3, "expected": 0 },
+    { "id": "halfway_rounds_half_up", "start": 0, "target": 8, "current": 1, "expected": 13 },
+    { "id": "at_start_is_0", "start": 10, "target": 20, "current": 10, "expected": 0 },
+    { "id": "at_target_is_100", "start": 10, "target": 20, "current": 20, "expected": 100 }
+  ],
+  "objectiveProgress": [
+    { "id": "desktop_average_55", "values": [40, 70], "expected": 55 },
+    { "id": "desktop_no_key_results_0", "values": [], "expected": 0 },
+    { "id": "thirds_round_down", "values": [33, 33, 34], "expected": 33 },
+    { "id": "half_rounds_up", "values": [50, 51], "expected": 51 },
+    { "id": "all_complete", "values": [100, 100], "expected": 100 }
+  ],
+  "addMonthsClamped": [
+    { "id": "desktop_jan31_non_leap", "date": "2025-01-31", "months": 1, "expected": "2025-02-28" },
+    { "id": "desktop_jan31_leap", "date": "2024-01-31", "months": 1, "expected": "2024-02-29" },
+    { "id": "back_one_month_from_mar31", "date": "2026-03-31", "months": -1, "expected": "2026-02-28" },
+    { "id": "over_year_end", "date": "2026-12-15", "months": 2, "expected": "2027-02-15" }
+  ],
+  "addDays": [
+    { "id": "desktop_across_month", "date": "2026-10-30", "days": 3, "expected": "2026-11-02" },
+    { "id": "back_across_year", "date": "2026-01-02", "days": -3, "expected": "2025-12-30" }
+  ],
+  "period": [
+    { "id": "desktop_one_week", "start": "2026-10-01", "end": "2026-10-07", "days": 7, "weeks": 1 },
+    { "id": "desktop_q4_2026", "start": "2026-10-01", "end": "2026-12-31", "days": 92, "weeks": 14 },
+    { "id": "eight_days_is_two_weeks", "start": "2026-10-01", "end": "2026-10-08", "days": 8, "weeks": 2 },
+    { "id": "one_day_is_one_week", "start": "2026-10-01", "end": "2026-10-01", "days": 1, "weeks": 1 },
+    { "id": "leap_february", "start": "2024-02-28", "end": "2024-03-01", "days": 3, "weeks": 1 }
+  ],
+  "quarterRange": [
+    { "id": "desktop_q1_2025", "year": 2025, "quarter": 1, "fyStartMonth": 1, "start": "2025-01-01", "end": "2025-03-31" },
+    { "id": "desktop_q1_2024_leap", "year": 2024, "quarter": 1, "fyStartMonth": 1, "start": "2024-01-01", "end": "2024-03-31" },
+    { "id": "desktop_q4_2026", "year": 2026, "quarter": 4, "fyStartMonth": 1, "start": "2026-10-01", "end": "2026-12-31" },
+    { "id": "april_year_q1", "year": 2026, "quarter": 1, "fyStartMonth": 4, "start": "2026-04-01", "end": "2026-06-30" },
+    { "id": "april_year_q4_ends_next_march", "year": 2025, "quarter": 4, "fyStartMonth": 4, "start": "2026-01-01", "end": "2026-03-31" }
+  ],
+  "currentQuarter": [
+    { "id": "desktop_oct_15_2026", "date": "2026-10-15", "fyStartMonth": 1, "year": 2026, "quarter": 4, "label": "Q4 2026", "start": "2026-10-01", "end": "2026-12-31" },
+    { "id": "april_year_in_february", "date": "2026-02-10", "fyStartMonth": 4, "year": 2025, "quarter": 4, "label": "Q4 2025", "start": "2026-01-01", "end": "2026-03-31" },
+    { "id": "april_year_first_day", "date": "2026-04-01", "fyStartMonth": 4, "year": 2026, "quarter": 1, "label": "Q1 2026", "start": "2026-04-01", "end": "2026-06-30" },
+    { "id": "last_day_of_year", "date": "2026-12-31", "fyStartMonth": 1, "year": 2026, "quarter": 4, "label": "Q4 2026", "start": "2026-10-01", "end": "2026-12-31" }
+  ],
+  "pace": [
+    { "id": "desktop_inside_grace_at_0", "periodStart": "2026-10-01", "periodEnd": "2026-12-31", "progress": 0, "today": "2026-10-05", "behind": false },
+    { "id": "desktop_mid_period_30_is_behind", "periodStart": "2026-10-01", "periodEnd": "2026-12-31", "progress": 30, "today": "2026-11-15", "behind": true },
+    { "id": "desktop_mid_period_40_is_on_pace", "periodStart": "2026-10-01", "periodEnd": "2026-12-31", "progress": 40, "today": "2026-11-15", "behind": false },
+    { "id": "last_day_of_grace", "periodStart": "2026-10-01", "periodEnd": "2026-12-31", "progress": 0, "today": "2026-10-18", "behind": false },
+    { "id": "first_day_after_grace_5_is_behind", "periodStart": "2026-10-01", "periodEnd": "2026-12-31", "progress": 5, "today": "2026-10-19", "behind": true, "expected": 21 },
+    { "id": "first_day_after_grace_6_is_on_pace", "periodStart": "2026-10-01", "periodEnd": "2026-12-31", "progress": 6, "today": "2026-10-19", "behind": false, "expected": 21 },
+    { "id": "before_period_never_behind", "periodStart": "2026-10-01", "periodEnd": "2026-12-31", "progress": 0, "today": "2026-09-01", "behind": false, "expected": 0 },
+    { "id": "after_period_84_is_behind", "periodStart": "2026-10-01", "periodEnd": "2026-12-31", "progress": 84, "today": "2027-01-05", "behind": true, "expected": 100 },
+    { "id": "after_period_85_is_on_pace", "periodStart": "2026-10-01", "periodEnd": "2026-12-31", "progress": 85, "today": "2027-01-05", "behind": false, "expected": 100 }
+  ],
+  "nextCheckIn": [
+    { "id": "desktop_daily", "last": "2026-10-01", "periodStart": "2026-10-01", "cadence": "daily", "expected": "2026-10-02" },
+    { "id": "desktop_weekly", "last": "2026-10-01", "periodStart": "2026-10-01", "cadence": "weekly", "expected": "2026-10-08" },
+    { "id": "desktop_biweekly", "last": "2026-10-01", "periodStart": "2026-10-01", "cadence": "biweekly", "expected": "2026-10-15" },
+    { "id": "desktop_monthly", "last": "2026-10-01", "periodStart": "2026-10-01", "cadence": "monthly", "expected": "2026-11-01" },
+    { "id": "never_checked_in_counts_from_period_start", "last": null, "periodStart": "2026-10-01", "cadence": "weekly", "expected": "2026-10-08" },
+    { "id": "monthly_clamps_to_month_end", "last": "2026-01-31", "periodStart": "2026-01-01", "cadence": "monthly", "expected": "2026-02-28" }
+  ],
+  "due": [
+    { "id": "desktop_day_before_due", "status": "active", "cadence": "weekly", "periodStart": "2026-10-01", "keyResults": 1, "lastCheckIn": "2026-10-01", "today": "2026-10-07", "isDue": false, "isOverdue": false, "daysOverdue": 0, "dueDate": "2026-10-08" },
+    { "id": "desktop_on_due_date", "status": "active", "cadence": "weekly", "periodStart": "2026-10-01", "keyResults": 1, "lastCheckIn": "2026-10-01", "today": "2026-10-08", "isDue": true, "isOverdue": false, "daysOverdue": 0, "dueDate": "2026-10-08" },
+    { "id": "desktop_two_days_overdue", "status": "active", "cadence": "weekly", "periodStart": "2026-10-01", "keyResults": 1, "lastCheckIn": "2026-10-01", "today": "2026-10-10", "isDue": true, "isOverdue": true, "daysOverdue": 2, "dueDate": "2026-10-08" },
+    { "id": "no_check_in_yet_uses_period_start", "status": "active", "cadence": "weekly", "periodStart": "2026-10-01", "keyResults": 2, "lastCheckIn": null, "today": "2026-10-08", "isDue": true, "isOverdue": false, "daysOverdue": 0, "dueDate": "2026-10-08" },
+    { "id": "paused_is_never_due", "status": "paused", "cadence": "weekly", "periodStart": "2026-10-01", "keyResults": 1, "lastCheckIn": "2026-10-01", "today": "2026-11-30", "isDue": false, "isOverdue": false, "daysOverdue": 0, "dueDate": "" },
+    { "id": "no_key_results_is_never_due", "status": "active", "cadence": "weekly", "periodStart": "2026-10-01", "keyResults": 0, "lastCheckIn": null, "today": "2026-11-30", "isDue": false, "isOverdue": false, "daysOverdue": 0, "dueDate": "" }
+  ],
+  "listState": [
+    { "id": "desktop_1_paused", "status": "paused", "health": "off_track", "behind": true, "isDue": true, "isOverdue": true, "today": "2026-10-15", "periodEnd": "2026-12-31", "expected": "PAUSED" },
+    { "id": "desktop_2_ended", "status": "active", "health": "off_track", "behind": true, "isDue": true, "isOverdue": true, "today": "2027-01-01", "periodEnd": "2026-12-31", "expected": "ENDED" },
+    { "id": "desktop_3_overdue", "status": "active", "health": "off_track", "behind": true, "isDue": true, "isOverdue": true, "today": "2026-10-15", "periodEnd": "2026-12-31", "expected": "OVERDUE" },
+    { "id": "desktop_4_due", "status": "active", "health": "off_track", "behind": true, "isDue": true, "isOverdue": false, "today": "2026-10-15", "periodEnd": "2026-12-31", "expected": "DUE" },
+    { "id": "desktop_5_off_track", "status": "active", "health": "off_track", "behind": true, "isDue": false, "isOverdue": false, "today": "2026-10-15", "periodEnd": "2026-12-31", "expected": "OFF_TRACK" },
+    { "id": "desktop_6_at_risk", "status": "active", "health": "at_risk", "behind": true, "isDue": false, "isOverdue": false, "today": "2026-10-15", "periodEnd": "2026-12-31", "expected": "AT_RISK" },
+    { "id": "desktop_7_behind_pace", "status": "active", "health": "on_track", "behind": true, "isDue": false, "isOverdue": false, "today": "2026-10-15", "periodEnd": "2026-12-31", "expected": "BEHIND_PACE" },
+    { "id": "desktop_8_nothing_to_flag", "status": "active", "health": "on_track", "behind": false, "isDue": false, "isOverdue": false, "today": "2026-10-15", "periodEnd": "2026-12-31", "expected": null },
+    { "id": "last_day_of_period_is_not_ended", "status": "active", "health": null, "behind": false, "isDue": false, "isOverdue": false, "today": "2026-12-31", "periodEnd": "2026-12-31", "expected": null }
+  ],
+  "validation": [
+    { "id": "desktop_blank_title", "target": "objective", "title": "", "start": "2026-10-01", "end": "2026-10-31", "expected": "GOAL_TITLE_BLANK" },
+    { "id": "whitespace_title", "target": "objective", "title": "   ", "start": "2026-10-01", "end": "2026-10-31", "expected": "GOAL_TITLE_BLANK" },
+    { "id": "missing_dates", "target": "objective", "title": "Ship", "start": "", "end": "2026-10-31", "expected": "PERIOD_DATES_MISSING" },
+    { "id": "desktop_end_before_start", "target": "objective", "title": "Valid", "start": "2026-10-10", "end": "2026-10-01", "expected": "PERIOD_END_BEFORE_START" },
+    { "id": "same_day_period_is_fine", "target": "objective", "title": "One day", "start": "2026-10-10", "end": "2026-10-10", "expected": null },
+    { "id": "desktop_kr_blank_title", "target": "keyResult", "title": "", "kind": "metric", "startValue": 0, "targetValue": 5, "expected": "KEY_RESULT_TITLE_BLANK" },
+    { "id": "desktop_metric_start_equals_target", "target": "keyResult", "title": "Metric", "kind": "metric", "startValue": 5, "targetValue": 5, "expected": "METRIC_TARGET_EQUALS_START" },
+    { "id": "desktop_habit_8_days", "target": "keyResult", "title": "Habit", "kind": "habit", "startValue": 0, "targetValue": 8, "expected": "HABIT_DAYS_OUT_OF_RANGE" },
+    { "id": "habit_0_days", "target": "keyResult", "title": "Habit", "kind": "habit", "startValue": 0, "targetValue": 0, "expected": "HABIT_DAYS_OUT_OF_RANGE" },
+    { "id": "habit_7_days_ok", "target": "keyResult", "title": "Habit", "kind": "habit", "startValue": 0, "targetValue": 7, "expected": null },
+    { "id": "work_has_no_numbers_to_check", "target": "keyResult", "title": "Ship it", "kind": "work", "startValue": 0, "targetValue": 0, "expected": null }
+  ]
+}

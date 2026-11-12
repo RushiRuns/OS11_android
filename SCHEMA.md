@@ -36,9 +36,39 @@ Some synced columns merge **together as a group** (for example `bucket` with `du
 
 ## Schema Version
 
-Current version: `2` (Room database version, tracked by Room).
+Current version: `4` (Room database version, tracked by Room).
 Schema JSON: `app/schemas/`
 Migrations: `app/src/main/java/com/os11/app/data/db/migrations/`
+
+| Version | Change |
+|---|---|
+| 1 | First release schema (32 tables) |
+| 2 | Adds the `version_history` table (33 tables) |
+| 3 | **Data-only migration, no table changes:** default workspace and area ids become `ws_default` / `area_default` (ADR-A15). `3.json` has the same tables and identity hash as `2.json` |
+| 4 | **Goals (ADR-A17):** `objectives`, `key_results`, `kr_check_ins`, `kr_habit_logs` added; `tasks.key_result_id` and `projects.key_result_id` added; the old `goals` and `goal_links` converted into the new tables and dropped. 35 tables |
+
+### Rule for every migration: use `migration()`, not `Migration(...)`
+
+A real database has three indexes that Room's schema does not declare: `idx_tasks_bucket`, `idx_tasks_waiting` and
+`idx_tasks_inbox`. They are partial indexes (they have a `WHERE`), which `@Index` cannot express, so
+`OS11DatabaseCallback` creates them. Room only compares a table with its entity right after a migration, and it treats
+any index it does not know as a mismatch: it throws `Migration didn't properly handle: tasks` and the app crashes at
+launch. This was found on 2026-11-11 by upgrading the perf copy; unit tests on the JVM did not show it because their
+SQLite is too lenient. So:
+
+- Build every new migration with `migration(from, to) { statements }` in `Migrations.kt`. It drops the three indexes
+  first (`DROP INDEX IF EXISTS`, safe if a database never had them).
+- `OS11DatabaseCallback.onOpen` recreates them (`CREATE INDEX IF NOT EXISTS`) on every open, after Room's check.
+  This also repairs a database that was created before the indexes existed.
+- If another hand-written index, trigger-less table or column is ever added outside Room's schema, add its name to
+  `PARTIAL_INDEX_NAMES` (indexes) or declare it in the entity. `DefaultIdMigrationTest` fails if a migration leaves an
+  index that `3.json` does not declare.
+
+Known problem in migration 1 -> 2 (found 2026-11-11, not fixed here): `MIGRATION_1_2` does not create
+`version_history`, tries to add `sync_queue.retry_count` (already in the version 1 schema, so SQLite would refuse with
+"duplicate column name") and adds `sync_queue.last_attempt_at` (in neither schema). A real version 1 database would
+therefore fail to upgrade. Installs created at version 2 never run it, and as far as is known every current install is
+at version 2. Tracked in the housekeeping backlog of `docs/IMPROVEMENT_PLAN.md`.
 
 ---
 
@@ -62,8 +92,10 @@ Migrations: `app/src/main/java/com/os11/app/data/db/migrations/`
 | `comments` | Comment threads | synced |
 | `comment_reactions` | Emoji reactions | synced |
 | `pomodoro_sessions` | Focus sessions | synced |
-| `goals` | Objectives | synced (streak derived) |
-| `goal_links` | Goal to task/project join | synced |
+| `objectives` | Goals (OKR objectives) | local |
+| `key_results` | Key results of a goal: number, work or habit | local |
+| `kr_check_ins` | Check-in history of a key result | local |
+| `kr_habit_logs` | One row per day a habit was ticked | local |
 | `notification_history` | In-app notification log | local |
 | `task_history` | Field-change history for a task | local |
 | `settings` | Key-value preferences | local, except an allowlist |
@@ -90,14 +122,23 @@ Not in v1: `calendar_integration` data, `task_history` UI, Todoist/Notion/MS To 
 Seeded rows must have the same ID on every device, or the first sync creates duplicates.
 
 ```
-OS11_NAMESPACE = UUID v5 namespace constant, fixed in :domain/ids and in desktop
+default workspace   = "ws_default"      (literal, not a UUID; ADR-A15 decision 1)
+default area        = "area_default"    (literal, not a UUID; ADR-A15 decision 1)
 
-default workspace   = uuidv5(OS11_NAMESPACE, "workspace:default")
-default area        = uuidv5(OS11_NAMESPACE, "area:default")
+OS11_NAMESPACE = UUID v5 namespace constant, fixed in :domain/ids and in desktop
 recurring occurrence= uuidv5(OS11_NAMESPACE, "occurrence:" + sourceTaskId + ":" + occurrenceDate)
 ```
 
-All other IDs are random UUID v4. The namespace constant and the three derivations must be byte-identical on desktop. They are part of the parity checklist.
+All other IDs are random UUID v4. The two default literals, the namespace constant and the occurrence derivation must
+be byte-identical on desktop. They are part of the parity checklist. Nothing may assume that every ID is a UUID.
+
+History: database versions 1 and 2 derived the two defaults with UUIDv5 (`workspace:default`, `area:default`). Room
+migration 2 -> 3 (`MIGRATION_2_3`, `defaultIdMigrationStatements()`) rewrites those rows and everything that refers to
+them: tasks, projects and areas, plus the text copies in the sync outbox, field clocks, tombstones, pending and
+conflict rows, version history and task history. If a desktop JSON import had already created `ws_default` /
+`area_default`, the two rows are merged and the desktop's row is kept. The legacy ids survive only as the constants
+`LEGACY_DEFAULT_WORKSPACE_ID` / `LEGACY_DEFAULT_AREA_ID` in `Migrations.kt`, which the migration test checks against the
+old derivation.
 
 ---
 
@@ -455,32 +496,69 @@ An in-progress session is **not** live-synced as a ticking row. The live timer s
 
 ---
 
-### `goals` and `goal_links`
+### Goals: `objectives`, `key_results`, `kr_check_ins`, `kr_habit_logs` (database version 4, ADR-A17)
+
+The desktop's OKR model (its migration `0018_okr_model.sql`), same table and column names. A goal is an objective with
+a period; it has key results of three kinds: `metric` (a number from a start to a target, up or down), `work`
+(progress is the share of linked tasks and projects that are done) and `habit` (ticks per week). Dates are local
+`YYYY-MM-DD`. **Sync scope: device-local in v1.1** (ADR-A15 decision 2), including `tasks.key_result_id` and
+`projects.key_result_id`.
 
 ```sql
-CREATE TABLE goals (
-  id               TEXT PRIMARY KEY,
-  title            TEXT NOT NULL,
-  description      TEXT,
-  goal_type        TEXT NOT NULL,       -- 'habit' | 'milestone' | 'outcome'
-  target_date      TEXT,
-  target_value     REAL DEFAULT 100,
-  current_value    REAL NOT NULL DEFAULT 0,
-  streak_count     INTEGER NOT NULL DEFAULT 0,   -- DERIVED, not synced
-  last_progress_at TEXT,
-  created_at       TEXT NOT NULL,
-  updated_at       TEXT NOT NULL
+CREATE TABLE objectives (
+  id           TEXT PRIMARY KEY,
+  title        TEXT NOT NULL,
+  notes        TEXT,
+  area_id      TEXT REFERENCES areas(id) ON DELETE SET NULL,
+  period_kind  TEXT NOT NULL DEFAULT 'quarter',   -- 'quarter' | 'custom'
+  period_start TEXT NOT NULL,
+  period_end   TEXT NOT NULL,                     -- inclusive
+  cadence      TEXT NOT NULL DEFAULT 'weekly',    -- 'daily' | 'weekly' | 'biweekly' | 'monthly'
+  status       TEXT NOT NULL DEFAULT 'active',    -- 'active' | 'paused' | 'completed' | 'archived'
+  completed_at TEXT,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
 );
 
-CREATE TABLE goal_links (
-  goal_id       TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
-  resource_type TEXT NOT NULL,          -- 'task' | 'project'
-  resource_id   TEXT NOT NULL,
-  PRIMARY KEY (goal_id, resource_type, resource_id)
+CREATE TABLE key_results (
+  id            TEXT PRIMARY KEY,
+  objective_id  TEXT NOT NULL REFERENCES objectives(id) ON DELETE CASCADE,
+  title         TEXT NOT NULL,
+  kind          TEXT NOT NULL,                    -- 'metric' | 'work' | 'habit'
+  unit          TEXT,                             -- display only
+  start_value   REAL NOT NULL DEFAULT 0,          -- metric only
+  target_value  REAL NOT NULL DEFAULT 0,          -- metric: target. habit: days per week (1 to 7). work: unused
+  current_value REAL NOT NULL DEFAULT 0,          -- metric only: copy of the latest check-in value
+  status        TEXT,                             -- latest check-in: 'on_track' | 'at_risk' | 'off_track'
+  sort_order    REAL NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
 );
+
+CREATE TABLE kr_check_ins (
+  id            TEXT PRIMARY KEY,
+  key_result_id TEXT NOT NULL REFERENCES key_results(id) ON DELETE CASCADE,
+  checked_in_on TEXT NOT NULL,
+  value         REAL,                             -- metric only (the desktop also stores 0 for work and habit)
+  status        TEXT NOT NULL,
+  note          TEXT,
+  created_at    TEXT NOT NULL
+);
+
+CREATE TABLE kr_habit_logs (
+  key_result_id TEXT NOT NULL REFERENCES key_results(id) ON DELETE CASCADE,
+  log_date      TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  PRIMARY KEY (key_result_id, log_date)
+);
+
+-- tasks.key_result_id and projects.key_result_id: TEXT REFERENCES key_results(id) ON DELETE SET NULL
 ```
 
-`streak_count` is recomputed from completions. Sync entity key for `goal_links`: `goal_id|resource_type|resource_id`.
+One key result per task and per project (linking again moves it). Progress, health, pace and the "check-in due" state
+are computed in `:domain` (`OkrCalculator`), never stored; the shared test cases are `okr_vectors.json`. The old
+single-number `goals` and `goal_links` tables were converted into this model by migration 3 -> 4 and dropped (see
+`GoalsMigration.kt`).
 
 ---
 
@@ -766,7 +844,7 @@ tasks
   +-- tags (via task_tags)
   +-- depends on tasks (via task_dependencies)
 
-goals -> tasks or projects (via goal_links)
+objectives -> key_results -> tasks or projects (via their key_result_id)
 
 Smart lists (My Day, Important, Planned, Anytime, Someday, Waiting For,
 All Tasks, Completed) are computed queries. They have no rows.
@@ -788,7 +866,7 @@ Run against the desktop repo's actual post-migration schema. Every line is yes/n
 - [ ] `OS11_NAMESPACE` constant and the three deterministic ID derivations match byte for byte
 - [ ] `reminders.is_triggered` and `snoozed_until` are excluded from desktop sync
 - [ ] `attachments.local_path` is excluded from desktop sync; desktop derives the path from id
-- [ ] `tasks.pomodoro_count`, `goals.streak_count`, `tasks.follow_up_notified_on`, `sections.is_collapsed` excluded from desktop sync
+- [ ] `tasks.pomodoro_count`, `tasks.key_result_id`, `projects.key_result_id`, `tasks.follow_up_notified_on`, `sections.is_collapsed` excluded from desktop sync
 - [ ] `'local'` device ID placeholder is rewritten to the real device ID before first send on desktop
 - [ ] `collaboration_members.resource_type` value set updated for the new hierarchy
 - [ ] Desktop `sync_queue` reshaped to match (seq, id, upsert/delete, per-field HLC payload)

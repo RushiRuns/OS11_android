@@ -35,10 +35,9 @@ import com.os11.app.ui.components.OSTagDot
 import com.os11.app.ui.components.OSTagDotVariant
 import com.os11.app.ui.components.OSTagShape
 import com.os11.app.ui.components.OSTextField
-import com.os11.app.ui.features.task.TaskActionsSheet
-import com.os11.app.ui.features.task.TaskDetailSheet
+import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
-import com.os11.app.ui.features.task.TaskUiModel
+import com.os11.app.ui.features.task.rememberTaskInteractions
 import com.os11.app.ui.theme.OS11Theme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,8 +53,7 @@ fun TagDetailScreen(
     val type = OS11Theme.type
 
     var quickAddText by remember { mutableStateOf("") }
-    var selectedTaskForDetail by remember { mutableStateOf<TaskUiModel?>(null) }
-    var selectedTaskForActions by remember { mutableStateOf<TaskUiModel?>(null) }
+    val interactions = rememberTaskInteractions()
 
     val currentTag = state.tag
     val tagColor = colors.tags.fromNameOrHex(currentTag?.color)
@@ -176,62 +174,15 @@ fun TagDetailScreen(
                         onCompletedChange = { isChecked ->
                             viewModel.setTaskCompleted(task.id, isChecked)
                         },
-                        onClick = { selectedTaskForDetail = task },
-                        onLongClick = { selectedTaskForActions = task },
-                        onStarClick = {},
+                        onClick = { interactions.openDetail(task.id) },
+                        onLongClick = { interactions.openActions(task) },
+                        onStarClick = { interactions.toggleStarred(task) },
+                        onWhenClick = { interactions.openDatePicker(task.id) },
                     )
                 }
             }
         }
     }
 
-    // Task Actions Bottom Sheet
-    selectedTaskForActions?.let { task ->
-        TaskActionsSheet(
-            task = task,
-            onDismissRequest = { selectedTaskForActions = null },
-            onToggleCompleted = {
-                viewModel.setTaskCompleted(task.id, !task.isCompleted)
-                selectedTaskForActions = null
-            },
-            onToggleStarred = { selectedTaskForActions = null },
-            onEdit = {
-                selectedTaskForDetail = task
-                selectedTaskForActions = null
-            },
-            onChangeDate = { selectedTaskForActions = null },
-            onAddSubtask = { selectedTaskForActions = null },
-            onDuplicate = { selectedTaskForActions = null },
-            onIndent = { selectedTaskForActions = null },
-            onOutdent = { selectedTaskForActions = null },
-            onPromote = { selectedTaskForActions = null },
-            onTrash = {
-                viewModel.removeTagFromTask(task.id)
-                selectedTaskForActions = null
-            },
-        )
-    }
-
-    // Task Detail Bottom Sheet
-    selectedTaskForDetail?.let { task ->
-        TaskDetailSheet(
-            title = task.title,
-            notes = null,
-            dueDate = task.dueDate,
-            dueTime = task.dueTime,
-            priority = task.priority,
-            isCompleted = task.isCompleted,
-            subtasks = emptyList(),
-            onTitleChange = {},
-            onNotesChange = {},
-            onDueDateChange = {},
-            onPriorityChange = {},
-            onCompletedChange = { isChecked ->
-                viewModel.setTaskCompleted(task.id, isChecked)
-            },
-            onAddSubtask = {},
-            onSubtaskCompletedChange = { _, _ -> },
-            onDismissRequest = { selectedTaskForDetail = null },
-        )
-    }
+    TaskInteractionHost(interactions = interactions, visibleTasks = state.tasks)
 }

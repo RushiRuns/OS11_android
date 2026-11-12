@@ -21,6 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -37,13 +40,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.os11.app.service.project.ProjectItem
+import com.os11.app.ui.components.OSConfirmDialog
+import com.os11.app.ui.components.OSEditEntityDialog
 import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIconButton
 import com.os11.app.ui.components.OSTextField
-import com.os11.app.ui.features.task.TaskActionsSheet
-import com.os11.app.ui.features.task.TaskDetailSheet
+import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
-import com.os11.app.ui.features.task.TaskUiModel
+import com.os11.app.ui.features.task.rememberTaskInteractions
 import com.os11.app.ui.theme.OS11Theme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,8 +64,11 @@ fun AreaOverviewScreen(
     val type = OS11Theme.type
 
     var quickAddText by remember { mutableStateOf("") }
-    var selectedTaskForDetail by remember { mutableStateOf<TaskUiModel?>(null) }
-    var selectedTaskForActions by remember { mutableStateOf<TaskUiModel?>(null) }
+    val interactions = rememberTaskInteractions()
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showEditDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    val message by viewModel.message.collectAsStateWithLifecycle()
 
     Column(
         modifier = modifier
@@ -101,10 +108,37 @@ fun AreaOverviewScreen(
                     style = type.subViewTitle.copy(color = colors.textPrimary),
                 )
             }
-            Text(
-                text = "${state.totalTaskCount} tasks",
-                style = type.meta.copy(color = colors.textSecondary),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "${state.totalTaskCount} tasks",
+                    style = type.meta.copy(color = colors.textSecondary),
+                )
+                Box {
+                    OSIconButton(onClick = { menuExpanded = true }, contentDescription = "Area options") {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = null,
+                            tint = colors.textPrimary,
+                        )
+                    }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Edit name, icon, color") },
+                            onClick = {
+                                menuExpanded = false
+                                showEditDialog = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete area...") },
+                            onClick = {
+                                menuExpanded = false
+                                showDeleteDialog = true
+                            },
+                        )
+                    }
+                }
+            }
         }
 
         // 2. Project Cards Carousel / Row
@@ -191,79 +225,48 @@ fun AreaOverviewScreen(
                     TaskRow(
                         task = task,
                         onCompletedChange = { viewModel.setCompleted(task.id, it) },
-                        onClick = { selectedTaskForDetail = task },
-                        onLongClick = { selectedTaskForActions = task },
+                        onClick = { interactions.openDetail(task.id) },
+                        onLongClick = { interactions.openActions(task) },
                         onStarClick = { viewModel.toggleStar(task.id) },
+                        onWhenClick = { interactions.openDatePicker(task.id) },
                     )
                 }
             }
         }
     }
 
-    // Detail Sheet
-    selectedTaskForDetail?.let { task ->
-        TaskDetailSheet(
-            title = task.title,
-            notes = null,
-            dueDate = task.dueDate,
-            dueTime = task.dueTime,
-            priority = task.priority,
-            isCompleted = task.isCompleted,
-            subtasks = emptyList(),
-            onTitleChange = { newTitle ->
-                viewModel.editTask(task.id, newTitle, null, task.dueDate, task.priority)
-            },
-            onNotesChange = { newNotes ->
-                viewModel.editTask(task.id, task.title, newNotes, task.dueDate, task.priority)
-            },
-            onDueDateChange = { newDueDate ->
-                viewModel.editTask(task.id, task.title, null, newDueDate, task.priority)
-            },
-            onPriorityChange = { newPriority ->
-                viewModel.editTask(task.id, task.title, null, task.dueDate, newPriority)
-            },
-            onCompletedChange = { completed ->
-                viewModel.setCompleted(task.id, completed)
-            },
-            onAddSubtask = { subtaskTitle ->
-                viewModel.addSubtask(task.id, subtaskTitle)
-            },
-            onSubtaskCompletedChange = { subtaskId, subtaskCompleted ->
-                viewModel.setCompleted(subtaskId, subtaskCompleted)
-            },
-            onDismissRequest = { selectedTaskForDetail = null },
-        )
+    TaskInteractionHost(interactions = interactions, visibleTasks = state.looseTasks)
+
+    state.area?.let { area ->
+        if (showEditDialog) {
+            OSEditEntityDialog(
+                title = "Edit area",
+                initialName = area.name,
+                initialIcon = area.icon,
+                initialColor = area.color,
+                onConfirm = viewModel::updateArea,
+                onDismiss = { showEditDialog = false },
+            )
+        }
+        if (showDeleteDialog) {
+            OSConfirmDialog(
+                title = "Delete \"${area.name}\"?",
+                message = "An area can only be deleted when it has no projects or tasks, and it cannot be the last " +
+                    "one. You can undo this right after.",
+                confirmLabel = "Delete",
+                onConfirm = { viewModel.deleteArea(onDeleted = onNavigateBack) },
+                onDismiss = { showDeleteDialog = false },
+            )
+        }
     }
 
-    // Actions Sheet
-    selectedTaskForActions?.let { task ->
-        TaskActionsSheet(
-            task = task,
-            onDismissRequest = { selectedTaskForActions = null },
-            onToggleCompleted = { viewModel.setCompleted(task.id, !task.isCompleted) },
-            onToggleStarred = { viewModel.toggleStar(task.id) },
-            onEdit = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onChangeDate = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onAddSubtask = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onDuplicate = {
-                selectedTaskForActions = null
-            },
-            onIndent = { },
-            onOutdent = { },
-            onPromote = { },
-            onTrash = {
-                selectedTaskForActions = null
-                viewModel.trashTask(task.id)
-            },
+    message?.let { reason ->
+        OSConfirmDialog(
+            title = "Can't do that",
+            message = reason,
+            confirmLabel = "OK",
+            onConfirm = {},
+            onDismiss = viewModel::clearMessage,
         )
     }
 }

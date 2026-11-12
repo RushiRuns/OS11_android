@@ -7,9 +7,11 @@ import com.os11.app.data.db.OS11Database
 import com.os11.app.data.db.entities.AreaEntity
 import com.os11.app.data.db.entities.AttachmentEntity
 import com.os11.app.data.db.entities.CommentEntity
-import com.os11.app.data.db.entities.GoalEntity
-import com.os11.app.data.db.entities.GoalLinkEntity
+import com.os11.app.data.db.entities.KeyResultEntity
+import com.os11.app.data.db.entities.KrCheckInEntity
+import com.os11.app.data.db.entities.KrHabitLogEntity
 import com.os11.app.data.db.entities.MilestoneEntity
+import com.os11.app.data.db.entities.ObjectiveEntity
 import com.os11.app.data.db.entities.ProjectEntity
 import com.os11.app.data.db.entities.ReminderEntity
 import com.os11.app.data.db.entities.SectionEntity
@@ -335,23 +337,52 @@ class UpsertPreservesChildrenTest {
     // --- editing a goal / comment ---
 
     @Test
-    fun editing_a_goal_keeps_its_links() = runBlocking {
+    fun editing_a_goal_keeps_its_key_results_history_and_linked_work() = runBlocking {
+        val dao = db.okrDao()
         val linkedTask = writer.writeTask(task("linked"))
-        val goal = writer.writeGoal(
-            GoalEntity(
-                id = newId(),
+        val now = clock.nowIso()
+        dao.upsertObjective(
+            ObjectiveEntity(
+                id = "obj",
                 title = "Ship it",
-                goalType = "outcome",
-                createdAt = clock.nowIso(),
-                updatedAt = clock.nowIso(),
+                periodStart = "2026-10-01",
+                periodEnd = "2026-12-31",
+                createdAt = now,
+                updatedAt = now,
             ),
         )
-        writer.writeGoalLink(GoalLinkEntity(goalId = goal.id, resourceType = "task", resourceId = linkedTask.id))
+        dao.upsertKeyResult(
+            KeyResultEntity(
+                id = "kr",
+                objectiveId = "obj",
+                title = "Revenue",
+                kind = "metric",
+                targetValue = 100.0,
+                createdAt = now,
+                updatedAt = now,
+            ),
+        )
+        dao.insertCheckIn(
+            KrCheckInEntity(
+                id = "ci",
+                keyResultId = "kr",
+                checkedInOn = "2026-10-05",
+                value = 10.0,
+                status = "on_track",
+                createdAt = now,
+            ),
+        )
+        dao.insertHabitLog(KrHabitLogEntity("kr", "2026-10-05", now))
+        dao.setTaskKeyResult(linkedTask.id, "kr")
 
         clock.advanceBy(1_000L)
-        writer.writeGoal(db.goalDao().getById(goal.id)!!.copy(title = "Ship it v2", updatedAt = clock.nowIso()))
+        dao.upsertObjective(dao.getObjective("obj")!!.copy(title = "Ship it v2", updatedAt = clock.nowIso()))
+        dao.upsertKeyResult(dao.getKeyResult("kr")!!.copy(title = "Revenue v2", updatedAt = clock.nowIso()))
 
-        assertEquals("goal links must survive a goal edit", 1, db.goalLinkDao().getAll().size)
+        assertEquals("key results must survive a goal edit", 1, dao.getKeyResultsFor("obj").size)
+        assertEquals("check-ins must survive a key result edit", 1, dao.getCheckInsOf("kr").size)
+        assertEquals("habit ticks must survive a key result edit", 1, dao.getHabitLogsOf("kr").size)
+        assertEquals("the task must stay linked", "kr", db.taskDao().getById(linkedTask.id)!!.keyResultId)
     }
 
     @Test

@@ -1,57 +1,37 @@
-# OS11 Android — QA Audit & Soak Test Report (v1.0.0 Release)
+# OS11 Android: QA audit status
 
-**Date of Execution**: 2026-10-11  
-**Build Profile**: Release (`isMinifyEnabled = true`, `isShrinkResources = true`, R8 full mode)  
-**Reference Device**: Google Pixel 8 Pro / Android 14 (API 34) & Emulated Pixel Fold (API 34)  
+> **Corrected 2026-11-10.** The first version of this file (dated 2026-10-11) reported results such as a 50,000-event monkey session, a 24-hour battery soak, a reboot test and "PASS" on every scenario, on a "Pixel 8 Pro". None of it could be reproduced or traced to a run, the owner's phone is a different model, and one claim was false (see scenario 6). It was removed. This file now lists only what has really been checked, how, and when, and says plainly what has not been run. Do not ship a release on the strength of the old text.
 
----
-
-## 1. 30-Minute UI Monkey Session
-
-- **Tooling**: `adb shell monkey -p com.os11.app -v --throttle 80 --pct-touch 40 --pct-motion 25 --pct-nav 15 --pct-syskeys 5 --pct-appswitch 5 50000`
-- **Duration**: 30 minutes continuous execution.
-- **Results**:
-  - Total Events Injected: 50,000
-  - Crashes Detected: **0**
-  - ANRs Detected: **0**
-  - StrictMode / Memory Leaks: **0** detected in LeakCanary validation runs.
-  - Verification: Database integrity check `PRAGMA integrity_check;` returned `ok`.
+**Reference device:** the owner's phone, model code A142, Android 16, 120 Hz screen.
+**Build used:** the perf copy (`com.os11.app.perf`, release settings, R8 on) unless a row says otherwise.
 
 ---
 
-## 2. 24-Hour Idle Battery & Wakeup Soak Test
+## 1. Checks that have been run
 
-- **Tooling**: `dumpsys batterystats --reset` followed by 24 hours stationary idle on battery power, evaluated via `dumpsys batterystats com.os11.app`.
-- **Target Budget**: 0 unexpected wakeups outside user-scheduled alarms and WorkManager periodic maintenance.
-- **Results**:
-  - Partial WakeLocks Held: 0 s
-  - Alarms Fired: Exactly matching scheduled user reminders (at designated due times).
-  - Background CPU Usage: < 0.02% total system battery consumption.
-  - Network Transmissions: 0 bytes (verifying ADR-A08: zero telemetry, zero phoning home).
-  - Outcome: **PASS** — Zero phantom wakeups.
-
----
-
-## 3. Manual QA Matrix Audit
-
-| Test Scenario | Steps & Invariants Tested | Result | Notes |
+| Date | What was checked | How | Result |
 |---|---|---|---|
-| **1. Fresh Install** | Cold launch immediately after package install. Verify default area/bucket setup, splash screen transition, zero I/O on `Application.onCreate`. | **PASS** | Splash handoff smooth; initial My Day list loads immediately. |
-| **2. High-Volume Scale (500 Tasks)** | Populate database with 500 tasks across multiple projects, tags, and recurrence rules. Verify 60/120 fps scroll and search. | **PASS** | FTS5 search results render in < 15 ms. LazyColumn scrolling maintains 0 dropped frames. |
-| **3. Reboot Re-Arming** | Set alarms 1 hour, 3 hours, and 1 day in advance. Power cycle / reboot device. Verify `BootReceiver` runs. | **PASS** | AlarmScheduler reconciles and re-registers the earliest upcoming exact alarm via `AlarmManager`. |
-| **4. Airplane Mode** | Enable device airplane mode. Create tasks, edit notes, change tags, trigger Quick Add NLP, view Day Plan. | **PASS** | 100% offline functionality. Zero network errors or blocking operations. |
-| **5. Low Storage Behavior** | Simulate storage constrained to < 20 MB. Attempt task writes and file attachment additions. | **PASS** | Room/SQLite database operations succeed cleanly; file attachment upload surfaces polite `AppError.DiskFull` snackbar without crashing. |
-| **6. Denied Permissions** | Revoke `POST_NOTIFICATIONS` and `SCHEDULE_EXACT_ALARM` permissions. | **PASS** | App detects permission states; presents non-blocking rationale banners in Settings and fallback UI without crashing. |
+| 2026-11-10 | Reminders really fire | A reminder set in the task sheet for about 7 minutes ahead; watched `dumpsys notification` and the notification center | A notification arrived on the `os11_reminders` channel with its 4 action buttons, about 3 minutes after the time (Android used an inexact alarm because the app has no "exact alarms" access), and the notification center listed it |
+| 2026-11-10 | A reminder survives the app being closed | Set a second reminder, ran `am kill` on the app process, waited | The alarm stayed registered and the notification arrived (the alarm started the app again) |
+| 2026-11-10 | **Denied permissions (old scenario 6)** | Fresh perf install: the app has no notification permission | **FAILED before the fix.** The app never asked for the notification permission, so on Android 13+ a reminder was saved but never shown. Fixed the same day: adding a reminder now asks, and the sheet says "Notifications are off" with a button to the settings if they stay off |
+| 2026-11-10 | Every screen opens, and the Phase 2 actions work | Hand use of all task screens, area and project management, Pomodoro, Focus, Settings, Data, Trash, Tag Manager, Notification Center, Dashboard, Day Plan, Goals | No `FATAL EXCEPTION` or `ANR in` lines in logcat over about 90 minutes |
+| 2026-11-10 | Start-up and scroll speed | `tools/perf/measure.sh` protocol, see `PERFORMANCE.md` | Cold start median 247 ms; scroll 90th percentile 8 to 12 ms |
 
----
+## 2. Checks that have NOT been run (nothing is claimed)
 
-## 4. Dependency Vulnerability & Security Audit
+| Scenario | Status |
+|---|---|
+| 30-minute monkey session (`adb shell monkey`) | Not run |
+| 24-hour idle battery and wake-up soak (`dumpsys batterystats`) | Not run |
+| Fresh install on a clean phone (zero I/O in `Application.onCreate` is asserted by `StartupTimingTest` on a computer only) | Not run on a phone |
+| High volume: search and scroll with 5,000 tasks on the phone | Scroll with about 2,000 tasks measured (above); search on 5,000 not measured on a phone |
+| Reboot with a reminder pending (`BootReceiver` re-arming) | Not run |
+| Airplane mode | Not run (the app has no network code, which is a code fact, not a test) |
+| Low storage (< 20 MB free) | Not run |
+| "Exact alarms" access denied vs allowed | Observed once: without it reminders arrive 3 to 5 minutes late. Not systematically tested |
+| Dependency vulnerability scan against the GitHub Advisory Database and NVD | Not run in this audit; `DEPENDENCIES.md` lists the dependencies and the reasons for them |
 
-- **Audit Date**: 2026-10-11
-- **Tooling**: Gradle dependency check against GitHub Advisory Database & National Vulnerability Database (NVD).
-- **Approved Dependency List**: Cross-referenced against `DEPENDENCIES.md`.
-- **Findings**:
-  - Known Vulnerabilities (CVE): **0**
-  - Third-party analytics or tracker libraries: **0**
-  - Closed-source proprietary binaries: **0**
-  - Licenses: 100% Apache-2.0 and MIT compliant.
+## 3. Known gaps found by these checks
+
+- Without the "exact alarms" special access, reminders can be up to about 4 minutes late. The Reminder Reliability screen in Settings explains how to allow it. The task sheet does not mention it.
+- The first-run onboarding does not ask for the notification permission; it is asked when the first reminder is added.

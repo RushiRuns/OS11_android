@@ -27,12 +27,12 @@ internal class OS11DatabaseCallback : RoomDatabase.Callback() {
         } catch (_: Exception) {
             // Ignored if unsupported
         }
+        createPartialIndexes { connection.execSQL(it) }
         DatabaseInitializer.seedDefaults(connection)
     }
 
     override fun onCreate(connection: SQLiteConnection) {
         createFtsAndTriggers { connection.execSQL(it) }
-        createPartialIndexes { connection.execSQL(it) }
         DatabaseInitializer.seedDefaults(connection)
     }
 
@@ -46,13 +46,13 @@ internal class OS11DatabaseCallback : RoomDatabase.Callback() {
         } catch (_: Exception) {
             // Ignored if unsupported
         }
+        createPartialIndexes { db.execSQL(it) }
         DatabaseInitializer.seedDefaults(db)
     }
 
     override fun onCreate(db: SupportSQLiteDatabase) {
         super.onCreate(db)
         createFtsAndTriggers { db.execSQL(it) }
-        createPartialIndexes { db.execSQL(it) }
         DatabaseInitializer.seedDefaults(db)
     }
 
@@ -64,15 +64,26 @@ internal class OS11DatabaseCallback : RoomDatabase.Callback() {
         }
     }
 
+    /**
+     * Runs on EVERY open, not just on creation, and that is deliberate. Room compares the real indexes of a table with
+     * the ones its entity declares right after a migration, and any extra index (these three, which Room cannot declare
+     * because they are partial) makes that check throw "Migration didn't properly handle" and the app crash at launch.
+     * So every migration drops them first (see `migration()` in Migrations.kt) and this puts them back once Room's
+     * check is over. `IF NOT EXISTS` makes it a no-op on a normal open, and it also repairs a database that was
+     * created before these indexes existed.
+     */
     private fun createPartialIndexes(exec: (String) -> Unit) {
-        try {
-            INDEX_STATEMENTS.forEach(exec)
-        } catch (_: Exception) {
-            // Partial index clauses gracefully fallback if host SQLite lacks support.
+        INDEX_STATEMENTS.forEach { statement ->
+            try {
+                exec(statement)
+            } catch (_: Exception) {
+                // Partial index clauses gracefully fallback if host SQLite lacks support.
+            }
         }
     }
 
-    private companion object {
+    // internal (not private) so the migration test can rebuild the same FTS triggers a real database has.
+    internal companion object {
         val FTS_STATEMENTS = listOf(
             """
             CREATE VIRTUAL TABLE IF NOT EXISTS tasks_fts USING fts5(
@@ -103,20 +114,26 @@ internal class OS11DatabaseCallback : RoomDatabase.Callback() {
             """.trimIndent(),
         )
 
-        val INDEX_STATEMENTS = listOf(
-            """
+        /** Name of each partial index and the statement that creates it. Room's @Index cannot express WHERE. */
+        private val PARTIAL_INDEXES = listOf(
+            "idx_tasks_bucket" to """
             CREATE INDEX IF NOT EXISTS idx_tasks_bucket ON tasks(bucket, sort_order)
             WHERE bucket IS NOT NULL AND is_trashed = 0 AND is_completed = 0;
             """.trimIndent(),
-            """
+            "idx_tasks_waiting" to """
             CREATE INDEX IF NOT EXISTS idx_tasks_waiting ON tasks(follow_up_date, waiting_since)
             WHERE waiting_since IS NOT NULL AND is_trashed = 0 AND is_completed = 0;
             """.trimIndent(),
-            """
+            "idx_tasks_inbox" to """
             CREATE INDEX IF NOT EXISTS idx_tasks_inbox ON tasks(sort_order)
             WHERE area_id IS NULL AND project_id IS NULL AND parent_task_id IS NULL
               AND due_date IS NULL AND is_trashed = 0 AND is_completed = 0;
             """.trimIndent(),
         )
+
+        val INDEX_STATEMENTS: List<String> = PARTIAL_INDEXES.map { it.second }
+
+        /** Indexes that exist in a real database but not in Room's schema. Every migration must drop them first. */
+        val PARTIAL_INDEX_NAMES: List<String> = PARTIAL_INDEXES.map { it.first }
     }
 }

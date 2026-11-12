@@ -130,3 +130,56 @@ fun RenameSectionDialog(initialName: String, onDismiss: () -> Unit, onConfirm: (
         }
     }
 }
+
+/** Asks for the name of a new task (project board and list "add task" buttons). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NewTaskDialog(onDismiss: () -> Unit, onConfirm: (title: String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    val colors = OS11Theme.colors
+    val spacing = OS11Theme.spacing
+    val type = OS11Theme.type
+
+    BasicAlertDialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(OS11Theme.radius.lg))
+                .background(colors.surfaceRaised)
+                .padding(spacing.s4),
+        ) {
+            Text(
+                text = "New Task",
+                style = type.panelTitle.copy(color = colors.textPrimary),
+            )
+            Spacer(modifier = Modifier.height(spacing.s3))
+            OSTextField(
+                value = title,
+                onValueChange = { title = it },
+                placeholder = "What needs doing?",
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(spacing.s4))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                OSButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text("Cancel")
+                }
+                OSButton(
+                    onClick = {
+                        if (title.isNotBlank()) {
+                            onConfirm(title.trim())
+                            onDismiss()
+                        }
+                    },
+                    enabled = title.isNotBlank(),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Add")
+                }
+            }
+        }
+    }
+}

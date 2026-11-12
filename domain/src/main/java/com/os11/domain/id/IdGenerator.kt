@@ -28,17 +28,23 @@ class DefaultIdGenerator : IdGenerator {
  */
 object DeterministicIds {
     /**
-     * Fixed OS11 namespace UUID matching desktop.
+     * Fixed OS11 namespace UUID matching desktop (used for recurring occurrence ids).
      * RFC 4122 DNS namespace is 6ba7b810-9dad-11d1-80b4-00c04fd430c8.
      */
     val OS11_NAMESPACE: UUID = UUID.fromString("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
 
-    const val WORKSPACE_DEFAULT_NAME = "workspace:default"
-    const val AREA_DEFAULT_NAME = "area:default"
+    /**
+     * The default workspace and default area use the desktop's literal ids (ADR-A15 decision 1), not UUIDs, so a
+     * synced row for either one is the same row on both devices. Versions 1 and 2 of the Android database used
+     * UUIDv5 values here; migration 2 -> 3 rewrote them. Do not change these two strings without a
+     * `sync_schema_version` bump on both apps.
+     */
+    const val DEFAULT_WORKSPACE_ID = "ws_default"
+    const val DEFAULT_AREA_ID = "area_default"
 
-    fun defaultWorkspaceId(): String = uuidv5(OS11_NAMESPACE, WORKSPACE_DEFAULT_NAME).toString()
+    fun defaultWorkspaceId(): String = DEFAULT_WORKSPACE_ID
 
-    fun defaultAreaId(): String = uuidv5(OS11_NAMESPACE, AREA_DEFAULT_NAME).toString()
+    fun defaultAreaId(): String = DEFAULT_AREA_ID
 
     fun recurringOccurrenceId(sourceTaskId: String, occurrenceDate: String): String {
         val name = "occurrence:$sourceTaskId:$occurrenceDate"

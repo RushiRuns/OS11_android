@@ -44,6 +44,18 @@ class NotificationService @Inject constructor(
 
     fun observeUnreadCount(): Flow<Int> = notificationRepository.observeUnreadCount()
 
+    /**
+     * Adds a fired reminder to the history so the notification center shows it. The alarm receiver has already posted
+     * the system notification (with its Complete and Snooze buttons), so none is posted here.
+     */
+    suspend fun recordReminderFired(taskId: String, taskTitle: String): AppResult<NotificationItem> = postNotification(
+        type = "reminder",
+        taskId = taskId,
+        title = taskTitle,
+        body = "Reminder",
+        dispatchSystemNotification = false,
+    )
+
     suspend fun postNotification(
         type: String,
         taskId: String?,

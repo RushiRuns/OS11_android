@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -56,6 +58,10 @@ fun TaskActionsSheet(
     modifier: Modifier = Modifier,
     onSelect: (() -> Unit)? = null,
     onSkipOccurrence: (() -> Unit)? = null,
+    onMove: (() -> Unit)? = null,
+    onToggleMyDay: (() -> Unit)? = null,
+    onWaiting: (() -> Unit)? = null,
+    onSetBucket: ((bucket: String) -> Unit)? = null,
     onStartPomodoro: (() -> Unit)? = null,
     onStartFocusMode: (() -> Unit)? = null,
 ) {
@@ -70,6 +76,7 @@ fun TaskActionsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(spacing.s4),
         ) {
             // Task title header
@@ -125,6 +132,62 @@ fun TaskActionsSheet(
                     onChangeDate()
                 },
             )
+
+            if (onMove != null) {
+                ActionItem(
+                    icon = Icons.AutoMirrored.Outlined.ArrowForward,
+                    title = "Move to...",
+                    onClick = {
+                        onDismissRequest()
+                        onMove()
+                    },
+                )
+            }
+
+            if (onToggleMyDay != null) {
+                ActionItem(
+                    icon = Icons.Outlined.Star,
+                    title = if (task.isInMyDay) "Remove from My Day" else "Add to My Day",
+                    onClick = {
+                        onDismissRequest()
+                        onToggleMyDay()
+                    },
+                )
+            }
+
+            if (onWaiting != null) {
+                ActionItem(
+                    icon = Icons.Outlined.Refresh,
+                    title = if (task.waitingOn != null) "Stop waiting for ${task.waitingOn}" else "Waiting for...",
+                    onClick = {
+                        onDismissRequest()
+                        onWaiting()
+                    },
+                )
+            }
+
+            if (onSetBucket != null) {
+                if (task.bucket != "anytime") {
+                    ActionItem(
+                        icon = Icons.AutoMirrored.Outlined.ArrowForward,
+                        title = "Move to Anytime",
+                        onClick = {
+                            onDismissRequest()
+                            onSetBucket("anytime")
+                        },
+                    )
+                }
+                if (task.bucket != "someday") {
+                    ActionItem(
+                        icon = Icons.AutoMirrored.Outlined.ArrowForward,
+                        title = "Move to Someday",
+                        onClick = {
+                            onDismissRequest()
+                            onSetBucket("someday")
+                        },
+                    )
+                }
+            }
 
             if (onSkipOccurrence != null && task.recurrenceRule != null) {
                 ActionItem(

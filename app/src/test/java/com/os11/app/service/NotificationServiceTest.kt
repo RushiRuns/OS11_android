@@ -120,6 +120,19 @@ class NotificationServiceTest {
     }
 
     @Test
+    fun `a fired reminder is written to the history without posting a second notification`() = runBlocking {
+        val result = notificationService.recordReminderFired(taskId = "task-1", taskTitle = "Pay the invoice")
+
+        assertTrue(result.isOk)
+        coVerify(exactly = 1) {
+            notificationRepository.add(
+                match { it.type == "reminder" && it.taskId == "task-1" && it.title == "Pay the invoice" },
+            )
+        }
+        coVerify(exactly = 0) { platformDispatcher.postNotification(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
     fun `clearAll delegates to repository`() = runBlocking {
         val result = notificationService.clearAll()
         assertTrue(result.isOk)

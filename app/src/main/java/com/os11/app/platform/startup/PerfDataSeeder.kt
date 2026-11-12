@@ -37,7 +37,7 @@ class PerfDataSeeder @Inject constructor(
             Log.i(TAG, "already seeded, skipping")
             return
         }
-        val startedMs = System.currentTimeMillis()
+        val startedMs = clock.wallMs()
         val random = Random(SEED)
         val workspaceId = DeterministicIds.defaultWorkspaceId()
         val today = LocalDate.now()
@@ -147,7 +147,7 @@ class PerfDataSeeder @Inject constructor(
             }
         }
 
-        val tookMs = System.currentTimeMillis() - startedMs
+        val tookMs = clock.wallMs() - startedMs
         val total = TOP_LEVEL_TASKS + subtasks
         Log.i(TAG, "seeding done: $total tasks, ${projects.size} projects, $TAG_COUNT tags in $tookMs ms")
     }

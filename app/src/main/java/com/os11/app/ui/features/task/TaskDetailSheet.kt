@@ -1,8 +1,13 @@
 package com.os11.app.ui.features.task
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -22,6 +27,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -39,9 +45,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import com.os11.app.service.attachment.AttachmentItem
+import com.os11.app.service.goal.KeyResultOption
 import com.os11.app.service.note.NoteSanitizer
 import com.os11.app.service.tag.TagItem
 import com.os11.app.ui.components.OSCheckbox
@@ -88,8 +97,12 @@ fun TaskDetailSheet(
     onCreateTag: ((String, String?) -> Unit)? = null,
     recurrenceRule: String? = null,
     onRecurrenceRuleChange: ((String?) -> Unit)? = null,
+    keyResultOptions: List<KeyResultOption> = emptyList(),
+    keyResultId: String? = null,
+    keyResultLabel: String? = null,
+    onKeyResultChange: ((String?) -> Unit)? = null,
     reminders: List<ReminderUiModel> = emptyList(),
-    onAddReminder: ((String) -> Unit)? = null,
+    onAddReminder: ((ReminderChoice) -> Unit)? = null,
     onDeleteReminder: ((String) -> Unit)? = null,
     attachments: List<AttachmentItem> = emptyList(),
     onAddFileAttachment: ((android.net.Uri) -> Unit)? = null,
@@ -164,10 +177,22 @@ fun TaskDetailSheet(
             // Repeat / Recurrence row
             TaskDetailRecurrenceRow(
                 recurrenceRule = recurrenceRule,
+                hasDueDate = dueDate != null,
                 onRecurrenceRuleChange = onRecurrenceRuleChange,
             )
 
             Spacer(modifier = Modifier.height(spacing.s3))
+
+            // Goal row: only when there is a goal to pick, or the task is already on one (so it can be cleared)
+            if (onKeyResultChange != null && (keyResultOptions.isNotEmpty() || keyResultId != null)) {
+                TaskDetailGoalRow(
+                    options = keyResultOptions,
+                    currentKeyResultId = keyResultId,
+                    currentLabel = keyResultLabel,
+                    onChange = onKeyResultChange,
+                )
+                Spacer(modifier = Modifier.height(spacing.s3))
+            }
 
             // Priority Selection Row
             TaskDetailPriorityRow(
@@ -607,21 +632,24 @@ private fun TaskDetailSubtasksList(
     }
 }
 
-@Suppress("CyclomaticComplexMethod")
 @Composable
-private fun TaskDetailRecurrenceRow(recurrenceRule: String?, onRecurrenceRuleChange: ((String?) -> Unit)?) {
+private fun TaskDetailRecurrenceRow(
+    recurrenceRule: String?,
+    hasDueDate: Boolean,
+    onRecurrenceRuleChange: ((String?) -> Unit)?,
+) {
     val colors = OS11Theme.colors
     val spacing = OS11Theme.spacing
     val type = OS11Theme.type
     val radius = OS11Theme.radius
 
-    val label = when (recurrenceRule) {
-        null -> "Does not repeat"
-        "FREQ=DAILY" -> "Every day"
-        "FREQ=WEEKLY" -> "Every week"
-        "FREQ=MONTHLY" -> "Every month"
-        "FREQ=YEARLY" -> "Every year"
-        else -> "Custom ($recurrenceRule)"
+    var showPicker by remember { mutableStateOf(false) }
+    // A repeat rule needs a due date to count from, so with no date there is nothing to pick yet.
+    val canEdit = onRecurrenceRuleChange != null && (hasDueDate || recurrenceRule != null)
+    val label = if (onRecurrenceRuleChange != null && !hasDueDate && recurrenceRule == null) {
+        "set a date first"
+    } else {
+        RecurrenceRules.label(recurrenceRule)
     }
 
     Row(
@@ -631,18 +659,9 @@ private fun TaskDetailRecurrenceRow(recurrenceRule: String?, onRecurrenceRuleCha
             .background(colors.surfaceRaised)
             .border(spacing.px, colors.borderSubtle, RoundedCornerShape(radius.sm))
             .clickable(
-                enabled = onRecurrenceRuleChange != null,
+                enabled = canEdit,
                 role = Role.Button,
-                onClick = {
-                    val next = when (recurrenceRule) {
-                        null -> "FREQ=DAILY"
-                        "FREQ=DAILY" -> "FREQ=WEEKLY"
-                        "FREQ=WEEKLY" -> "FREQ=MONTHLY"
-                        "FREQ=MONTHLY" -> "FREQ=YEARLY"
-                        else -> null
-                    }
-                    onRecurrenceRuleChange?.invoke(next)
-                },
+                onClick = { showPicker = true },
             )
             .padding(horizontal = spacing.s3, vertical = spacing.s2),
         verticalAlignment = Alignment.CenterVertically,
@@ -681,6 +700,68 @@ private fun TaskDetailRecurrenceRow(recurrenceRule: String?, onRecurrenceRuleCha
             }
         }
     }
+
+    if (showPicker && onRecurrenceRuleChange != null) {
+        RecurrencePickerSheet(
+            currentRule = recurrenceRule,
+            onSelect = { rule ->
+                showPicker = false
+                onRecurrenceRuleChange(rule)
+            },
+            onDismissRequest = { showPicker = false },
+        )
+    }
+}
+
+/** "Goal: Launch v1 \u203a Revenue" or "Goal: none"; tapping opens the key result picker. */
+@Composable
+private fun TaskDetailGoalRow(
+    options: List<KeyResultOption>,
+    currentKeyResultId: String?,
+    currentLabel: String?,
+    onChange: (String?) -> Unit,
+) {
+    val colors = OS11Theme.colors
+    val spacing = OS11Theme.spacing
+    val type = OS11Theme.type
+    val radius = OS11Theme.radius
+    var showPicker by remember { mutableStateOf(false) }
+    val linked = currentKeyResultId != null
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(radius.sm))
+            .background(colors.surfaceRaised)
+            .border(spacing.px, colors.borderSubtle, RoundedCornerShape(radius.sm))
+            .clickable(role = Role.Button, onClick = { showPicker = true })
+            .padding(horizontal = spacing.s3, vertical = spacing.s2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.CheckCircle,
+            contentDescription = null,
+            tint = if (linked) colors.accent else colors.textTertiary,
+            modifier = Modifier.size(spacing.s4),
+        )
+        Text(
+            text = "Goal: ${if (linked) currentLabel ?: "linked" else "none"}",
+            style = type.meta.copy(color = if (linked) colors.textPrimary else colors.textSecondary),
+        )
+    }
+
+    if (showPicker) {
+        KeyResultPickerSheet(
+            options = options,
+            currentKeyResultId = currentKeyResultId,
+            onSelect = { id ->
+                showPicker = false
+                onChange(id)
+            },
+            onDismissRequest = { showPicker = false },
+        )
+    }
 }
 
 @Composable
@@ -688,7 +769,7 @@ private fun TaskDetailRemindersSection(
     reminders: List<ReminderUiModel>,
     isExpanded: Boolean,
     onToggleExpand: () -> Unit,
-    onAddReminder: ((String) -> Unit)?,
+    onAddReminder: ((ReminderChoice) -> Unit)?,
     onDeleteReminder: ((String) -> Unit)?,
 ) {
     val colors = OS11Theme.colors
@@ -755,27 +836,68 @@ private fun TaskDetailRemindersSection(
             }
 
             if (onAddReminder != null) {
+                var showReminderPicker by remember { mutableStateOf(false) }
+                val context = LocalContext.current
+                var notificationsOn by remember {
+                    mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
+                }
+                // Android 13+ shows no notification until the person allows it, so ask when they first add a reminder.
+                var pendingChoice by remember { mutableStateOf<ReminderChoice?>(null) }
+                val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                ) {
+                    notificationsOn = NotificationManagerCompat.from(context).areNotificationsEnabled()
+                    // The reminder is saved either way; the hint below explains if it cannot be shown.
+                    pendingChoice?.let(onAddReminder)
+                    pendingChoice = null
+                }
+                val addReminder: (ReminderChoice) -> Unit = { choice ->
+                    if (!notificationsOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        pendingChoice = choice
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        onAddReminder(choice)
+                    }
+                }
                 Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(spacing.s2),
                 ) {
                     OSChip(
                         label = "+ In 1 hour",
-                        onClick = {
-                            val trigger = java.time.Instant.now()
-                                .plus(1, java.time.temporal.ChronoUnit.HOURS)
-                                .toString()
-                            onAddReminder(trigger)
-                        },
+                        onClick = { addReminder(ReminderChoice.InOneHour) },
                     )
                     OSChip(
                         label = "+ Tomorrow 9 AM",
+                        onClick = { addReminder(ReminderChoice.TomorrowMorning) },
+                    )
+                    OSChip(
+                        label = "+ Pick date and time",
+                        onClick = { showReminderPicker = true },
+                    )
+                }
+                if (!notificationsOn) {
+                    Text(
+                        text = "Notifications are off for OS11, so reminders will not appear.",
+                        style = type.meta.copy(color = colors.textSecondary),
+                    )
+                    OSChip(
+                        label = "Open notification settings",
                         onClick = {
-                            val trigger = java.time.LocalDate.now().plusDays(1)
-                                .atTime(9, 0)
-                                .atZone(java.time.ZoneId.systemDefault())
-                                .toInstant()
-                                .toString()
-                            onAddReminder(trigger)
+                            context.startActivity(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        },
+                    )
+                }
+                if (showReminderPicker) {
+                    OSDatePickerSheet(
+                        onDismissRequest = { showReminderPicker = false },
+                        onDateSelected = { date, time ->
+                            showReminderPicker = false
+                            if (date != null) addReminder(ReminderChoice.At(date, time))
                         },
                     )
                 }

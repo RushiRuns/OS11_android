@@ -19,6 +19,12 @@ data class OS11BackupJson(
     val milestones: List<MilestoneExportDto> = emptyList(),
     val reminders: List<ReminderExportDto> = emptyList(),
     @SerialName("pomodoro_sessions") val pomodoroSessions: List<PomodoroSessionExportDto> = emptyList(),
+    // Goals. `objectives`, `keyResults`, `krCheckIns` and `krHabitLogs` use the desktop's names. `goals` and
+    // `goal_links` are the pre-version-4 single-number model: still read from old backups, never written.
+    val objectives: List<ObjectiveExportDto> = emptyList(),
+    val keyResults: List<KeyResultExportDto> = emptyList(),
+    val krCheckIns: List<KrCheckInExportDto> = emptyList(),
+    val krHabitLogs: List<KrHabitLogExportDto> = emptyList(),
     val goals: List<GoalExportDto> = emptyList(),
     @SerialName("goal_links") val goalLinks: List<GoalLinkExportDto> = emptyList(),
     val settings: Map<String, String> = emptyMap(),
@@ -56,6 +62,7 @@ data class ProjectExportDto(
     val status: String = "active",
     @SerialName("sort_order") val sortOrder: Double = 0.0,
     @SerialName("default_view") val defaultView: String = "list",
+    @SerialName("key_result_id") val keyResultId: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
 )
@@ -119,6 +126,7 @@ data class TaskExportDto(
     @SerialName("is_trashed") val isTrashed: Boolean = false,
     @SerialName("trashed_at") val trashedAt: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("key_result_id") val keyResultId: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
 )
 
@@ -197,6 +205,56 @@ data class GoalLinkExportDto(
     @SerialName("resource_type") val resourceType: String = "",
     @SerialName("entity_id") val entityId: String = "",
     @SerialName("resource_id") val resourceId: String = "",
+)
+
+@Serializable
+data class ObjectiveExportDto(
+    val id: String,
+    val title: String,
+    val notes: String? = null,
+    @SerialName("area_id") val areaId: String? = null,
+    @SerialName("period_kind") val periodKind: String = "quarter",
+    @SerialName("period_start") val periodStart: String,
+    @SerialName("period_end") val periodEnd: String,
+    val cadence: String = "weekly",
+    val status: String = "active",
+    @SerialName("completed_at") val completedAt: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class KeyResultExportDto(
+    val id: String,
+    @SerialName("objective_id") val objectiveId: String,
+    val title: String,
+    val kind: String,
+    val unit: String? = null,
+    @SerialName("start_value") val startValue: Double = 0.0,
+    @SerialName("target_value") val targetValue: Double = 0.0,
+    @SerialName("current_value") val currentValue: Double = 0.0,
+    val status: String? = null,
+    @SerialName("sort_order") val sortOrder: Double = 0.0,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class KrCheckInExportDto(
+    val id: String,
+    @SerialName("key_result_id") val keyResultId: String,
+    @SerialName("checked_in_on") val checkedInOn: String,
+    val value: Double? = null,
+    val status: String = "on_track",
+    val note: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+@Serializable
+data class KrHabitLogExportDto(
+    @SerialName("key_result_id") val keyResultId: String,
+    @SerialName("log_date") val logDate: String,
+    @SerialName("created_at") val createdAt: String? = null,
 )
 
 @Serializable

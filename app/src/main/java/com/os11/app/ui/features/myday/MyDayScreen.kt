@@ -42,10 +42,9 @@ import com.os11.app.ui.components.OSIconButton
 import com.os11.app.ui.components.OSProgressBar
 import com.os11.app.ui.components.OSSheet
 import com.os11.app.ui.components.OSTextField
-import com.os11.app.ui.features.task.TaskActionsSheet
-import com.os11.app.ui.features.task.TaskDetailSheet
+import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
-import com.os11.app.ui.features.task.TaskUiModel
+import com.os11.app.ui.features.task.rememberTaskInteractions
 import com.os11.app.ui.theme.OS11Theme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,8 +60,7 @@ fun MyDayScreen(
     val type = OS11Theme.type
 
     var quickAddText by remember { mutableStateOf("") }
-    var selectedTaskForDetail by remember { mutableStateOf<TaskUiModel?>(null) }
-    var selectedTaskForActions by remember { mutableStateOf<TaskUiModel?>(null) }
+    val interactions = rememberTaskInteractions()
 
     Column(
         modifier = modifier
@@ -240,81 +238,17 @@ fun MyDayScreen(
                     TaskRow(
                         task = task,
                         onCompletedChange = { viewModel.setCompleted(task.id, it) },
-                        onClick = { selectedTaskForDetail = task },
-                        onLongClick = { selectedTaskForActions = task },
+                        onClick = { interactions.openDetail(task.id) },
+                        onLongClick = { interactions.openActions(task) },
                         onStarClick = { viewModel.toggleStar(task.id) },
+                        onWhenClick = { interactions.openDatePicker(task.id) },
                     )
                 }
             }
         }
     }
 
-    // Detail Sheet
-    selectedTaskForDetail?.let { task ->
-        TaskDetailSheet(
-            title = task.title,
-            notes = null,
-            dueDate = task.dueDate,
-            dueTime = task.dueTime,
-            priority = task.priority,
-            isCompleted = task.isCompleted,
-            subtasks = emptyList(),
-            onTitleChange = { newTitle ->
-                viewModel.editTask(task.id, newTitle, null, task.dueDate, task.priority)
-            },
-            onNotesChange = { newNotes ->
-                viewModel.editTask(task.id, task.title, newNotes, task.dueDate, task.priority)
-            },
-            onDueDateChange = { newDueDate ->
-                viewModel.editTask(task.id, task.title, null, newDueDate, task.priority)
-            },
-            onPriorityChange = { newPriority ->
-                viewModel.editTask(task.id, task.title, null, task.dueDate, newPriority)
-            },
-            onCompletedChange = { completed ->
-                viewModel.setCompleted(task.id, completed)
-            },
-            onAddSubtask = { subtaskTitle ->
-                viewModel.addSubtask(task.id, subtaskTitle)
-            },
-            onSubtaskCompletedChange = { subtaskId, subtaskCompleted ->
-                viewModel.setCompleted(subtaskId, subtaskCompleted)
-            },
-            onDismissRequest = { selectedTaskForDetail = null },
-        )
-    }
-
-    // Actions Sheet
-    selectedTaskForActions?.let { task ->
-        TaskActionsSheet(
-            task = task,
-            onDismissRequest = { selectedTaskForActions = null },
-            onToggleCompleted = { viewModel.setCompleted(task.id, !task.isCompleted) },
-            onToggleStarred = { viewModel.toggleStar(task.id) },
-            onEdit = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onChangeDate = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onAddSubtask = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onDuplicate = {
-                selectedTaskForActions = null
-            },
-            onIndent = { },
-            onOutdent = { },
-            onPromote = { },
-            onTrash = {
-                selectedTaskForActions = null
-                viewModel.trashTask(task.id)
-            },
-        )
-    }
+    TaskInteractionHost(interactions = interactions, visibleTasks = state.tasks)
 
     // Midnight Rollover Modal Sheet
     if (state.showRolloverSheet) {

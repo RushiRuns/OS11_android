@@ -36,6 +36,8 @@ Each of these exists exactly once. A second copy is a bug.
 | Note HTML sanitizer | `NoteSanitizer` |
 | Secret storage | `SecretStore` |
 | Error mapping to user messages | `AppError.toMessage()` |
+| Debounced saving of typed text | `DebouncedDraft` / `rememberDebouncedDraft` |
+| Task detail sheet, actions sheet and single-task date picker on a task screen | `TaskInteractionHost` (screen gets `rememberTaskInteractions`, calls `openDetail` / `openActions` / `openDatePicker`) |
 
 ---
 
@@ -56,7 +58,8 @@ Each of these exists exactly once. A second copy is a bug.
 | `RecurrenceEngine` | `domain/logic/recurrence/RecurrenceEngine.kt` | Next occurrence, fixed and after-completion, RFC 5545 | 11 | Built |
 | `SchedulingTransitions` | `domain/logic/scheduling/SchedulingTransitions.kt` | The 27-row bucket/waiting transition table (ADR-0010) | 11 | Built |
 | `DayPlanLayout` | `domain/dayplan/DayPlanLayout.kt` | Snap, clamp, lane assignment for overlapping blocks | 13 | Planned |
-| `DeterministicIds` | `domain/id/IdGenerator.kt` | RFC 4122 UUIDv5 for default workspace/area and recurring occurrences | 3 | Built |
+| `DeterministicIds` | `domain/id/IdGenerator.kt` | The desktop's literal default ids (`ws_default`, `area_default`) and RFC 4122 UUIDv5 for recurring occurrences | 3 | Built |
+| `defaultIdMigrationStatements` | `app/data/db/migrations/Migrations.kt` | The SQL of migration 2 -> 3 (default ids), shared by both Room `migrate` overloads and the test | 4 | Built |
 | `AppResult`, `AppError` | `domain/result/AppResult.kt` | Typed Result error model for all fallible operations | 4 | Built |
 
 ## Application Services (`:app`)
@@ -73,7 +76,8 @@ Each of these exists exactly once. A second copy is a bug.
 | `TagService` | `service/tag/TagService.kt` | Tag management use cases | 4 | Built |
 | `ReminderService` | `service/reminder/ReminderService.kt` | Reminder scheduling, next alarm arming, post-commit reconciliation | 11 | Built |
 | `PomodoroService` | `service/pomodoro/PomodoroService.kt` | Pomodoro session tracking use cases | 4 | Built |
-| `GoalService` | `service/goal/GoalService.kt` | Goal tracking use cases | 4 | Built |
+| `GoalService` | `service/goal/GoalService.kt` | Goals: objectives, key results, check-ins, habit ticks, linking work, Undo | 4 | Built |
+| `OkrCalculator`, `OkrProgress`, `OkrStatus`, `OkrDates`, `OkrValidation` | `domain/logic/okr/` | Every goal figure (progress, health, pace, check-in due, list state); shared vectors `okr_vectors.json` | 4 | Built |
 | `SettingsService` | `service/settings/SettingsService.kt` | App preferences use cases | 4 | Built |
 | `SearchService` | `service/search/SearchService.kt` | FTS5 task search use cases | 4 | Built |
 | `ExportService` | `service/export/ExportService.kt` | JSON/CSV export orchestration | 4 | Built |
@@ -124,7 +128,7 @@ Record query methods here as they are written, grouped by repository, so a new q
 | `AttachmentRepository` | `observeByTask(taskId)`, `getById(id)`, `save(attachment)`, `delete(id)` | Attachment queries | 3 | Built |
 | `CommentRepository` | `observeByTask(taskId)`, `save(comment)` | Comment queries | 3 | Built |
 | `PomodoroRepository` | `observeAll()`, `observeByTask(taskId)`, `save(session)` | Pomodoro queries | 3 | Built |
-| `GoalRepository` | `observeAll()`, `getById(id)`, `save(goal)`, `delete(id)` | Goal queries | 3 | Built |
+| `OkrRepository` | observe objectives, key results, check-ins, ticks, work; save, snapshot, delete, restore | Goal storage (device-local, no sync outbox) | 4 | Built |
 | `SettingsRepository` | `observeAll()`, `getByKey(key)`, `set(key, value)`, `delete(key)` | Setting queries | 3 | Built |
 | `ModuleRepository` | `observeAll()`, `observeEnabled()`, `setModuleEnabled(id, enabled)` | Module queries | 3 | Built |
 | `NotificationRepository`| `observeRecent()`, `observeUnreadCount()`, `markAsRead(id)`, `markAllAsRead()`, `clearAll()`, `recordNotification(history)` | In-app notification center queries & mutation | 9 | Built |
@@ -180,8 +184,8 @@ Record query methods here as they are written, grouped by repository, so a new q
 | `PomodoroService` | Exact alarm & timestamp-derived Pomodoro timer service with persistence & history | 12 | Built |
 | `DayPlanScreen` | Vertical timeline (80dp/hr), side-by-side lanes, unscheduled pool sheet, thumb quick-adjust sheet | 13 | Built |
 | `DayPlanLaneCalculator` | Interval graph coloring algorithm assigning overlapping day plan blocks to concurrent lanes | 13 | Built |
-| `GoalsScreen` | Goals cards with streak pills, progress bars, one-thumb quick progress logging, resource pickers | 13 | Built |
-| `GoalService` | Goal CRUD, device-local streak tracking (same day/consecutive/reset), task and project linking | 13 | Built |
+| `GoalsScreen`, `GoalDetailScreen` | Goals list with check-in and options, goal detail with key result cards, create/edit/check-in/link sheets | 4 | Built |
+| `migration()` helper | Builds a Room migration that drops the partial indexes first and supports add-column-if-missing | 4 | Built |
 | `DashboardScreen` | Analytics dashboard with stat cards, Canvas priority distribution, Canvas daily trend, Canvas activity heatmap | 14 | Built |
 | `DashboardService` | Aggregate metric flows, date range normalization, 12-week heatmap grid generator, RFC 4180 CSV export | 14 | Built |
 | `AttachmentStrip` | Horizontal scrolling attachment strip with Coil thumbnails, link sheet, and remove action | 15 | Built |
@@ -215,6 +219,29 @@ Record query methods here as they are written, grouped by repository, so a new q
 | `AppLockManager` | App lock lifecycle state, background timeout check, and BiometricPrompt invocation | 16 | Built |
 | `AppShortcutManager` | Dynamic launcher shortcut manager synchronizing with enabled modules | 16 | Built |
 | `FilePicker` | SAF OpenDocument activity result launcher | 15 | Built |
+
+---
+
+## Added 2026-11-10
+
+| Name | Location | Purpose | Phase | Status |
+|---|---|---|---|---|
+| `DebouncedDraft`, `rememberDebouncedDraft` | `ui/components/DebouncedDraft.kt` | Save typed text once, 400 ms after typing stops, and flush immediately when the editor leaves composition. Use for any text field that writes to the database | - | Built |
+| `PerfDataSeeder` | `platform/startup/PerfDataSeeder.kt` | Seeds about 2,000 realistic tasks through `TrackedWriter` on first launch of the `perf` build only (`BuildConfig.PERF_SEED`) | - | Built |
+| `TaskInteractionHost`, `TaskInteractions`, `rememberTaskInteractions`, `TaskInteractionContent` | `ui/features/task/TaskInteractionHost.kt` | One place that draws the task detail sheet, the long-press actions sheet and the single-task date picker, and forwards their actions to `TaskViewModel` (ADR-A14). A screen creates `rememberTaskInteractions(viewModel)`, calls `openDetail` / `openActions` / `openDatePicker` from its rows, and draws `TaskInteractionHost(...)` once. `TaskInteractionContent` is the stateless half (previews and tests). All eleven task screens use it (Inbox, My Day, Planned, Project, Area, Important, All Tasks, Completed, Bucket, Tag detail, Search). Pass `onSkipOccurrence` to offer "Skip this occurrence"; `supportsSelection = true` only on a screen with a multi-select bar; `visibleTasks` is the on-screen order, which Indent uses to find the row above | P2.1 | Done |
+| `ReminderChoice`, `ReminderPresets`, `ReminderItem.toUiModel` | `ui/features/task/ReminderChoice.kt` | Turns "in 1 hour", "tomorrow 9 AM" or a picked date and time into the stored UTC instant (pure: caller passes now and the zone; refuses past times) and formats a stored instant for display | P2.2 | Done |
+| `RecurrenceRules`, `RecurrenceUnit`, `RecurrencePickerSheet` | `ui/features/task/RecurrenceRules.kt`, `RecurrencePickerSheet.kt` | Builds and reads the simple repeat rules (`FREQ=...;INTERVAL=n`) and shows plain-word labels; the sheet picks a preset or a custom "every N units" | P2.3 | Done |
+| `MoveTarget`, `MoveTargets`, `MoveToSheet` | `ui/features/task/MoveTarget.kt`, `MoveToSheet.kt` | The "Move to" list (Inbox, areas, their projects, search) and its bottom sheet; opened by `TaskInteractions.openMovePicker(ids)` | P2.4 | Done |
+| `WaitingOnSheet` | `ui/features/task/WaitingOnSheet.kt` | Asks who a task is waiting on and when to follow up | P2.5 | Done |
+| `LocalNavigateToRoute` | `ui/navigation/LocalNavigation.kt` | Lets a shared component open a screen without every screen passing a callback; provided by `OS11NavHost` | P2.6 | Done |
+| `OSEditEntityDialog`, `OSConfirmDialog`, `OS_ENTITY_COLORS` | `ui/components/OSEntityDialogs.kt` | Name, icon and color editor for an area or project; a confirm dialog for deletes | P2.8 | Done |
+| `OSMicIcon` | `ui/components/OSMicIcon.kt` | A microphone icon drawn in code (the core icon set has none; the extended set is a large dependency) | P2.7 | Done |
+| `NewTaskDialog` | `ui/features/project/ProjectSectionDialogs.kt` | Asks for the name of a new task | P2.7 | Done |
+
+**`PerfDataSeeder` is not a second `SeedGenerator`.** `SeedGenerator` (`data/seed/`) bulk-inserts through the DAOs for
+tests and benchmarks: it creates no sync clocks or outbox rows and uses fixed October dates. `PerfDataSeeder` goes through
+`TrackedWriter` on purpose (realistic write cost, sync metadata) and uses today-relative dates so My Day is populated.
+Use `SeedGenerator` in tests, `PerfDataSeeder` for on-device measurement.
 
 ---
 

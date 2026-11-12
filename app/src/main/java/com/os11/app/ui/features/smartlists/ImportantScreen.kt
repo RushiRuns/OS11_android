@@ -32,11 +32,11 @@ import com.os11.app.service.task.TaskService
 import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIconButton
 import com.os11.app.ui.components.OSTextField
-import com.os11.app.ui.features.task.TaskActionsSheet
-import com.os11.app.ui.features.task.TaskDetailSheet
+import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.TaskTreeFlattener
 import com.os11.app.ui.features.task.TaskUiModel
+import com.os11.app.ui.features.task.rememberTaskInteractions
 import com.os11.app.ui.theme.OS11Theme
 import com.os11.domain.id.DeterministicIds
 import com.os11.domain.time.Clock
@@ -96,27 +96,6 @@ class ImportantViewModel @Inject constructor(
     fun toggleStar(taskId: String) {
         viewModelScope.launch { taskService.toggleStar(taskId) }
     }
-
-    fun editTask(id: String, title: String, notes: String?, dueDate: String?, priority: Int) {
-        viewModelScope.launch {
-            taskService.editTask(
-                id = id,
-                title = title,
-                notes = notes,
-                dueDate = dueDate,
-                priority = priority,
-            )
-        }
-    }
-
-    fun trashTask(id: String) {
-        viewModelScope.launch { taskService.trashTask(id) }
-    }
-
-    fun addSubtask(parentId: String, title: String) {
-        if (title.isBlank()) return
-        viewModelScope.launch { taskService.addSubtask(parentId, title.trim()) }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,8 +111,7 @@ fun ImportantScreen(
     val type = OS11Theme.type
 
     var quickAddText by remember { mutableStateOf("") }
-    var selectedTaskForDetail by remember { mutableStateOf<TaskUiModel?>(null) }
-    var selectedTaskForActions by remember { mutableStateOf<TaskUiModel?>(null) }
+    val interactions = rememberTaskInteractions()
 
     Column(
         modifier = modifier
@@ -208,63 +186,15 @@ fun ImportantScreen(
                     TaskRow(
                         task = task,
                         onCompletedChange = { viewModel.setCompleted(task.id, it) },
-                        onClick = { selectedTaskForDetail = task },
-                        onLongClick = { selectedTaskForActions = task },
+                        onClick = { interactions.openDetail(task.id) },
+                        onLongClick = { interactions.openActions(task) },
                         onStarClick = { viewModel.toggleStar(task.id) },
+                        onWhenClick = { interactions.openDatePicker(task.id) },
                     )
                 }
             }
         }
     }
 
-    selectedTaskForDetail?.let { task ->
-        TaskDetailSheet(
-            title = task.title,
-            notes = null,
-            dueDate = task.dueDate,
-            dueTime = task.dueTime,
-            priority = task.priority,
-            isCompleted = task.isCompleted,
-            subtasks = emptyList(),
-            onTitleChange = { viewModel.editTask(task.id, it, null, task.dueDate, task.priority) },
-            onNotesChange = { viewModel.editTask(task.id, task.title, it, task.dueDate, task.priority) },
-            onDueDateChange = { viewModel.editTask(task.id, task.title, null, it, task.priority) },
-            onPriorityChange = { viewModel.editTask(task.id, task.title, null, task.dueDate, it) },
-            onCompletedChange = { viewModel.setCompleted(task.id, it) },
-            onAddSubtask = { viewModel.addSubtask(task.id, it) },
-            onSubtaskCompletedChange = { id, comp -> viewModel.setCompleted(id, comp) },
-            onDismissRequest = { selectedTaskForDetail = null },
-        )
-    }
-
-    selectedTaskForActions?.let { task ->
-        TaskActionsSheet(
-            task = task,
-            onDismissRequest = { selectedTaskForActions = null },
-            onToggleCompleted = { viewModel.setCompleted(task.id, !task.isCompleted) },
-            onToggleStarred = { viewModel.toggleStar(task.id) },
-            onEdit = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onChangeDate = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onAddSubtask = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onDuplicate = {
-                selectedTaskForActions = null
-            },
-            onIndent = { },
-            onOutdent = { },
-            onPromote = { },
-            onTrash = {
-                selectedTaskForActions = null
-                viewModel.trashTask(task.id)
-            },
-        )
-    }
+    TaskInteractionHost(interactions = interactions, visibleTasks = tasks)
 }

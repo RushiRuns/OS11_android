@@ -2,12 +2,14 @@ package com.os11.app.ui.features.project
 
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,21 +38,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.os11.app.service.area.AreaItem
 import com.os11.app.service.project.SectionItem
 import com.os11.app.ui.components.OSButton
 import com.os11.app.ui.components.OSChip
+import com.os11.app.ui.components.OSConfirmDialog
+import com.os11.app.ui.components.OSEditEntityDialog
 import com.os11.app.ui.components.OSIconButton
 import com.os11.app.ui.components.OSProgressRing
 import com.os11.app.ui.components.OSSnackbarHost
 import com.os11.app.ui.components.OSTextField
-import com.os11.app.ui.features.task.TaskActionsSheet
-import com.os11.app.ui.features.task.TaskDetailSheet
+import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskUiModel
+import com.os11.app.ui.features.task.rememberTaskInteractions
 import com.os11.app.ui.theme.OS11Theme
 import kotlinx.coroutines.launch
+
+/** Where a task typed into the "add task" dialog goes: a section, or null for the unsectioned part of the project. */
+private data class NewTaskTarget(val sectionId: String?)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,10 +78,14 @@ fun ProjectScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var quickAddText by remember { mutableStateOf("") }
-    var selectedTaskForDetail by remember { mutableStateOf<TaskUiModel?>(null) }
-    var selectedTaskForActions by remember { mutableStateOf<TaskUiModel?>(null) }
+    val interactions = rememberTaskInteractions()
     var selectedTaskForDependencies by remember { mutableStateOf<TaskUiModel?>(null) }
 
+    var newTaskTarget by remember { mutableStateOf<NewTaskTarget?>(null) }
+    var showEditProjectDialog by remember { mutableStateOf(false) }
+    var showMoveProjectDialog by remember { mutableStateOf(false) }
+    var showDeleteProjectDialog by remember { mutableStateOf(false) }
+    val areas by viewModel.areas.collectAsStateWithLifecycle()
     var showAddSectionDialog by remember { mutableStateOf(false) }
     var editingSectionForRename by remember { mutableStateOf<SectionItem?>(null) }
     var showMilestonesSheet by remember { mutableStateOf(false) }
@@ -183,6 +196,27 @@ fun ProjectScreen(
                             onClick = {
                                 projectMenuExpanded = false
                                 showMilestonesSheet = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Edit name, icon, color") },
+                            onClick = {
+                                projectMenuExpanded = false
+                                showEditProjectDialog = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Move to area...") },
+                            onClick = {
+                                projectMenuExpanded = false
+                                showMoveProjectDialog = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete project...") },
+                            onClick = {
+                                projectMenuExpanded = false
+                                showDeleteProjectDialog = true
                             },
                         )
                         DropdownMenuItem(
@@ -306,14 +340,12 @@ fun ProjectScreen(
                         sections = state.sections,
                         tasks = state.tasks,
                         onCompletedChange = { id, comp -> viewModel.setCompleted(id, comp) },
-                        onTaskClick = { selectedTaskForDetail = it },
-                        onTaskLongClick = { selectedTaskForActions = it },
+                        onTaskClick = { interactions.openDetail(it.id) },
+                        onTaskLongClick = interactions::openActions,
                         onMoveTaskToSection = { taskId, targetSecId ->
                             viewModel.moveTaskToSection(taskId, targetSecId)
                         },
-                        onAddTaskToSection = { secId ->
-                            viewModel.addTaskToProject("New task", secId)
-                        },
+                        onAddTaskToSection = { secId -> newTaskTarget = NewTaskTarget(secId) },
                     )
                 }
                 "timeline" -> {
@@ -336,9 +368,10 @@ fun ProjectScreen(
                         onDateSelected = { viewModel.onDateSelected(it) },
                         onWeekOffsetChange = { viewModel.onWeekOffsetChange(it) },
                         onCompletedChange = { id, comp -> viewModel.setCompleted(id, comp) },
-                        onTaskClick = { selectedTaskForDetail = it },
-                        onTaskLongClick = { selectedTaskForActions = it },
+                        onTaskClick = { interactions.openDetail(it.id) },
+                        onTaskLongClick = interactions::openActions,
                         onToggleStar = { viewModel.toggleStar(it) },
+                        onTaskWhen = interactions::openDatePicker,
                     )
                 }
                 else -> {
@@ -355,9 +388,10 @@ fun ProjectScreen(
                             sections = state.sections,
                             tasks = state.tasks,
                             onCompletedChange = { id, comp -> viewModel.setCompleted(id, comp) },
-                            onTaskClick = { selectedTaskForDetail = it },
-                            onTaskLongClick = { selectedTaskForActions = it },
+                            onTaskClick = { interactions.openDetail(it.id) },
+                            onTaskLongClick = interactions::openActions,
                             onToggleStar = { viewModel.toggleStar(it) },
+                            onTaskWhen = interactions::openDatePicker,
                             onToggleCollapse = { secId, coll ->
                                 viewModel.toggleSectionCollapse(secId, coll)
                             },
@@ -382,9 +416,7 @@ fun ProjectScreen(
                             },
                             onDeleteSection = { sec -> viewModel.deleteSection(sec.id) },
                             onAddSectionClick = { showAddSectionDialog = true },
-                            onAddTaskToSection = { secId ->
-                                viewModel.addTaskToProject("New task", secId)
-                            },
+                            onAddTaskToSection = { secId -> newTaskTarget = NewTaskTarget(secId) },
                         )
                     }
                 }
@@ -395,6 +427,44 @@ fun ProjectScreen(
     }
 
     // Dialogs & Sheets
+    state.project?.let { project ->
+        if (showEditProjectDialog) {
+            OSEditEntityDialog(
+                title = "Edit project",
+                initialName = project.name,
+                initialIcon = project.icon,
+                initialColor = project.color,
+                onConfirm = viewModel::updateProject,
+                onDismiss = { showEditProjectDialog = false },
+            )
+        }
+        if (showMoveProjectDialog) {
+            MoveProjectDialog(
+                areas = areas,
+                currentAreaId = project.areaId,
+                onSelect = viewModel::moveToArea,
+                onDismiss = { showMoveProjectDialog = false },
+            )
+        }
+        if (showDeleteProjectDialog) {
+            OSConfirmDialog(
+                title = "Delete \"${project.name}\"?",
+                message = "Its ${state.totalCount} tasks go to Trash and can be restored from there. " +
+                    "You can also undo this right after.",
+                confirmLabel = "Delete",
+                onConfirm = { viewModel.deleteProject(onDeleted = onNavigateBack) },
+                onDismiss = { showDeleteProjectDialog = false },
+            )
+        }
+    }
+
+    newTaskTarget?.let { target ->
+        NewTaskDialog(
+            onDismiss = { newTaskTarget = null },
+            onConfirm = { title -> viewModel.addTaskToProject(title, target.sectionId) },
+        )
+    }
+
     if (showAddSectionDialog) {
         AddSectionDialog(
             onDismiss = { showAddSectionDialog = false },
@@ -450,66 +520,7 @@ fun ProjectScreen(
         )
     }
 
-    // Detail Sheet
-    selectedTaskForDetail?.let { task ->
-        TaskDetailSheet(
-            title = task.title,
-            notes = null,
-            dueDate = task.dueDate,
-            dueTime = task.dueTime,
-            priority = task.priority,
-            isCompleted = task.isCompleted,
-            subtasks = emptyList(),
-            onTitleChange = { newTitle ->
-                viewModel.editTask(task.id, newTitle, null, task.dueDate, task.priority)
-            },
-            onNotesChange = { newNotes ->
-                viewModel.editTask(task.id, task.title, newNotes, task.dueDate, task.priority)
-            },
-            onDueDateChange = { newDueDate ->
-                viewModel.editTask(task.id, task.title, null, newDueDate, task.priority)
-            },
-            onPriorityChange = { newPriority ->
-                viewModel.editTask(task.id, task.title, null, task.dueDate, newPriority)
-            },
-            onCompletedChange = { completed -> viewModel.setCompleted(task.id, completed) },
-            onAddSubtask = { subtaskTitle -> viewModel.addSubtask(task.id, subtaskTitle) },
-            onSubtaskCompletedChange = { subtaskId, subtaskCompleted ->
-                viewModel.setCompleted(subtaskId, subtaskCompleted)
-            },
-            onDismissRequest = { selectedTaskForDetail = null },
-        )
-    }
-
-    // Actions Sheet
-    selectedTaskForActions?.let { task ->
-        TaskActionsSheet(
-            task = task,
-            onDismissRequest = { selectedTaskForActions = null },
-            onToggleCompleted = { viewModel.setCompleted(task.id, !task.isCompleted) },
-            onToggleStarred = { viewModel.toggleStar(task.id) },
-            onEdit = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onChangeDate = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onAddSubtask = {
-                selectedTaskForActions = null
-                selectedTaskForDetail = task
-            },
-            onDuplicate = { selectedTaskForActions = null },
-            onIndent = { },
-            onOutdent = { },
-            onPromote = { },
-            onTrash = {
-                selectedTaskForActions = null
-                viewModel.trashTask(task.id)
-            },
-        )
-    }
+    TaskInteractionHost(interactions = interactions, visibleTasks = state.tasks)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -556,6 +567,48 @@ private fun ExportCsvDialog(csv: String, onShare: () -> Unit, onDismiss: () -> U
                 ) {
                     Text("Share")
                 }
+            }
+        }
+    }
+}
+
+/** Picks the area a project moves to. Its open tasks follow it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MoveProjectDialog(
+    areas: List<AreaItem>,
+    currentAreaId: String?,
+    onSelect: (areaId: String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = OS11Theme.colors
+    val spacing = OS11Theme.spacing
+    val type = OS11Theme.type
+
+    BasicAlertDialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(OS11Theme.radius.lg))
+                .background(colors.surfaceRaised)
+                .padding(spacing.s4),
+        ) {
+            Text(text = "Move to area", style = type.panelTitle.copy(color = colors.textPrimary))
+            Spacer(modifier = Modifier.height(spacing.s2))
+            areas.forEach { area ->
+                val isCurrent = area.id == currentAreaId
+                Text(
+                    text = if (isCurrent) "${area.name} (current)" else area.name,
+                    style = type.body.copy(color = if (isCurrent) colors.textTertiary else colors.textPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = spacing.s12)
+                        .clickable(enabled = !isCurrent, role = Role.Button) {
+                            onSelect(area.id)
+                            onDismiss()
+                        }
+                        .padding(vertical = spacing.s3),
+                )
             }
         }
     }
