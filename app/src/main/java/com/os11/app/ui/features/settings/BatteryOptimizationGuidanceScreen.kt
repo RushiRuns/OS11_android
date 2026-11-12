@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
@@ -46,7 +45,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.os11.app.ui.components.OSButton
 import com.os11.app.ui.components.OSButtonVariant
-import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.theme.OS11Theme
 
 /**
@@ -86,148 +85,128 @@ fun BatteryOptimizationGuidanceScreen(onNavigateBack: () -> Unit, modifier: Modi
     val manufacturer = Build.MANUFACTURER.uppercase()
     val model = Build.MODEL
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.surfaceBase)
-            .padding(horizontal = spacing.s4)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(spacing.s4),
-    ) {
-        Spacer(modifier = Modifier.height(spacing.s2))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-        ) {
-            OSIconButton(
-                onClick = onNavigateBack,
-                contentDescription = "Navigate back",
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                )
-            }
-            Text(
-                text = "Reliable Reminders",
-                style = type.viewTitle.copy(color = colors.textPrimary),
-            )
-        }
-
-        Text(
-            text = "Modern Android phones aggressively shut down background apps to conserve battery. " +
-                "To ensure your reminders and recurring tasks trigger on time, please verify the following settings.",
-            style = type.meta.copy(color = colors.textSecondary),
-        )
-
-        // Exact Alarm Permission Card
-        StatusCard(
-            title = "Exact Alarm Permission",
-            subtitle = if (canScheduleExact) {
-                "Granted. OS11 can wake the device at the exact scheduled second."
-            } else {
-                "Action required. Reminders may be delayed without exact alarm access."
-            },
-            isResolved = canScheduleExact,
-            icon = Icons.Outlined.Notifications,
-            actionLabel = if (!canScheduleExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                "Allow Exact Alarms"
-            } else {
-                null
-            },
-            onAction = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                    }
-                    context.startActivity(intent)
-                }
-            },
-        )
-
-        // Battery Optimization Exemption Card
-        StatusCard(
-            title = "Battery Optimization",
-            subtitle = if (isIgnoringBatteryOptimizations) {
-                "Unrestricted. OS11 will not be terminated while your device is sleeping."
-            } else {
-                "Action recommended. Android Doze may delay alarms when device is idle."
-            },
-            isResolved = isIgnoringBatteryOptimizations,
-            icon = if (isIgnoringBatteryOptimizations) Icons.Outlined.CheckCircle else Icons.Outlined.Warning,
-            actionLabel = if (!isIgnoringBatteryOptimizations) "Disable Optimization" else null,
-            onAction = {
-                try {
-                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                    }
-                    context.startActivity(intent)
-                } catch (_: Exception) {
-                    val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                    context.startActivity(fallback)
-                }
-            },
-        )
-
-        // Vendor Guidance Card
+    Column(modifier = modifier.fillMaxSize().background(colors.surfaceGroup)) {
+        OSListHeader(title = "Reliable Reminders", onBack = onNavigateBack)
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(radius.md))
-                .background(colors.surfaceRaised)
-                .border(spacing.px, colors.borderSubtle, RoundedCornerShape(radius.md))
-                .padding(spacing.s4),
-            verticalArrangement = Arrangement.spacedBy(spacing.s3),
+                .fillMaxSize()
+                .padding(horizontal = spacing.s4)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(spacing.s4),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Info,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(spacing.s5),
-                )
-                Text(
-                    text = "Guidance for $manufacturer ($model)",
-                    style = type.sectionHeader.copy(color = colors.textPrimary),
-                )
-            }
-
             Text(
-                text = getVendorGuidance(manufacturer),
+                text = "Modern Android phones aggressively shut down background apps to conserve battery. " +
+                    "To ensure your reminders and recurring tasks trigger on time, " +
+                    "please verify the following settings.",
                 style = type.meta.copy(color = colors.textSecondary),
             )
 
-            OSButton(
-                onClick = {
-                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.parse("package:${context.packageName}")
+            // Exact Alarm Permission Card
+            StatusCard(
+                title = "Exact Alarm Permission",
+                subtitle = if (canScheduleExact) {
+                    "Granted. OS11 can wake the device at the exact scheduled second."
+                } else {
+                    "Action required. Reminders may be delayed without exact alarm access."
+                },
+                isResolved = canScheduleExact,
+                icon = Icons.Outlined.Notifications,
+                actionLabel = if (!canScheduleExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    "Allow Exact Alarms"
+                } else {
+                    null
+                },
+                onAction = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                        }
+                        context.startActivity(intent)
                     }
-                    context.startActivity(intent)
                 },
-                variant = OSButtonVariant.Secondary,
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Settings,
-                        contentDescription = null,
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(spacing.s4),
-                    )
-                },
-            ) {
-                Text(
-                    text = "Open App Settings",
-                    style = type.meta.copy(color = colors.textPrimary),
-                )
-            }
-        }
+            )
 
-        Spacer(modifier = Modifier.height(spacing.s6))
+            // Battery Optimization Exemption Card
+            StatusCard(
+                title = "Battery Optimization",
+                subtitle = if (isIgnoringBatteryOptimizations) {
+                    "Unrestricted. OS11 will not be terminated while your device is sleeping."
+                } else {
+                    "Action recommended. Android Doze may delay alarms when device is idle."
+                },
+                isResolved = isIgnoringBatteryOptimizations,
+                icon = if (isIgnoringBatteryOptimizations) Icons.Outlined.CheckCircle else Icons.Outlined.Warning,
+                actionLabel = if (!isIgnoringBatteryOptimizations) "Disable Optimization" else null,
+                onAction = {
+                    try {
+                        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                        }
+                        context.startActivity(intent)
+                    } catch (_: Exception) {
+                        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        context.startActivity(fallback)
+                    }
+                },
+            )
+
+            // Vendor Guidance Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(radius.md))
+                    .background(colors.surfaceRaised)
+                    .border(spacing.px, colors.borderSubtle, RoundedCornerShape(radius.md))
+                    .padding(spacing.s4),
+                verticalArrangement = Arrangement.spacedBy(spacing.s3),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(spacing.s5),
+                    )
+                    Text(
+                        text = "Guidance for $manufacturer ($model)",
+                        style = type.sectionHeader.copy(color = colors.textPrimary),
+                    )
+                }
+
+                Text(
+                    text = getVendorGuidance(manufacturer),
+                    style = type.meta.copy(color = colors.textSecondary),
+                )
+
+                OSButton(
+                    onClick = {
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                        }
+                        context.startActivity(intent)
+                    },
+                    variant = OSButtonVariant.Secondary,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = null,
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(spacing.s4),
+                        )
+                    },
+                ) {
+                    Text(
+                        text = "Open App Settings",
+                        style = type.meta.copy(color = colors.textPrimary),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(spacing.s6))
+        }
     }
 }
 

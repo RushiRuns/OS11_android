@@ -22,9 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,9 +49,10 @@ import com.os11.app.service.dashboard.DashboardOverviewStats
 import com.os11.app.service.dashboard.DateRangeOption
 import com.os11.app.service.dashboard.HeatmapDay
 import com.os11.app.service.dashboard.PriorityDistributionItem
+import com.os11.app.ui.components.OSActionButton
 import com.os11.app.ui.components.OSChip
 import com.os11.app.ui.components.OSEmptyState
-import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.theme.OS11Theme
 import java.util.Locale
 
@@ -75,34 +74,15 @@ fun DashboardScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.surfaceBase),
+            .background(colors.surfaceGroup),
     ) {
-        // 1. Top Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.s3, vertical = spacing.s2),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OSIconButton(onClick = onNavigateBack, contentDescription = "Back") {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = null,
-                        tint = colors.textPrimary,
-                    )
-                }
-                Spacer(modifier = Modifier.width(spacing.s2))
-                Text(
-                    text = "Dashboard",
-                    style = type.viewTitle.copy(color = colors.textPrimary),
-                )
-            }
-
-            if (state.isDashboardEnabled) {
-                OSIconButton(
-                    onClick = {
+        // 1. Header: the My Day header, with the CSV export next to search
+        OSListHeader(
+            title = "Dashboard",
+            onBack = onNavigateBack,
+            extra = {
+                if (state.isDashboardEnabled) {
+                    OSActionButton(Icons.Outlined.Share, "Export CSV") {
                         viewModel.exportCsv { csv ->
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 putExtra(Intent.EXTRA_TEXT, csv)
@@ -111,17 +91,10 @@ fun DashboardScreen(
                             }
                             context.startActivity(Intent.createChooser(sendIntent, "Share Dashboard CSV"))
                         }
-                    },
-                    contentDescription = "Export CSV",
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Share,
-                        contentDescription = null,
-                        tint = colors.textSecondary,
-                    )
+                    }
                 }
-            }
-        }
+            },
+        )
 
         if (!state.isDashboardEnabled) {
             Box(
@@ -210,7 +183,7 @@ private fun StatCardsGrid(stats: DashboardOverviewStats) {
             StatCard(
                 title = "Completed",
                 value = stats.completedTasks.toString(),
-                valueColor = colors.accent,
+                valueColor = colors.textPrimary,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -227,7 +200,7 @@ private fun StatCardsGrid(stats: DashboardOverviewStats) {
             StatCard(
                 title = "Overdue",
                 value = stats.overdueTasks.toString(),
-                valueColor = if (stats.overdueTasks > 0) colors.priorityCritical else colors.textPrimary,
+                valueColor = if (stats.overdueTasks > 0) colors.textOverdue else colors.textPrimary,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -243,19 +216,18 @@ private fun StatCard(title: String, value: String, valueColor: Color, modifier: 
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(OS11Theme.radius.lg))
-            .background(colors.surfaceRaised)
-            .border(1.dp, colors.borderSubtle, RoundedCornerShape(OS11Theme.radius.lg))
-            .padding(spacing.s3),
+            .background(colors.surfaceCard)
+            .padding(horizontal = spacing.s4, vertical = spacing.s3),
     ) {
         Text(
-            text = title,
-            style = type.sectionLabel.copy(color = colors.textSecondary),
+            text = value,
+            style = type.largeTitle.copy(color = valueColor, fontSize = 30.sp, lineHeight = 32.sp),
             maxLines = 1,
         )
-        Spacer(modifier = Modifier.height(spacing.s1))
+        Spacer(modifier = Modifier.height(spacing.s2))
         Text(
-            text = value,
-            style = type.statNumber.copy(color = valueColor, fontWeight = FontWeight.Bold),
+            text = title,
+            style = type.label.copy(color = colors.textSecondary),
             maxLines = 1,
         )
     }
@@ -277,8 +249,7 @@ private fun CompletionProgressBar(stats: DashboardOverviewStats) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(OS11Theme.radius.lg))
-            .background(colors.surfaceRaised)
-            .border(1.dp, colors.borderSubtle, RoundedCornerShape(OS11Theme.radius.lg))
+            .background(colors.surfaceCard)
             .padding(spacing.s4),
     ) {
         Row(
@@ -304,7 +275,7 @@ private fun CompletionProgressBar(stats: DashboardOverviewStats) {
                 .fillMaxWidth()
                 .height(10.dp)
                 .clip(RoundedCornerShape(OS11Theme.radius.full))
-                .background(colors.surfaceBase),
+                .background(colors.progressTrack),
         ) {
             Box(
                 modifier = Modifier
@@ -327,8 +298,7 @@ private fun PriorityDistributionCard(priorities: List<PriorityDistributionItem>,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(OS11Theme.radius.lg))
-            .background(colors.surfaceRaised)
-            .border(1.dp, colors.borderSubtle, RoundedCornerShape(OS11Theme.radius.lg))
+            .background(colors.surfaceCard)
             .padding(spacing.s4),
     ) {
         Text(
@@ -405,8 +375,7 @@ private fun CompletionTrendCard(dailyTrend: List<DailyTrendPoint>) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(OS11Theme.radius.lg))
-            .background(colors.surfaceRaised)
-            .border(1.dp, colors.borderSubtle, RoundedCornerShape(OS11Theme.radius.lg))
+            .background(colors.surfaceCard)
             .padding(spacing.s4),
     ) {
         Row(
@@ -471,7 +440,7 @@ private fun CompletionTrendCard(dailyTrend: List<DailyTrendPoint>) {
 
                 if (barHeight > 0f) {
                     drawRoundRect(
-                        color = if (isSelected) colors.accent else colors.accent.copy(alpha = 0.7f),
+                        color = if (isSelected) colors.accent else colors.accent.copy(alpha = 0.3f),
                         topLeft = Offset(barLeft, barTop),
                         size = Size(barWidth, barHeight),
                         cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
@@ -515,8 +484,7 @@ private fun ActivityHeatmapCard(heatmapDays: List<HeatmapDay>) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(OS11Theme.radius.lg))
-            .background(colors.surfaceRaised)
-            .border(1.dp, colors.borderSubtle, RoundedCornerShape(OS11Theme.radius.lg))
+            .background(colors.surfaceCard)
             .padding(spacing.s4),
     ) {
         Row(

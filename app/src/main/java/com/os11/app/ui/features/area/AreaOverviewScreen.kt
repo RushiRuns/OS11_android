@@ -16,12 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,7 +41,10 @@ import com.os11.app.ui.components.OSConfirmDialog
 import com.os11.app.ui.components.OSEditEntityDialog
 import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSListHeader
+import com.os11.app.ui.components.OSMoreButton
 import com.os11.app.ui.components.OSTextField
+import com.os11.app.ui.components.countText
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.rememberTaskInteractions
@@ -75,52 +75,13 @@ fun AreaOverviewScreen(
             .fillMaxSize()
             .background(colors.surfaceBase),
     ) {
-        // 1. Header with back button and Area name
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.s4, vertical = spacing.s2),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-            ) {
-                OSIconButton(
-                    onClick = onNavigateBack,
-                    contentDescription = "Back",
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = null,
-                        tint = colors.textPrimary,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(colors.accent),
-                )
-                Text(
-                    text = state.area?.name ?: "Area Overview",
-                    style = type.subViewTitle.copy(color = colors.textPrimary),
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "${state.totalTaskCount} tasks",
-                    style = type.meta.copy(color = colors.textSecondary),
-                )
+        OSListHeader(
+            title = state.area?.name ?: "Area Overview",
+            subtitle = countText(state.totalTaskCount, "task"),
+            onBack = onNavigateBack,
+            extra = {
                 Box {
-                    OSIconButton(onClick = { menuExpanded = true }, contentDescription = "Area options") {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = null,
-                            tint = colors.textPrimary,
-                        )
-                    }
+                    OSMoreButton(description = "Area options", onClick = { menuExpanded = true })
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(
                             text = { Text("Edit name, icon, color") },
@@ -138,8 +99,8 @@ fun AreaOverviewScreen(
                         )
                     }
                 }
-            }
-        }
+            },
+        )
 
         // 2. Project Cards Carousel / Row
         if (state.projects.isNotEmpty()) {

@@ -33,6 +33,8 @@ data class BrowseUiState(
     val looseProjects: List<ProjectItem> = emptyList(),
     val tags: List<TagItem> = emptyList(),
     val projectTaskCounts: Map<String, Int> = emptyMap(),
+    /** Share of each project's tasks that are done, 0f to 1f; a project with no tasks is 0f. */
+    val projectProgress: Map<String, Float> = emptyMap(),
     /** Every open task, whatever list it is in: what the All Tasks screen shows. */
     val allTasksCount: Int = 0,
     val enabledModules: Set<String> = emptySet(),
@@ -113,6 +115,8 @@ class BrowseViewModel @Inject constructor(
             }
         }
 
+        val projectProgress = projectProgress(data.allTasks)
+
         val projectsByArea = data.projects.groupBy { it.areaId }
 
         val areasWithProjects = data.areas.map { area ->
@@ -131,6 +135,7 @@ class BrowseViewModel @Inject constructor(
             looseProjects = looseProjects.toImmutableList(),
             tags = data.tags.toImmutableList(),
             projectTaskCounts = projectTaskCounts,
+            projectProgress = projectProgress,
             allTasksCount = activeTasks.size,
             enabledModules = data.enabledModules,
             showCreateAreaDialog = showAreaDlg,
@@ -143,6 +148,17 @@ class BrowseViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = BrowseUiState(isLoading = true),
     )
+
+    private fun projectProgress(tasks: List<TaskItem>): Map<String, Float> {
+        val total = mutableMapOf<String, Int>()
+        val done = mutableMapOf<String, Int>()
+        for (task in tasks.filter { !it.isTrashed && it.projectId != null }) {
+            val projectId = task.projectId.orEmpty()
+            total[projectId] = (total[projectId] ?: 0) + 1
+            if (task.isCompleted) done[projectId] = (done[projectId] ?: 0) + 1
+        }
+        return total.mapValues { (id, count) -> (done[id] ?: 0).toFloat() / count }
+    }
 
     fun openCreateAreaDialog() {
         _showCreateAreaDialog.value = true

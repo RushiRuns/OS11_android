@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Delete
@@ -40,10 +39,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,10 +58,11 @@ import com.os11.app.ui.components.OSButton
 import com.os11.app.ui.components.OSButtonVariant
 import com.os11.app.ui.components.OSCheckbox
 import com.os11.app.ui.components.OSChip
-import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.components.OSPriority
 import com.os11.app.ui.components.OSPriorityBar
 import com.os11.app.ui.components.OSSheet
+import com.os11.app.ui.features.myday.MyDayFormat
 import com.os11.app.ui.theme.OS11Theme
 import java.time.LocalTime
 
@@ -84,10 +89,11 @@ fun DayPlanScreen(
             .fillMaxSize()
             .background(colors.surfaceBase),
     ) {
-        // 1. Top bar
-        DayPlanTopBar(
-            onNavigateBack = onNavigateBack,
-            date = state.date,
+        // 1. Header: the My Day header, with the date and how many blocks are planned
+        OSListHeader(
+            title = "Day Plan",
+            subtitle = planSubtitle(state.date, state.scheduledBlocks.size, colors.textPrimary),
+            onBack = onNavigateBack,
         )
 
         // 2. Module Disabled Warning Banner
@@ -149,42 +155,12 @@ fun DayPlanScreen(
     }
 }
 
-@Composable
-private fun DayPlanTopBar(onNavigateBack: () -> Unit, date: String) {
-    val colors = OS11Theme.colors
-    val spacing = OS11Theme.spacing
-    val type = OS11Theme.type
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = spacing.s3, vertical = spacing.s2),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OSIconButton(
-                onClick = onNavigateBack,
-                contentDescription = "Back",
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                )
-            }
-            Spacer(modifier = Modifier.width(spacing.s2))
-            Column {
-                Text(
-                    text = "Day Plan",
-                    style = type.subViewTitle.copy(color = colors.textPrimary),
-                )
-                Text(
-                    text = if (date.isNotBlank()) date else "Today",
-                    style = type.meta.copy(color = colors.textSecondary),
-                )
-            }
-        }
+/** "Thu 12 Nov · 3 scheduled": the quiet line under the title (the count in bold). */
+private fun planSubtitle(date: String, scheduled: Int, emphasis: Color): AnnotatedString {
+    val day = if (date.isNotBlank()) MyDayFormat.dateLabel(date) else "Today"
+    return buildAnnotatedString {
+        append("$day · ")
+        withStyle(SpanStyle(color = emphasis, fontWeight = FontWeight.SemiBold)) { append("$scheduled scheduled") }
     }
 }
 
@@ -329,8 +305,7 @@ private fun TimelineBlockItem(
             .width(laneWidth - TIMELINE_GAP_NUM.dp)
             .height(blockHeight)
             .clip(RoundedCornerShape(OS11Theme.radius.md))
-            .background(colors.surfaceRaised)
-            .border(1.dp, colors.borderSubtle, RoundedCornerShape(OS11Theme.radius.md))
+            .background(colors.accentMuted)
             .clickable(
                 role = Role.Button,
                 onClick = { onSelectBlock(block) },

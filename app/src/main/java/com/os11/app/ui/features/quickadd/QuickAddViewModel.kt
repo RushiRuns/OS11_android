@@ -44,6 +44,17 @@ data class QuickAddUiState(
     val isSubmitting: Boolean = false,
     /** Set when the last submit failed. The text is kept so nothing is lost. Call onErrorShown() once shown. */
     val errorMessage: String? = null,
+    /** Which area (by its position, which picks its colour) and name the typed /project belongs to. */
+    val projectAreaIndex: Int? = null,
+    val projectAreaName: String? = null,
+    /** Colours of existing tags by lower-case name, so a typed #tag shows in its own colour. */
+    val tagColors: Map<String, String?> = emptyMap(),
+)
+
+private data class PreviewContext(
+    val projectAreaIndex: Int?,
+    val projectAreaName: String?,
+    val tagColors: Map<String, String?>,
 )
 
 @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -67,11 +78,7 @@ class QuickAddViewModel @Inject constructor(
     private val isSubmittingState = MutableStateFlow(false)
     private val errorMessageState = MutableStateFlow<String?>(null)
 
-    private data class SubmitStatus(
-        val lastAddedTitle: String?,
-        val isSubmitting: Boolean,
-        val errorMessage: String?,
-    )
+    private data class SubmitStatus(val lastAddedTitle: String?, val isSubmitting: Boolean, val errorMessage: String?)
 
     private val submitStatusFlow = combine(
         lastAddedTitleState,
@@ -107,6 +114,23 @@ class QuickAddViewModel @Inject constructor(
         }
         .flowOn(Dispatchers.Default)
 
+    private val previewContextFlow = combine(
+        parseResultFlow,
+        areasFlow,
+        projectsFlow,
+        tagsFlow,
+    ) { parsed, areas, projects, tags ->
+        val project = parsed.projectName?.let { name ->
+            projects.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        }
+        val areaIndex = areas.indexOfFirst { it.id == project?.areaId }.takeIf { it >= 0 }
+        PreviewContext(
+            projectAreaIndex = areaIndex,
+            projectAreaName = areaIndex?.let { areas[it].name },
+            tagColors = tags.associate { it.name.lowercase() to it.color },
+        )
+    }
+
     private val suggestionsFlow = combine(
         _text,
         areasFlow,
@@ -121,7 +145,8 @@ class QuickAddViewModel @Inject constructor(
         parseResultFlow,
         suggestionsFlow,
         submitStatusFlow,
-    ) { currentText, parsed, suggestions, status ->
+        previewContextFlow,
+    ) { currentText, parsed, suggestions, status, preview ->
         QuickAddUiState(
             text = currentText,
             parseResult = parsed,
@@ -129,6 +154,9 @@ class QuickAddViewModel @Inject constructor(
             lastAddedTitle = status.lastAddedTitle,
             isSubmitting = status.isSubmitting,
             errorMessage = status.errorMessage,
+            projectAreaIndex = preview.projectAreaIndex,
+            projectAreaName = preview.projectAreaName,
+            tagColors = preview.tagColors,
         )
     }.stateIn(
         scope = viewModelScope,

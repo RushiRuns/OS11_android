@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
@@ -43,6 +44,9 @@ import com.os11.app.ui.theme.OS11Theme
  * [initialText] is the stored HTML, read once; [onTextChanged] reports the plain text on every change. The
  * caller decides when to save and converts to sanitized HTML with [NoteSanitizer.fromPlainText] then, so
  * typing never runs the HTML sanitizer per keystroke.
+ *
+ * With [plain] the editor has no box: it reads as a description line under a title (the task sheet), and the
+ * formatting toolbar shows only while the field has focus.
  */
 @Composable
 fun NoteEditor(
@@ -50,6 +54,7 @@ fun NoteEditor(
     onTextChanged: (String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "Add notes...",
+    plain: Boolean = false,
 ) {
     val colors = OS11Theme.colors
     val spacing = OS11Theme.spacing
@@ -93,6 +98,36 @@ fun NoteEditor(
         onTextChanged(newText)
     }
 
+    var focused by remember { mutableStateOf(false) }
+
+    if (plain) {
+        Column(modifier = modifier.fillMaxWidth()) {
+            NoteField(
+                value = textFieldValue,
+                onValueChange = { newValue ->
+                    val textChanged = newValue.text != textFieldValue.text
+                    textFieldValue = newValue
+                    if (textChanged) onTextChanged(newValue.text)
+                },
+                placeholder = placeholder,
+                textStyle = type.description.copy(color = colors.textSecondary),
+                placeholderColor = colors.textSecondary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused },
+            )
+            if (focused) {
+                FormattingToolbar(
+                    onWrap = ::applyWrapFormatting,
+                    onPrefix = ::applyPrefixFormatting,
+                    modifier = Modifier.padding(top = spacing.s2),
+                    background = colors.surfaceChip,
+                )
+            }
+        }
+        return
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -100,79 +135,111 @@ fun NoteEditor(
             .background(colors.surfaceRaised)
             .border(spacing.px, colors.borderSubtle, RoundedCornerShape(radius.lg)),
     ) {
-        // Formatting Toolbar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surfaceSidebar)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = spacing.s2, vertical = spacing.s1),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.s1),
-        ) {
-            TextToolbarButton(
-                label = "B",
-                fontWeight = FontWeight.Bold,
-                description = "Bold",
-                onClick = { applyWrapFormatting("**", "**") },
-            )
-            TextToolbarButton(
-                label = "I",
-                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                description = "Italic",
-                onClick = { applyWrapFormatting("*", "*") },
-            )
-            TextToolbarButton(
-                label = "S",
-                textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
-                description = "Strikethrough",
-                onClick = { applyWrapFormatting("~~", "~~") },
-            )
-            TextToolbarButton(
-                label = "</>",
-                fontFamily = FontFamily.Monospace,
-                description = "Code",
-                onClick = { applyWrapFormatting("`", "`") },
-            )
-            TextToolbarButton(
-                label = "• List",
-                description = "Bullet List",
-                onClick = { applyPrefixFormatting("• ") },
-            )
-            TextToolbarButton(
-                label = "[ ] Todo",
-                description = "Task Item",
-                onClick = { applyPrefixFormatting("[ ] ") },
-            )
-        }
+        FormattingToolbar(
+            onWrap = ::applyWrapFormatting,
+            onPrefix = ::applyPrefixFormatting,
+            background = colors.surfaceSidebar,
+        )
 
         Spacer(modifier = Modifier.height(spacing.s2))
 
-        // Editor input area
-        BasicTextField(
+        NoteField(
             value = textFieldValue,
             onValueChange = { newValue ->
                 val textChanged = newValue.text != textFieldValue.text
                 textFieldValue = newValue
                 if (textChanged) onTextChanged(newValue.text)
             },
+            placeholder = placeholder,
+            textStyle = type.body.copy(color = colors.textPrimary),
+            placeholderColor = colors.textTertiary,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = spacing.s4, vertical = spacing.s2),
-            textStyle = type.body.copy(color = colors.textPrimary),
-            cursorBrush = SolidColor(colors.accent),
-            decorationBox = { innerTextField ->
-                if (textFieldValue.text.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        style = type.body.copy(color = colors.textTertiary),
-                    )
-                }
-                innerTextField()
-            },
         )
 
         Spacer(modifier = Modifier.height(spacing.s2))
+    }
+}
+
+@Composable
+private fun NoteField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    textStyle: androidx.compose.ui.text.TextStyle,
+    placeholderColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    val colors = OS11Theme.colors
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        textStyle = textStyle,
+        cursorBrush = SolidColor(colors.accent),
+        decorationBox = { innerTextField ->
+            if (value.text.isEmpty()) {
+                Text(text = placeholder, style = textStyle.copy(color = placeholderColor))
+            }
+            innerTextField()
+        },
+    )
+}
+
+@Composable
+private fun FormattingToolbar(
+    onWrap: (String, String) -> Unit,
+    onPrefix: (String) -> Unit,
+    background: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = OS11Theme.spacing
+    val radius = OS11Theme.radius
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(radius.sm))
+            .background(background)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = spacing.s2, vertical = spacing.s1),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s1),
+    ) {
+        TextToolbarButton(
+            label = "B",
+            fontWeight = FontWeight.Bold,
+            description = "Bold",
+            onClick = { onWrap("**", "**") },
+        )
+        TextToolbarButton(
+            label = "I",
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            description = "Italic",
+            onClick = { onWrap("*", "*") },
+        )
+        TextToolbarButton(
+            label = "S",
+            textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
+            description = "Strikethrough",
+            onClick = { onWrap("~~", "~~") },
+        )
+        TextToolbarButton(
+            label = "</>",
+            fontFamily = FontFamily.Monospace,
+            description = "Code",
+            onClick = { onWrap("`", "`") },
+        )
+        TextToolbarButton(
+            label = "\u2022 List",
+            description = "Bullet List",
+            onClick = { onPrefix("\u2022 ") },
+        )
+        TextToolbarButton(
+            label = "[ ] Todo",
+            description = "Task Item",
+            onClick = { onPrefix("[ ] ") },
+        )
     }
 }
 

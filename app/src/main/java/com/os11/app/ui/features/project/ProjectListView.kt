@@ -4,18 +4,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -24,312 +23,316 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.os11.app.service.project.SectionItem
-import com.os11.app.ui.components.OSButton
 import com.os11.app.ui.components.OSEmptyState
-import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSIcons
+import com.os11.app.ui.components.OSInlineAddRow
 import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.theme.OS11Theme
 
-@Composable
+private val ListBottomSpace = 96.dp
+private val EmptyStateHeight = 240.dp
+
+/** What the list's rows and section headers can do; bundled so the list stays small. */
 @Suppress("LongParameterList")
+class ProjectListActions(
+    val onCompletedChange: (taskId: String, isCompleted: Boolean) -> Unit,
+    val onTaskClick: (TaskUiModel) -> Unit,
+    val onTaskLongClick: (TaskUiModel) -> Unit,
+    val onToggleStar: (taskId: String) -> Unit,
+    val onTaskWhen: (taskId: String) -> Unit,
+    val onToggleCollapse: (sectionId: String, isCollapsed: Boolean) -> Unit,
+    val onRenameSection: (SectionItem) -> Unit,
+    val onMoveSectionUp: (SectionItem) -> Unit,
+    val onMoveSectionDown: (SectionItem) -> Unit,
+    val onDeleteSection: (SectionItem) -> Unit,
+    val onAddSectionClick: () -> Unit,
+    val onAddTaskToSection: (sectionId: String?) -> Unit,
+)
+
+/** The add-a-task row at the end of the list. */
+class ProjectNewTask(val text: String, val onTextChange: (String) -> Unit, val onAdd: () -> Unit)
+
+/**
+ * The project's list as drawn on the "Project with OS11 character" board (ADR-A16, D5): the header card, then each
+ * section under a label with its count, the open tasks, then "Show n completed" (which brings the done tasks back
+ * into their sections), "New task" and a quiet "Add section".
+ */
+@Composable
 fun ProjectListView(
     sections: List<SectionItem>,
     tasks: List<TaskUiModel>,
-    onCompletedChange: (taskId: String, isCompleted: Boolean) -> Unit,
-    onTaskClick: (TaskUiModel) -> Unit,
-    onTaskLongClick: (TaskUiModel) -> Unit,
-    onToggleStar: (taskId: String) -> Unit,
-    onTaskWhen: (taskId: String) -> Unit,
-    onToggleCollapse: (sectionId: String, isCollapsed: Boolean) -> Unit,
-    onRenameSection: (SectionItem) -> Unit,
-    onMoveSectionUp: (SectionItem) -> Unit,
-    onMoveSectionDown: (SectionItem) -> Unit,
-    onDeleteSection: (SectionItem) -> Unit,
-    onAddSectionClick: () -> Unit,
-    onAddTaskToSection: (sectionId: String?) -> Unit,
+    actions: ProjectListActions,
+    newTask: ProjectNewTask,
     modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null,
 ) {
-    val colors = OS11Theme.colors
-    val spacing = OS11Theme.spacing
-    val type = OS11Theme.type
-
-    if (tasks.isEmpty() && sections.isEmpty()) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(spacing.s4),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(spacing.s3),
-            ) {
-                OSEmptyState(
-                    title = "No tasks yet",
-                    description = "Add tasks to plan and track deliverables for this project.",
-                )
-                OSButton(onClick = onAddSectionClick) {
-                    Text("Add Section")
-                }
-            }
-        }
-        return
-    }
-
-    val unsectionedTasks = tasks.filter { it.sectionId == null }
+    var showCompleted by rememberSaveable { mutableStateOf(false) }
+    val doneCount = tasks.count { it.isCompleted }
+    val unsectioned = tasks.filter { it.sectionId == null }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(spacing.s2),
+        contentPadding = PaddingValues(bottom = ListBottomSpace),
     ) {
-        // 1. Unsectioned tasks (if any)
-        if (unsectionedTasks.isNotEmpty() && sections.isNotEmpty()) {
-            item(key = "unsectioned_header", contentType = "section_header") {
-                SectionHeaderRow(
-                    title = "General",
-                    count = unsectionedTasks.size,
-                    isCollapsed = false,
-                    canCollapse = false,
-                    onToggleCollapse = { },
-                    onOptionsClick = null,
-                    onAddTaskClick = { onAddTaskToSection(null) },
-                )
-            }
-            items(
-                items = unsectionedTasks,
-                key = { it.id },
-                contentType = { "task_row" },
-            ) { task ->
-                TaskRow(
-                    task = task,
-                    onCompletedChange = { onCompletedChange(task.id, it) },
-                    onClick = { onTaskClick(task) },
-                    onLongClick = { onTaskLongClick(task) },
-                    onStarClick = { onToggleStar(task.id) },
-                    onWhenClick = { onTaskWhen(task.id) },
-                )
-            }
-        } else if (sections.isEmpty()) {
-            // No sections defined: list all tasks directly
-            items(
-                items = tasks,
-                key = { it.id },
-                contentType = { "task_row" },
-            ) { task ->
-                TaskRow(
-                    task = task,
-                    onCompletedChange = { onCompletedChange(task.id, it) },
-                    onClick = { onTaskClick(task) },
-                    onLongClick = { onTaskLongClick(task) },
-                    onStarClick = { onToggleStar(task.id) },
-                    onWhenClick = { onTaskWhen(task.id) },
-                )
-            }
-        }
+        if (header != null) item(key = "project_header") { header() }
 
-        // 2. Sections
-        sections.forEachIndexed { index, section ->
-            val sectionTasks = tasks.filter { it.sectionId == section.id }
-            val isFirst = index == 0
-            val isLast = index == sections.size - 1
-
-            item(key = "section_${section.id}", contentType = "section_header") {
-                SectionHeader(
-                    section = section,
-                    count = sectionTasks.size,
-                    isFirst = isFirst,
-                    isLast = isLast,
-                    onToggleCollapse = { onToggleCollapse(section.id, !section.isCollapsed) },
-                    onRename = { onRenameSection(section) },
-                    onMoveUp = { onMoveSectionUp(section) },
-                    onMoveDown = { onMoveSectionDown(section) },
-                    onDelete = { onDeleteSection(section) },
-                    onAddTask = { onAddTaskToSection(section.id) },
-                )
-            }
-
-            if (!section.isCollapsed) {
-                items(
-                    items = sectionTasks,
-                    key = { it.id },
-                    contentType = { "task_row" },
-                ) { task ->
-                    TaskRow(
-                        task = task,
-                        onCompletedChange = { onCompletedChange(task.id, it) },
-                        onClick = { onTaskClick(task) },
-                        onLongClick = { onTaskLongClick(task) },
-                        onStarClick = { onToggleStar(task.id) },
-                        onWhenClick = { onTaskWhen(task.id) },
+        if (tasks.isEmpty() && sections.isEmpty()) {
+            item(key = "empty") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = EmptyStateHeight)
+                        .padding(20.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    OSEmptyState(
+                        title = "No tasks yet",
+                        description = "Add tasks to plan and track deliverables for this project.",
                     )
                 }
             }
         }
 
-        // 3. Add section button at bottom
-        item(key = "add_section_footer") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = spacing.s4, vertical = spacing.s3),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                OSButton(onClick = onAddSectionClick) {
-                    Text("+ Add Section")
-                }
+        if (sections.isEmpty()) {
+            taskRows(visibleTasks(tasks, showCompleted), actions)
+        } else if (unsectioned.isNotEmpty()) {
+            val general = visibleTasks(unsectioned, showCompleted)
+            item(key = "unsectioned_header", contentType = "section_header") {
+                SectionHeaderRow(
+                    title = "General",
+                    count = unsectioned.count { !it.isCompleted },
+                    collapsed = false,
+                    onToggle = null,
+                    menu = { SectionMenu(null, isFirst = true, isLast = true, actions = actions) },
+                )
             }
+            taskRows(general, actions)
+        }
+
+        sections.forEachIndexed { index, section ->
+            val inSection = tasks.filter { it.sectionId == section.id }
+            item(key = "section_${section.id}", contentType = "section_header") {
+                SectionHeaderRow(
+                    title = section.name,
+                    count = inSection.count { !it.isCompleted },
+                    collapsed = section.isCollapsed,
+                    onToggle = { actions.onToggleCollapse(section.id, !section.isCollapsed) },
+                    menu = {
+                        SectionMenu(
+                            section = section,
+                            isFirst = index == 0,
+                            isLast = index == sections.lastIndex,
+                            actions = actions,
+                        )
+                    },
+                )
+            }
+            if (!section.isCollapsed) taskRows(visibleTasks(inSection, showCompleted), actions)
+        }
+
+        if (doneCount > 0) {
+            item(key = "completed_toggle") {
+                QuietLine(
+                    label = if (showCompleted) "Hide completed" else "Show $doneCount completed",
+                    onClick = { showCompleted = !showCompleted },
+                )
+            }
+        }
+        item(key = "new_task") {
+            OSInlineAddRow(
+                value = newTask.text,
+                onValueChange = newTask.onTextChange,
+                placeholder = "New task",
+                addDescription = "Add task",
+                icon = OSIcons.PlusCircle,
+                accentPlaceholder = true,
+                onAdd = newTask.onAdd,
+            )
+        }
+        item(key = "add_section") {
+            QuietLine(label = "+ Add Section", onClick = actions.onAddSectionClick, accent = true)
         }
     }
 }
 
+private fun visibleTasks(tasks: List<TaskUiModel>, showCompleted: Boolean): List<TaskUiModel> = if (showCompleted) {
+    tasks.filter {
+        !it.isCompleted
+    } + tasks.filter { it.isCompleted }
+} else {
+    tasks.filter { !it.isCompleted }
+}
+
+private fun LazyListScope.taskRows(tasks: List<TaskUiModel>, actions: ProjectListActions) {
+    items(
+        items = tasks,
+        key = { it.id },
+        contentType = { "task_row" },
+    ) { task ->
+        TaskRow(
+            task = task,
+            onCompletedChange = { actions.onCompletedChange(task.id, it) },
+            onClick = { actions.onTaskClick(task) },
+            onLongClick = { actions.onTaskLongClick(task) },
+            onStarClick = { actions.onToggleStar(task.id) },
+            onWhenClick = { actions.onTaskWhen(task.id) },
+        )
+    }
+}
+
+/** A quiet line in the list: "Show 3 completed" in the secondary colour, "+ Add Section" in the accent. */
 @Composable
-@Suppress("LongParameterList")
-private fun SectionHeader(
-    section: SectionItem,
-    count: Int,
-    isFirst: Boolean,
-    isLast: Boolean,
-    onToggleCollapse: () -> Unit,
-    onRename: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onDelete: () -> Unit,
-    onAddTask: () -> Unit,
-) {
-    var menuExpanded by remember { mutableStateOf(false) }
+private fun QuietLine(label: String, onClick: () -> Unit, accent: Boolean = false) {
+    val colors = OS11Theme.colors
+    val type = OS11Theme.type
 
-    SectionHeaderRow(
-        title = section.name,
-        count = count,
-        isCollapsed = section.isCollapsed,
-        canCollapse = true,
-        onToggleCollapse = onToggleCollapse,
-        onOptionsClick = { menuExpanded = true },
-        onAddTaskClick = onAddTask,
-    )
-
-    if (menuExpanded) {
-        DropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-        ) {
-            DropdownMenuItem(
-                text = { Text("Rename") },
-                onClick = {
-                    menuExpanded = false
-                    onRename()
-                },
-            )
-            if (!isFirst) {
-                DropdownMenuItem(
-                    text = { Text("Move Up") },
-                    onClick = {
-                        menuExpanded = false
-                        onMoveUp()
-                    },
-                )
-            }
-            if (!isLast) {
-                DropdownMenuItem(
-                    text = { Text("Move Down") },
-                    onClick = {
-                        menuExpanded = false
-                        onMoveDown()
-                    },
-                )
-            }
-            DropdownMenuItem(
-                text = { Text("Delete Section") },
-                onClick = {
-                    menuExpanded = false
-                    onDelete()
-                },
-            )
-        }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = label,
+            style = if (accent) {
+                type.rowMeta.copy(color = colors.accentText, fontWeight = FontWeight.Medium)
+            } else {
+                type.rowMeta.copy(color = colors.textSecondary)
+            },
+        )
     }
 }
 
+/** The label pill and count of a section; tapping the label folds the section, the dots open its menu. */
 @Composable
 private fun SectionHeaderRow(
     title: String,
     count: Int,
-    isCollapsed: Boolean,
-    canCollapse: Boolean,
-    onToggleCollapse: () -> Unit,
-    onOptionsClick: (() -> Unit)?,
-    onAddTaskClick: () -> Unit,
+    collapsed: Boolean,
+    onToggle: (() -> Unit)?,
+    menu: @Composable () -> Unit,
 ) {
     val colors = OS11Theme.colors
-    val spacing = OS11Theme.spacing
     val type = OS11Theme.type
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(OS11Theme.radius.md))
-            .background(colors.surfaceRaised)
-            .clickable(enabled = canCollapse, role = Role.Button, onClick = onToggleCollapse)
-            .padding(horizontal = spacing.s3, vertical = spacing.s2),
+            .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.s1),
-        ) {
-            if (canCollapse) {
-                Icon(
-                    imageVector = if (isCollapsed) {
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight
+        Box(
+            modifier = Modifier
+                .heightIn(min = 26.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(colors.surfaceChip)
+                .then(
+                    if (onToggle != null) {
+                        Modifier
+                            .clickable(role = Role.Button, onClick = onToggle)
+                            .semantics { contentDescription = if (collapsed) "Expand $title" else "Collapse $title" }
                     } else {
-                        Icons.Default.KeyboardArrowDown
+                        Modifier
                     },
-                    contentDescription = if (isCollapsed) "Expand" else "Collapse",
-                    tint = colors.textSecondary,
                 )
-            }
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Text(
                 text = title,
-                style = type.sectionHeader.copy(color = colors.textPrimary),
-            )
-            Text(
-                text = "($count)",
-                style = type.meta.copy(color = colors.textTertiary),
+                style = type.label.copy(color = colors.textPrimary, fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
             )
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = if (collapsed) "$count hidden" else count.toString(),
+                style = type.label.copy(color = colors.textSecondary),
+                maxLines = 1,
+            )
+            menu()
+        }
+    }
+}
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.s1),
+/** The section's menu: add a task to it, rename, move, delete. [section] is null for the "General" group. */
+@Composable
+private fun SectionMenu(section: SectionItem?, isFirst: Boolean, isLast: Boolean, actions: ProjectListActions) {
+    val colors = OS11Theme.colors
+    var expanded by remember { mutableStateOf(false) }
+
+    Box {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(role = Role.Button) { expanded = true }
+                .semantics { contentDescription = "Section options" },
+            contentAlignment = Alignment.Center,
         ) {
-            OSIconButton(
-                onClick = onAddTaskClick,
-                contentDescription = "Add task in section $title",
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    tint = colors.accent,
+            Icon(
+                imageVector = OSIcons.More,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("Add task") },
+                onClick = {
+                    expanded = false
+                    actions.onAddTaskToSection(section?.id)
+                },
+            )
+            if (section != null) {
+                DropdownMenuItem(
+                    text = { Text("Rename") },
+                    onClick = {
+                        expanded = false
+                        actions.onRenameSection(section)
+                    },
                 )
-            }
-            if (onOptionsClick != null) {
-                OSIconButton(
-                    onClick = onOptionsClick,
-                    contentDescription = "Section options",
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = null,
-                        tint = colors.textSecondary,
+                if (!isFirst) {
+                    DropdownMenuItem(
+                        text = { Text("Move Up") },
+                        onClick = {
+                            expanded = false
+                            actions.onMoveSectionUp(section)
+                        },
                     )
                 }
+                if (!isLast) {
+                    DropdownMenuItem(
+                        text = { Text("Move Down") },
+                        onClick = {
+                            expanded = false
+                            actions.onMoveSectionDown(section)
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Delete Section") },
+                    onClick = {
+                        expanded = false
+                        actions.onDeleteSection(section)
+                    },
+                )
             }
         }
     }

@@ -91,6 +91,13 @@ data class OS11Colors(
     val surfaceSidebar: Color,
     val surfaceRaised: Color,
     val surfaceOverlay: Color,
+    val surfaceChip: Color, // chips, secondary buttons: a quiet pill on the page or on a sheet
+    val surfaceGroup: Color, // the page behind grouped cards (Browse)
+    val surfaceCard: Color, // a grouped card on that page
+    val surfaceField: Color, // a search field
+    val hairline: Color, // separators between rows and under bars
+    val progressTrack: Color, // the empty part of a progress bar
+    val areaColors: List<Color>, // area "rooms", used in order when an area has no colour of its own
     val surfaceHover: Color, // pressed / ripple tint
     val surfaceSelected: Color,
     val surfaceActive: Color,
@@ -137,6 +144,7 @@ data class OS11Colors(
     val info: Color,
     val infoMuted: Color,
     val star: Color, // never accent, never danger
+    val sun: Color, // the small sun dot of the Fresh start sheet; decorative, carries no meaning
 
     // Priority (left border only)
     val priorityNone: Color,
@@ -144,6 +152,8 @@ data class OS11Colors(
     val priorityMedium: Color,
     val priorityHigh: Color,
     val priorityCritical: Color,
+    val priorityMarkHigh: Color, // the `!!` mark: the boards' orange, between amber (medium) and red (critical)
+    val textOverdue: Color, // an overdue date on a row; 4.5:1 on the page and on a selected row
 
     // Borders
     val borderSubtle: Color,
@@ -244,6 +254,20 @@ fun os11DarkColors(accent: Color = OS11DefaultAccent): OS11Colors {
         surfaceSidebar = sidebar,
         surfaceRaised = raised,
         surfaceOverlay = overlay,
+        surfaceChip = Color(0xFF292724),
+        surfaceGroup = Color(0xFF0E0D0C),
+        surfaceCard = Color(0xFF1E1D1B),
+        surfaceField = Color(0xFF1E1D1B),
+        hairline = Color(0xFF2D2B28),
+        progressTrack = Color.White.copy(alpha = 0.14f),
+        areaColors = listOf(
+            Color(0xFF3DD6C1),
+            Color(0xFFFFA05C),
+            Color(0xFF6FD39A),
+            Color(0xFF6CB4FF),
+            Color(0xFFB794F6),
+            Color(0xFFF2A0C4),
+        ),
         surfaceHover = white.copy(alpha = 0.06f),
         surfaceSelected = a.muted,
         surfaceActive = a.accent.copy(alpha = 0.10f),
@@ -280,23 +304,26 @@ fun os11DarkColors(accent: Color = OS11DefaultAccent): OS11Colors {
         successMuted = Color(0xFF36CC6A).copy(alpha = 0.12f),
         warning = Color(0xFFFFCA28),
         warningMuted = Color(0xFFFFCA28).copy(alpha = 0.12f),
-        danger = Color(0xFFFF5252),
-        dangerMuted = Color(0xFFFF5252).copy(alpha = 0.12f),
+        danger = Color(0xFFFF6159),
+        dangerMuted = Color(0xFFFF6159).copy(alpha = 0.12f),
         info = Color(0xFF3498DB),
         infoMuted = Color(0xFF3498DB).copy(alpha = 0.12f),
         star = Color(0xFFF4B942),
+        sun = Color(0xFFFFC247),
 
         priorityNone = Color.Transparent,
         priorityLow = Color(0xFF36CC6A),
         priorityMedium = Color(0xFFFFCA28),
-        priorityHigh = Color(0xFFFF5252),
-        priorityCritical = Color(0xFFFF2D55),
+        priorityHigh = Color(0xFFFF6159),
+        priorityCritical = Color(0xFFFF5C7A),
+        priorityMarkHigh = Color(0xFFFFA94D),
+        textOverdue = Color(0xFFFF8A73),
 
         borderSubtle = white.copy(alpha = 0.05f),
         borderDefault = white.copy(alpha = 0.08f),
         borderStrong = white.copy(alpha = 0.14f),
         borderAccent = a.accent,
-        borderDanger = Color(0xFFFF5252),
+        borderDanger = Color(0xFFFF6159),
         checkboxBorder = Color(0xFF7F7A71),
 
         focusRing = a.accent.copy(alpha = 0.60f),
@@ -334,6 +361,20 @@ fun os11LightColors(accent: Color = OS11DefaultAccent): OS11Colors {
         surfaceSidebar = sidebar,
         surfaceRaised = raised,
         surfaceOverlay = overlay,
+        surfaceChip = Color(0xFFF1EEE7),
+        surfaceGroup = Color(0xFFF3F0E9),
+        surfaceCard = Color(0xFFFFFDF9),
+        surfaceField = Color(0xFFE8E4DB),
+        hairline = Color(0xFFE9E6DF),
+        progressTrack = Color.Black.copy(alpha = 0.09f),
+        areaColors = listOf(
+            Color(0xFF0F766E),
+            Color(0xFFC2570C),
+            Color(0xFF2F855A),
+            Color(0xFF2B6CB0),
+            Color(0xFF7C3AED),
+            Color(0xFFB83280),
+        ),
         surfaceHover = black.copy(alpha = 0.05f),
         surfaceSelected = a.muted,
         surfaceActive = a.accent.copy(alpha = 0.10f),
@@ -352,7 +393,7 @@ fun os11LightColors(accent: Color = OS11DefaultAccent): OS11Colors {
         pomodoroPillText = a.text,
 
         textPrimary = Color(0xFF1F1D1A),
-        textSecondary = Color(0xFF6B665E),
+        textSecondary = Color(0xFF69645C),
         textTertiary = Color(0xFF8A857C),
         textPlaceholder = Color(0xFF77726A),
         textOnAccent = a.onAccent,
@@ -375,12 +416,15 @@ fun os11LightColors(accent: Color = OS11DefaultAccent): OS11Colors {
         info = Color(0xFF1A6FB3),
         infoMuted = Color(0xFF1A6FB3).copy(alpha = 0.12f),
         star = Color(0xFFBF7F00),
+        sun = Color(0xFFE8960C),
 
         priorityNone = Color.Transparent,
         priorityLow = Color(0xFF1E7A3E),
         priorityMedium = Color(0xFFBF7F00),
-        priorityHigh = Color(0xFFD92D20),
+        priorityHigh = Color(0xFFBE2417),
         priorityCritical = Color(0xFFC4163C),
+        priorityMarkHigh = Color(0xFFA3500A),
+        textOverdue = Color(0xFFBC361E),
 
         borderSubtle = black.copy(alpha = 0.05f),
         borderDefault = black.copy(alpha = 0.08f),
@@ -446,6 +490,7 @@ data class OS11Radius(
     val md: Dp = 8.dp, // inputs, popovers
     val lg: Dp = 12.dp, // sheets, panels
     val xl: Dp = 16.dp, // quick-add, onboarding cards
+    val sheet: Dp = 28.dp, // top corners of bottom sheets, corners of dialogs
     val full: Dp = 9999.dp, // checkboxes, dots, pills
     val avatarTile: Dp = 10.dp,
     val profileRow: Dp = 12.dp,
@@ -481,7 +526,7 @@ data class OS11Layout(
     val topBarHeight: Dp = 52.dp,
     val quickAddHeight: Dp = 52.dp,
     // Android-only
-    val bottomBarHeight: Dp = 64.dp,
+    val bottomBarHeight: Dp = 56.dp,
     val fabSize: Dp = 56.dp,
 
     // Task row heights. ANDROID-ADAPTED: desktop is 34 / 44 / 56 px for a mouse.
@@ -490,7 +535,7 @@ data class OS11Layout(
     val taskHeightComfortable: Dp = 52.dp,
     val taskHeightCozy: Dp = 60.dp,
 
-    val checkboxSize: Dp = 20.dp,
+    val checkboxSize: Dp = 24.dp,
     val checkboxBorderWidth: Dp = 1.5.dp,
     val priorityBorderWidth: Dp = 2.5.dp,
     val tagDot: Dp = 18.dp,
@@ -520,11 +565,15 @@ data class OS11TextSizes(
     val xs: Float = 11f, // section labels (ALL CAPS), badge counts
     val sm: Float = 12f, // metadata, dates, tag chips
     val base: Float = 13f, // body copy, browse rows
-    val md: Float = 14f, // task titles
+    val md: Float = 16f, // task titles (ADR-A16: as large as in Reminders)
     val lg: Float = 15f, // panel titles, project names
     val xl: Float = 20f, // sub-view headers
     val x2l: Float = 24f, // view titles
     val x3l: Float = 30f, // dashboard stat numbers
+    val hero: Float = 40f, // large screen title (My Day, Inbox, Planned)
+    val sheetTitle: Float = 26f, // task title at the top of the task sheet
+    val card: Float = 17f, // card headers (an area's name)
+    val row: Float = 14f, // counts at the end of a row
 )
 
 /**
@@ -545,6 +594,17 @@ data class OS11Type(
     val sectionLabel: TextStyle,
     val statNumber: TextStyle,
     val mono: TextStyle,
+    // Screen layout styles from the design boards (ADR-A16, D5).
+    val largeTitle: TextStyle,
+    val sheetTitle: TextStyle,
+    val sectionTitle: TextStyle,
+    val tileNumber: TextStyle,
+    val cardTitle: TextStyle,
+    val bodyLarge: TextStyle,
+    val label: TextStyle,
+    val rowMeta: TextStyle,
+    val tab: TextStyle,
+    val description: TextStyle,
 ) {
     val sectionHeader: TextStyle get() = panelTitle
 }
@@ -568,7 +628,12 @@ private fun style(
 private const val LeadingTight = 1.2f
 private const val LeadingSnug = 1.35f
 private const val LeadingNormal = 1.5f
+private const val LeadingHero = 1.05f
+private const val LeadingSheet = 1.15f
+private const val LeadingNumber = 1f
 private const val TrackingTight = -0.015f
+private const val TrackingTitle = -0.02f
+private const val TrackingSection = -0.01f
 private const val TrackingWide = 0.03f
 private const val TrackingWidest = 0.08f
 
@@ -594,6 +659,16 @@ fun os11Type(
         sectionLabel = style(family, sizes.xs * m, FontWeight.Medium, LeadingTight, TrackingWidest),
         statNumber = style(displayFamily, sizes.x3l * m, FontWeight.Bold, LeadingTight, TrackingTight),
         mono = style(mono, sizes.sm * m, FontWeight.Normal, LeadingNormal),
+        largeTitle = style(displayFamily, sizes.hero * m, FontWeight.Bold, LeadingHero, TrackingTitle),
+        sheetTitle = style(displayFamily, sizes.sheetTitle * m, FontWeight.Bold, LeadingSheet, TrackingTitle),
+        sectionTitle = style(displayFamily, sizes.x2l * m, FontWeight.Bold, LeadingTight, TrackingSection),
+        tileNumber = style(displayFamily, sizes.x2l * m, FontWeight.Bold, LeadingNumber),
+        cardTitle = style(family, sizes.card * m, FontWeight.SemiBold, LeadingSnug),
+        bodyLarge = style(family, sizes.md * m, FontWeight.Normal, LeadingSnug),
+        label = style(family, sizes.base * m, FontWeight.Normal, LeadingSnug),
+        rowMeta = style(family, sizes.row * m, FontWeight.Normal, LeadingSnug),
+        tab = style(family, sizes.sm * m, FontWeight.Medium, LeadingSnug),
+        description = style(family, sizes.lg * m, FontWeight.Normal, LeadingSnug),
     )
 }
 

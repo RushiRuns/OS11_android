@@ -10,15 +10,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,9 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.os11.app.ui.components.OSChip
 import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.components.OSTagDot
 import com.os11.app.ui.components.OSTagDotVariant
 import com.os11.app.ui.components.OSTagShape
@@ -68,48 +65,12 @@ fun TagDetailScreen(
             .fillMaxSize()
             .background(colors.surfaceBase),
     ) {
-        // 1. Top Header Row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.s4, vertical = spacing.s2),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OSIconButton(
-                onClick = onNavigateBack,
-                contentDescription = "Back",
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                )
-            }
-
-            Spacer(modifier = Modifier.width(spacing.s2))
-
-            OSTagDot(
-                color = tagColor,
-                shape = tagShape,
-                variant = OSTagDotVariant.TaskRow,
-            )
-
-            Spacer(modifier = Modifier.width(spacing.s2))
-
-            Text(
-                text = "#${currentTag?.name ?: ""}",
-                style = type.viewTitle.copy(color = colors.textPrimary),
-                modifier = Modifier.weight(1f),
-            )
-
-            OSChip(
-                label = "${state.completedCount}/${state.totalCount}",
-                selected = false,
-                onClick = {},
-            )
-        }
-
-        Spacer(modifier = Modifier.height(spacing.s2))
+        OSListHeader(
+            title = "#${currentTag?.name ?: ""}",
+            subtitle = "${state.completedCount} of ${state.totalCount} done",
+            onBack = onNavigateBack,
+            trailing = { OSTagDot(color = tagColor, shape = tagShape, variant = OSTagDotVariant.TaskRow) },
+        )
 
         // 2. Inline Quick Add
         Row(

@@ -1,7 +1,6 @@
 package com.os11.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import com.os11.app.ui.theme.OS11Theme
+import com.os11.app.ui.theme.os11ReadableOn
 
 enum class OSButtonVariant {
     Primary,
@@ -53,12 +53,8 @@ fun OSButton(
 
     val (backgroundColor, contentColor) = resolveButtonColors(variant, enabled, colors)
 
-    val shape = RoundedCornerShape(radius.sm)
-    val borderModifier = if (variant == OSButtonVariant.Secondary && enabled) {
-        Modifier.border(spacing.px, colors.borderDefault, shape)
-    } else {
-        Modifier
-    }
+    // A pill with no outline (ADR-A16): the fill alone says what kind of button it is.
+    val shape = RoundedCornerShape(radius.full)
 
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -69,7 +65,6 @@ fun OSButton(
                 minHeight = layout.minTouchTarget,
             )
             .clip(shape)
-            .then(borderModifier)
             .background(backgroundColor)
             .clickable(
                 enabled = enabled,
@@ -78,7 +73,7 @@ fun OSButton(
                 indication = ripple(color = colors.surfaceHover),
                 onClick = onClick,
             )
-            .padding(horizontal = spacing.s4, vertical = spacing.s2),
+            .padding(horizontal = spacing.s5, vertical = spacing.s2),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.runtime.CompositionLocalProvider(
@@ -102,12 +97,12 @@ private fun resolveButtonColors(
     enabled: Boolean,
     colors: com.os11.app.ui.theme.OS11Colors,
 ): Pair<Color, Color> {
-    if (!enabled) return colors.surfaceRaised to colors.textDisabled
+    if (!enabled) return colors.surfaceChip to colors.textDisabled
     return when (variant) {
         OSButtonVariant.Primary -> colors.accent to colors.textOnAccent
-        OSButtonVariant.Secondary -> colors.surfaceRaised to colors.textPrimary
-        OSButtonVariant.Danger -> colors.danger to colors.textOnAccent
-        OSButtonVariant.Ghost -> Color.Transparent to colors.accent
+        OSButtonVariant.Secondary -> colors.surfaceChip to colors.textPrimary
+        OSButtonVariant.Danger -> colors.danger to os11ReadableOn(colors.danger)
+        OSButtonVariant.Ghost -> Color.Transparent to colors.accentText
     }
 }
 
@@ -130,7 +125,7 @@ fun OSIconButton(
     Box(
         modifier = modifier
             .size(layout.minTouchTarget)
-            .clip(RoundedCornerShape(radius.sm))
+            .clip(RoundedCornerShape(radius.full))
             .clickable(
                 enabled = enabled,
                 role = Role.Button,

@@ -5,297 +5,253 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.DateRange
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.os11.app.ui.components.OSButton
-import com.os11.app.ui.components.OSButtonVariant
 import com.os11.app.ui.components.OSEmptyState
-import com.os11.app.ui.components.OSIconButton
-import com.os11.app.ui.components.OSProgressBar
-import com.os11.app.ui.components.OSSheet
-import com.os11.app.ui.components.OSTextField
+import com.os11.app.ui.components.OSIcons
+import com.os11.app.ui.components.OSInlineAddRow
+import com.os11.app.ui.components.OSLargeTitle
+import com.os11.app.ui.components.OSScreenActions
 import com.os11.app.ui.features.task.TaskInteractionHost
+import com.os11.app.ui.features.task.TaskInteractions
 import com.os11.app.ui.features.task.TaskRow
+import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.features.task.rememberTaskInteractions
+import com.os11.app.ui.navigation.LocalNavigateToRoute
+import com.os11.app.ui.navigation.LocalOpenProfileMenu
+import com.os11.app.ui.navigation.OS11Route
 import com.os11.app.ui.theme.OS11Theme
 
+private const val SUGGESTIONS_SHOWN = 5
+private val ListBottomSpace = 96.dp
+private val EmptyStateHeight = 280.dp
+
+/**
+ * My Day, as drawn on the "My Day with OS11 character" board (ADR-A16, D5): search and the profile, the large
+ * "Today" with the date and how many are left, the open tasks, then "Show n completed". The inline add field and the
+ * suggestions sit quietly at the end of the list. Day Plan is reached from Browse > More.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MyDayScreen(
-    modifier: Modifier = Modifier,
-    onNavigateToDayPlan: () -> Unit = {},
-    viewModel: MyDayViewModel = hiltViewModel(),
-) {
+fun MyDayScreen(modifier: Modifier = Modifier, viewModel: MyDayViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = OS11Theme.colors
-    val spacing = OS11Theme.spacing
-    val type = OS11Theme.type
+    val navigate = LocalNavigateToRoute.current
+    val openProfileMenu = LocalOpenProfileMenu.current
 
-    var quickAddText by remember { mutableStateOf("") }
+    var quickAddText by rememberSaveable { mutableStateOf("") }
+    var showCompleted by rememberSaveable { mutableStateOf(false) }
     val interactions = rememberTaskInteractions()
+    val openTasks = state.tasks.filter { !it.isCompleted }
+    val doneTasks = state.tasks.filter { it.isCompleted }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(colors.surfaceBase),
     ) {
-        // 1. Header: Date, Agenda icon, and Completion Summary
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.s4, vertical = spacing.s2),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = state.logicalToday.ifEmpty { "Today" },
-                        style = type.subViewTitle.copy(color = colors.textPrimary),
-                    )
-                    if (state.isAgendaEnabled) {
-                        Spacer(modifier = Modifier.width(spacing.s2))
-                        OSIconButton(
-                            onClick = onNavigateToDayPlan,
-                            contentDescription = "Day Plan",
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.DateRange,
-                                contentDescription = null,
-                                tint = colors.accent,
-                            )
-                        }
-                    }
-                }
-                if (state.totalCount > 0) {
-                    Text(
-                        text = "${state.completedCount} of ${state.totalCount} completed",
-                        style = type.meta.copy(color = colors.textSecondary),
-                    )
-                }
-            }
+        OSScreenActions(onSearch = { navigate(OS11Route.Search) }, onProfile = openProfileMenu)
+        OSLargeTitle(title = "Today", subtitle = headerSubtitle(state))
 
-            if (state.totalCount > 0) {
-                Spacer(modifier = Modifier.height(spacing.s1))
-                val progress = state.completedCount.toFloat() / state.totalCount.toFloat()
-                OSProgressBar(
-                    progress = progress,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        // 2. Inline quick add input
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.s4, vertical = spacing.s2),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OSTextField(
-                value = quickAddText,
-                onValueChange = { quickAddText = it },
-                modifier = Modifier.weight(1f),
-                placeholder = "Add task to My Day...",
-            )
-            OSIconButton(
-                onClick = {
-                    if (quickAddText.isNotBlank()) {
-                        viewModel.addTaskToMyDay(quickAddText.trim())
-                        quickAddText = ""
-                    }
-                },
-                contentDescription = "Add task",
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    tint = colors.accent,
-                )
-            }
-        }
-
-        // 3. Suggestions Section
-        if (state.suggestions.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { viewModel.toggleSuggestionsExpanded() }
-                    .padding(horizontal = spacing.s4, vertical = spacing.s2),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Star,
-                        contentDescription = null,
-                        tint = colors.priorityMedium,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "Suggestions (${state.suggestions.size})",
-                        style = type.sectionHeader.copy(color = colors.textPrimary),
-                    )
-                }
-                Icon(
-                    imageVector = if (state.isSuggestionsExpanded) {
-                        Icons.Outlined.KeyboardArrowDown
-                    } else {
-                        Icons.AutoMirrored.Outlined.KeyboardArrowRight
-                    },
-                    contentDescription = if (state.isSuggestionsExpanded) "Collapse" else "Expand",
-                    tint = colors.textTertiary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-
-            if (state.isSuggestionsExpanded) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    state.suggestions.take(5).forEach { suggestion ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = spacing.s4, vertical = spacing.s1),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = suggestion.title,
-                                style = type.body.copy(color = colors.textPrimary),
-                                modifier = Modifier.weight(1f),
-                            )
-                            OSIconButton(
-                                onClick = { viewModel.addSuggestionToMyDay(suggestion.id) },
-                                contentDescription = "Add to My Day",
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = null,
-                                    tint = colors.accent,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Main Tasks List. While the first load is in flight show nothing, not the empty state.
+        // While the first load is in flight show nothing, not the empty state.
         if (state.isLoading) {
             Box(modifier = Modifier.fillMaxSize())
-        } else if (state.tasks.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(spacing.s4),
-                contentAlignment = Alignment.Center,
-            ) {
-                OSEmptyState(
-                    title = "Focus on today",
-                    description = "Tasks you plan for today will appear here. Add from suggestions or type above.",
-                )
-            }
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(
-                    items = state.tasks,
-                    key = { it.id },
-                    contentType = { "task_row" },
-                ) { task ->
-                    TaskRow(
-                        task = task,
-                        onCompletedChange = { viewModel.setCompleted(task.id, it) },
-                        onClick = { interactions.openDetail(task.id) },
-                        onLongClick = { interactions.openActions(task) },
-                        onStarClick = { viewModel.toggleStar(task.id) },
-                        onWhenClick = { interactions.openDatePicker(task.id) },
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = ListBottomSpace),
+            ) {
+                taskRows(tasks = openTasks, viewModel = viewModel, interactions = interactions)
+                if (state.tasks.isEmpty()) {
+                    item(key = "empty") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(EmptyStateHeight)
+                                .padding(20.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            OSEmptyState(
+                                title = "Focus on today",
+                                description = "Tasks you plan for today will appear here. " +
+                                    "Add from suggestions or type below.",
+                            )
+                        }
+                    }
+                }
+                if (doneTasks.isNotEmpty()) {
+                    item(key = "completed_toggle") {
+                        QuietRow(
+                            label = MyDayFormat.completedToggleLabel(doneTasks.size, showCompleted),
+                            onClick = { showCompleted = !showCompleted },
+                        )
+                    }
+                    if (showCompleted) taskRows(tasks = doneTasks, viewModel = viewModel, interactions = interactions)
+                }
+                item(key = "inline_add") {
+                    OSInlineAddRow(
+                        value = quickAddText,
+                        onValueChange = { quickAddText = it },
+                        placeholder = "Add task to My Day",
+                        addDescription = "Add task",
+                        onAdd = {
+                            if (quickAddText.isNotBlank()) {
+                                viewModel.addTaskToMyDay(quickAddText.trim())
+                                quickAddText = ""
+                            }
+                        },
                     )
                 }
+                suggestionRows(state = state, viewModel = viewModel)
             }
         }
     }
 
     TaskInteractionHost(interactions = interactions, visibleTasks = state.tasks)
 
-    // Midnight Rollover Modal Sheet
     if (state.showRolloverSheet) {
-        OSSheet(onDismissRequest = viewModel::dismissRollover) {
-            Column(
+        FreshStartSheet(
+            today = state.logicalToday,
+            titles = state.uncompletedYesterdayTasks.map { it.title },
+            actions = FreshStartActions(
+                onKeepForToday = { viewModel.handleRollover(keepForToday = true) },
+                onBacklog = { viewModel.handleRollover(keepForToday = false) },
+                onDecideLater = viewModel::dismissRollover,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun headerSubtitle(state: MyDayUiState): AnnotatedString? {
+    val colors = OS11Theme.colors
+    val date = state.logicalToday.takeIf { it.isNotEmpty() }?.let { MyDayFormat.dateLabel(it) }
+    val left = MyDayFormat.leftLabel(state.totalCount, state.completedCount)
+    if (date == null && left == null) return null
+    return buildAnnotatedString {
+        date?.let { append(it) }
+        if (date != null && left != null) append(" · ")
+        left?.let {
+            withStyle(SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.SemiBold)) { append(it) }
+        }
+    }
+}
+
+private fun LazyListScope.taskRows(
+    tasks: List<TaskUiModel>,
+    viewModel: MyDayViewModel,
+    interactions: TaskInteractions,
+) {
+    items(
+        items = tasks,
+        key = { it.id },
+        contentType = { "task_row" },
+    ) { task ->
+        TaskRow(
+            task = task,
+            onCompletedChange = { viewModel.setCompleted(task.id, it) },
+            onClick = { interactions.openDetail(task.id) },
+            onLongClick = { interactions.openActions(task) },
+            onStarClick = { viewModel.toggleStar(task.id) },
+            onWhenClick = { interactions.openDatePicker(task.id) },
+        )
+    }
+}
+
+/** A quiet line in the list ("Show 2 completed", "Suggestions (3)"), with an optional chevron at the end. */
+@Composable
+private fun QuietRow(label: String, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
+    val colors = OS11Theme.colors
+    val type = OS11Theme.type
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(text = label, style = type.rowMeta.copy(color = colors.textSecondary))
+        trailing?.invoke()
+    }
+}
+
+private fun LazyListScope.suggestionRows(state: MyDayUiState, viewModel: MyDayViewModel) {
+    if (state.suggestions.isEmpty()) return
+
+    item(key = "suggestions_toggle") {
+        QuietRow(
+            label = "Suggestions (${state.suggestions.size})",
+            onClick = { viewModel.toggleSuggestionsExpanded() },
+            trailing = {
+                Icon(
+                    imageVector = OSIcons.ChevronRight,
+                    contentDescription = if (state.isSuggestionsExpanded) "Collapse" else "Expand",
+                    tint = OS11Theme.colors.textTertiary,
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+        )
+    }
+    if (state.isSuggestionsExpanded) {
+        items(items = state.suggestions.take(SUGGESTIONS_SHOWN), key = { "suggestion_${it.id}" }) { suggestion ->
+            val colors = OS11Theme.colors
+            val type = OS11Theme.type
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(spacing.s4),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .heightIn(min = 48.dp)
+                    .padding(start = 20.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Previous My Day Tasks",
-                    style = type.subViewTitle.copy(color = colors.textPrimary),
+                    text = suggestion.title,
+                    style = type.bodyLarge.copy(color = colors.textPrimary),
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(modifier = Modifier.height(spacing.s2))
-                Text(
-                    text = "You have ${state.uncompletedYesterdayTasks.size} incomplete tasks " +
-                        "from your previous My Day. What would you like to do?",
-                    style = type.body.copy(color = colors.textSecondary),
-                )
-                Spacer(modifier = Modifier.height(spacing.s4))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable(role = Role.Button) { viewModel.addSuggestionToMyDay(suggestion.id) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    OSButton(
-                        onClick = { viewModel.handleRollover(keepForToday = true) },
-                        variant = OSButtonVariant.Primary,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Keep for Today")
-                    }
-                    OSButton(
-                        onClick = { viewModel.handleRollover(keepForToday = false) },
-                        variant = OSButtonVariant.Secondary,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Backlog")
-                    }
-                }
-                Spacer(modifier = Modifier.height(spacing.s2))
-                OSButton(
-                    onClick = viewModel::dismissRollover,
-                    variant = OSButtonVariant.Ghost,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Dismiss")
+                    Icon(
+                        imageVector = OSIcons.Plus,
+                        contentDescription = "Add to My Day",
+                        tint = colors.accentText,
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
             }
         }

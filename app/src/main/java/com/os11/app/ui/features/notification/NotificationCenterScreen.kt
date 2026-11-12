@@ -1,33 +1,22 @@
 package com.os11.app.ui.features.notification
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DateRange
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,20 +24,33 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.os11.app.service.notification.NotificationItem
-import com.os11.app.ui.components.OSChip
 import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSIcons
+import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.theme.OS11Theme
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val CardRadius = 18.dp
+
+/**
+ * Notification Center, as drawn on the "Notification Center with OS11 character" board (ADR-A16, D5): the My Day header
+ * with how many are new and "Mark all read" / "Clear all" at the end of that line, then one grouped card of rows. A
+ * new one has an accent dot, a bold title and a tinted icon for its kind; every row can be dismissed.
+ */
 @Composable
 fun NotificationCenterScreen(
     onNavigateBack: () -> Unit,
@@ -58,90 +60,26 @@ fun NotificationCenterScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = OS11Theme.colors
-    val spacing = OS11Theme.spacing
-    val type = OS11Theme.type
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.surfaceBase),
-    ) {
-        // Top Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.s4, vertical = spacing.s2),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OSIconButton(
-                    onClick = onNavigateBack,
-                    contentDescription = "Back",
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = null,
-                        tint = colors.textPrimary,
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(spacing.s2))
-
-                Text(
-                    text = "Notifications",
-                    style = type.viewTitle.copy(color = colors.textPrimary),
-                )
-
-                if (state.unreadCount > 0) {
-                    Spacer(modifier = Modifier.width(spacing.s2))
-                    OSChip(
-                        label = "${state.unreadCount} new",
-                        selected = true,
-                        onClick = {},
-                    )
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(spacing.s1)) {
-                if (state.unreadCount > 0) {
-                    OSIconButton(
-                        onClick = viewModel::markAllAsRead,
-                        contentDescription = "Mark all as read",
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
-                            contentDescription = null,
-                            tint = colors.accent,
-                        )
+    Column(modifier = modifier.fillMaxSize().background(colors.surfaceGroup)) {
+        OSListHeader(
+            title = "Notifications",
+            subtitle = summaryLine(state.unreadCount, state.notifications.size, colors.textPrimary),
+            onBack = onNavigateBack,
+            trailing = {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (state.unreadCount > 0) {
+                        TextAction("Mark all read", colors.accentText, "Mark all as read", viewModel::markAllAsRead)
+                    }
+                    if (state.notifications.isNotEmpty()) {
+                        TextAction("Clear all", colors.textSecondary, "Clear all notifications", viewModel::clearAll)
                     }
                 }
+            },
+        )
 
-                if (state.notifications.isNotEmpty()) {
-                    OSIconButton(
-                        onClick = viewModel::clearAll,
-                        contentDescription = "Clear all notifications",
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Delete,
-                            contentDescription = null,
-                            tint = colors.textSecondary,
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(spacing.s2))
-
-        // Notifications List or Empty State
         if (state.notifications.isEmpty() && !state.isLoading) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 OSEmptyState(
                     title = "No notifications",
                     description = "You're all caught up! Reminders and alerts will appear here.",
@@ -149,22 +87,16 @@ fun NotificationCenterScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = spacing.s4),
-                verticalArrangement = Arrangement.spacedBy(spacing.s2),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
             ) {
-                items(
-                    items = state.notifications,
-                    key = { it.id },
-                ) { item ->
-                    NotificationCard(
+                itemsIndexed(items = state.notifications, key = { _, item -> item.id }) { index, item ->
+                    NotificationRow(
                         item = item,
+                        shape = groupShape(index, state.notifications.size),
+                        showDivider = index < state.notifications.lastIndex,
                         onClick = {
-                            if (!item.isRead) {
-                                viewModel.markAsRead(item.id)
-                            }
+                            if (!item.isRead) viewModel.markAsRead(item.id)
                             item.taskId?.let { onTaskClick(it) }
                         },
                         onDismiss = { viewModel.deleteNotification(item.id) },
@@ -175,115 +107,151 @@ fun NotificationCenterScreen(
     }
 }
 
+/** "3 new" (bold), "All read", or nothing when there are no notifications. */
+private fun summaryLine(unread: Int, total: Int, emphasis: Color): AnnotatedString? = when {
+    unread > 0 -> buildAnnotatedString {
+        withStyle(SpanStyle(color = emphasis, fontWeight = FontWeight.SemiBold)) { append("$unread new") }
+    }
+    total > 0 -> AnnotatedString("All read")
+    else -> null
+}
+
+/** The rounded corners of one row of a card that is drawn row by row: only the first and last are rounded. */
+private fun groupShape(index: Int, count: Int): RoundedCornerShape {
+    val top = if (index == 0) CardRadius else 0.dp
+    val bottom = if (index == count - 1) CardRadius else 0.dp
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
 @Composable
-private fun NotificationCard(
+private fun TextAction(label: String, color: Color, description: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = OS11Theme.layout.minTouchTarget)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = OS11Theme.type.panelTitle.copy(color = color, fontWeight = FontWeight.Medium))
+    }
+}
+
+@Composable
+private fun NotificationRow(
     item: NotificationItem,
+    shape: RoundedCornerShape,
+    showDivider: Boolean,
     onClick: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val colors = OS11Theme.colors
-    val spacing = OS11Theme.spacing
-    val radius = OS11Theme.radius
     val type = OS11Theme.type
+    val kind = kindOf(item.type)
+    val tone = toneOf(kind)
 
-    val shape = RoundedCornerShape(radius.md)
-    val bgColor = if (item.isRead) colors.surfaceRaised else colors.surfaceSelected
-    val borderColor = if (item.isRead) colors.borderDefault else colors.accent.copy(alpha = 0.40f)
-
-    val icon = resolveNotificationIcon(item.type)
-    val iconTint = if (item.isRead) colors.textSecondary else colors.accent
-
-    Row(
-        modifier = modifier
+    Box(
+        modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(bgColor)
-            .border(spacing.px, borderColor, shape)
+            .background(colors.surfaceCard)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(spacing.s3)
-            .semantics {
-                contentDescription = "${item.title}: ${item.body}"
-            },
-        verticalAlignment = Alignment.Top,
+            .semantics { contentDescription = "${item.title}: ${item.body}" },
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(colors.surfaceBase),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-
-        Spacer(modifier = Modifier.width(spacing.s3))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Box(
+                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(tone.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
             ) {
+                Icon(
+                    imageVector = iconOf(kind),
+                    contentDescription = null,
+                    tint = tone,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
-                    style = type.body.copy(
+                    style = type.bodyLarge.copy(
                         color = colors.textPrimary,
+                        fontWeight = if (item.isRead) FontWeight.Medium else FontWeight.SemiBold,
                     ),
-                    maxLines = 1,
                 )
-
-                if (!item.isRead) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(colors.accent),
-                    )
-                }
+                Text(
+                    text = item.body,
+                    style = type.rowMeta.copy(color = colors.textSecondary),
+                    modifier = Modifier.padding(top = 1.dp),
+                )
+                Text(
+                    text = item.createdAt.take(DATE_TIME_LENGTH).replace("T", " "),
+                    style = type.tab.copy(color = colors.textSecondary),
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
-
-            Spacer(modifier = Modifier.height(spacing.s1))
-
-            Text(
-                text = item.body,
-                style = type.meta.copy(color = colors.textSecondary),
-            )
-
-            Spacer(modifier = Modifier.height(spacing.s1))
-
-            Text(
-                text = item.createdAt.take(16).replace("T", " "),
-                style = type.meta.copy(color = colors.textTertiary),
+            OSIconButton(onClick = onDismiss, contentDescription = "Dismiss notification") {
+                Icon(
+                    OSIcons.Close,
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        if (!item.isRead) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 7.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(colors.accent),
             )
         }
-
-        Spacer(modifier = Modifier.width(spacing.s2))
-
-        OSIconButton(
-            onClick = onDismiss,
-            contentDescription = "Dismiss notification",
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Close,
-                contentDescription = null,
-                tint = colors.textTertiary,
-                modifier = Modifier.size(16.dp),
+        if (showDivider) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 72.dp)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(colors.hairline),
             )
         }
     }
 }
 
-private fun resolveNotificationIcon(type: String): ImageVector = when (type.lowercase()) {
-    "due" -> Icons.Outlined.DateRange
-    "reminder" -> Icons.Outlined.DateRange
-    "pomodoro" -> Icons.Outlined.Notifications
-    "collaboration", "follow_up" -> Icons.Outlined.Person
-    "system" -> Icons.Outlined.Info
-    else -> Icons.Outlined.Notifications
+private const val DATE_TIME_LENGTH = 16
+
+/** What a notification is about, which picks its icon and its tint. */
+private enum class Kind { Reminder, Timer, Goal, Person, Other }
+
+private fun kindOf(type: String): Kind = when (type.lowercase()) {
+    "due", "reminder" -> Kind.Reminder
+    "pomodoro" -> Kind.Timer
+    "goal" -> Kind.Goal
+    "collaboration", "follow_up" -> Kind.Person
+    else -> Kind.Other
+}
+
+private fun iconOf(kind: Kind): ImageVector = when (kind) {
+    Kind.Reminder -> OSIcons.Calendar
+    Kind.Timer -> OSIcons.Clock
+    Kind.Goal -> OSIcons.Target
+    Kind.Person -> OSIcons.Person
+    Kind.Other -> OSIcons.Info
+}
+
+@Composable
+private fun toneOf(kind: Kind): Color {
+    val colors = OS11Theme.colors
+    val palette = colors.areaColors
+    return when (kind) {
+        Kind.Reminder, Kind.Person -> colors.accentText
+        Kind.Timer -> colors.priorityMarkHigh
+        Kind.Goal -> palette[0]
+        Kind.Other -> palette[2 % palette.size]
+    }
 }

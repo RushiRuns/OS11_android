@@ -1,8 +1,10 @@
 package com.os11.app.ui.features.task
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -49,6 +51,8 @@ fun ReorderableTaskList(
     emptyTitle: String = "No tasks yet",
     emptyDescription: String = "Create a task to get started.",
     contentPadding: PaddingValues = PaddingValues(bottom = OS11Theme.spacing.s16),
+    header: (@Composable () -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     if (tasks.isEmpty() && isLoading) {
         // The first load is still in flight: show nothing rather than flashing the empty state.
@@ -56,17 +60,13 @@ fun ReorderableTaskList(
         return
     }
     if (tasks.isEmpty()) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(OS11Theme.spacing.s4),
-            contentAlignment = Alignment.Center,
-        ) {
-            OSEmptyState(
-                title = emptyTitle,
-                description = emptyDescription,
-            )
-        }
+        EmptyListContent(
+            header = header,
+            footer = footer,
+            emptyTitle = emptyTitle,
+            emptyDescription = emptyDescription,
+            modifier = modifier,
+        )
         return
     }
 
@@ -80,14 +80,15 @@ fun ReorderableTaskList(
     }
 
     val lazyListState = rememberLazyListState()
+    // A header item shifts the list's item indexes by one; the in-memory list does not include it.
+    val headerCount = if (header != null) 1 else 0
     val reorderableState = rememberReorderableLazyListState(
         lazyListState = lazyListState,
     ) { from, to ->
-        lastMovedFromIndex = from.index
-        lastMovedToIndex = to.index
-        localList = localList.toMutableList().apply {
-            add(to.index, removeAt(from.index))
-        }
+        val fromIndex = from.index - headerCount
+        lastMovedFromIndex = fromIndex
+        lastMovedToIndex = to.index - headerCount
+        localList = reorderedList(localList, fromIndex, to.index - headerCount)
     }
 
     LazyColumn(
@@ -95,6 +96,11 @@ fun ReorderableTaskList(
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
     ) {
+        if (header != null) {
+            item(key = "list_header") {
+                ReorderableItem(state = reorderableState, key = "list_header", enabled = false) { header() }
+            }
+        }
         items(
             items = localList,
             key = { it.id },
@@ -137,6 +143,11 @@ fun ReorderableTaskList(
                 )
             }
         }
+        if (footer != null) {
+            item(key = "list_footer") {
+                ReorderableItem(state = reorderableState, key = "list_footer", enabled = false) { footer() }
+            }
+        }
     }
 }
 
@@ -164,4 +175,40 @@ private fun calculateNewSortOrder(list: List<TaskUiModel>, targetIndex: Int): Do
             FractionalIndex.between(prevSort, nextSort)
         }
     }
+}
+
+/** What the list shows with no tasks: the header and footer if any, and the empty state unless a header stands in. */
+@Composable
+private fun EmptyListContent(
+    header: (@Composable () -> Unit)?,
+    footer: (@Composable () -> Unit)?,
+    emptyTitle: String,
+    emptyDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        header?.invoke()
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(OS11Theme.spacing.s4),
+            contentAlignment = Alignment.Center,
+        ) {
+            // With a header (the Inbox's top task) the list is not empty from the person's point of view.
+            if (header == null) {
+                OSEmptyState(
+                    title = emptyTitle,
+                    description = emptyDescription,
+                )
+            }
+        }
+        footer?.invoke()
+    }
+}
+
+/** [list] with the item at [fromIndex] moved to [toIndex]; unchanged when [fromIndex] is not an item (a header). */
+private fun reorderedList(list: List<TaskUiModel>, fromIndex: Int, toIndex: Int): List<TaskUiModel> {
+    if (fromIndex !in list.indices) return list
+    return list.toMutableList().apply { add(toIndex.coerceIn(0, lastIndex), removeAt(fromIndex)) }
 }

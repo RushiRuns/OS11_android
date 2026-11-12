@@ -24,7 +24,6 @@ import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -86,31 +85,13 @@ fun AttachmentStrip(
                 .padding(vertical = spacing.s2),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Share,
-                contentDescription = null,
-                tint = colors.textSecondary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(spacing.s2))
-            Text(
-                text = "Attachments",
-                style = type.body.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.textPrimary,
-            )
+            LabelPill(text = "Attachments")
             if (attachments.isNotEmpty()) {
                 Spacer(modifier = Modifier.width(spacing.s2))
-                Box(
-                    modifier = Modifier
-                        .background(colors.surfaceRaised, RoundedCornerShape(spacing.s1))
-                        .padding(horizontal = spacing.s2, vertical = spacing.px),
-                ) {
-                    Text(
-                        text = attachments.size.toString(),
-                        style = type.meta.copy(fontWeight = FontWeight.Bold),
-                        color = colors.accent,
-                    )
-                }
+                Text(
+                    text = attachments.size.toString(),
+                    style = type.label.copy(color = colors.textSecondary),
+                )
             }
             Spacer(modifier = Modifier.weight(1f))
 

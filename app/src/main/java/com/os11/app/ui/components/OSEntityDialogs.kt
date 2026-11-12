@@ -71,9 +71,9 @@ fun OSEditEntityDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(OS11Theme.radius.lg))
+                .clip(RoundedCornerShape(OS11Theme.radius.sheet))
                 .background(colors.surfaceRaised)
-                .padding(spacing.s4),
+                .padding(spacing.s5),
         ) {
             Text(text = title, style = type.panelTitle.copy(color = colors.textPrimary))
             Spacer(modifier = Modifier.height(spacing.s3))
@@ -107,7 +107,11 @@ fun OSEditEntityDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(spacing.s2),
             ) {
-                OSButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                OSButton(
+                    onClick = onDismiss,
+                    variant = OSButtonVariant.Secondary,
+                    modifier = Modifier.weight(1f),
+                ) { Text("Cancel") }
                 OSButton(
                     onClick = {
                         onConfirm(name.trim(), icon.trim().ifEmpty { null }, color)
@@ -161,9 +165,9 @@ fun OSConfirmDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(OS11Theme.radius.lg))
+                .clip(RoundedCornerShape(OS11Theme.radius.sheet))
                 .background(colors.surfaceRaised)
-                .padding(spacing.s4),
+                .padding(spacing.s5),
         ) {
             Text(text = title, style = type.panelTitle.copy(color = colors.textPrimary))
             Spacer(modifier = Modifier.height(spacing.s2))
@@ -174,7 +178,11 @@ fun OSConfirmDialog(
                 horizontalArrangement = Arrangement.spacedBy(spacing.s2),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OSButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                OSButton(
+                    onClick = onDismiss,
+                    variant = OSButtonVariant.Secondary,
+                    modifier = Modifier.weight(1f),
+                ) { Text("Cancel") }
                 OSButton(
                     onClick = {
                         onConfirm()

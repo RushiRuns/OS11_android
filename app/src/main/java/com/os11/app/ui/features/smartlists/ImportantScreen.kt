@@ -10,11 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +29,9 @@ import com.os11.app.service.project.ProjectService
 import com.os11.app.service.task.TaskService
 import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.components.OSTextField
+import com.os11.app.ui.components.countText
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.TaskTreeFlattener
@@ -118,25 +118,7 @@ fun ImportantScreen(
             .fillMaxSize()
             .background(colors.surfaceBase),
     ) {
-        // Top Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.s4, vertical = spacing.s2),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OSIconButton(onClick = onNavigateBack, contentDescription = "Back") {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                )
-            }
-            Text(
-                text = "Important (${tasks.size})",
-                style = type.subViewTitle.copy(color = colors.textPrimary),
-            )
-        }
+        OSListHeader(title = "Important", subtitle = countText(tasks.size, "task"), onBack = onNavigateBack)
 
         // Inline Quick Add
         Row(

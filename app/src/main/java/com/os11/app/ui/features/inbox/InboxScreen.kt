@@ -1,58 +1,77 @@
 package com.os11.app.ui.features.inbox
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.List
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.os11.app.service.tag.TagItem
 import com.os11.app.ui.components.OSDatePickerSheet
-import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSIcons
+import com.os11.app.ui.components.OSInlineAddRow
+import com.os11.app.ui.components.OSLargeTitle
 import com.os11.app.ui.components.OSPriority
 import com.os11.app.ui.components.OSPriorityPickerSheet
-import com.os11.app.ui.components.OSTextField
+import com.os11.app.ui.components.OSScreenActions
 import com.os11.app.ui.components.TagPickerSheet
 import com.os11.app.ui.features.task.ReorderableTaskList
 import com.os11.app.ui.features.task.TaskBulkActionBar
+import com.os11.app.ui.features.task.TaskFilterOption
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskSortFilterSheet
+import com.os11.app.ui.features.task.TaskSortOption
 import com.os11.app.ui.features.task.TaskViewModel
 import com.os11.app.ui.features.task.rememberTaskInteractions
+import com.os11.app.ui.navigation.LocalAddButtonHidden
+import com.os11.app.ui.navigation.LocalNavigateToRoute
+import com.os11.app.ui.navigation.LocalOpenProfileMenu
+import com.os11.app.ui.navigation.OS11Route
 import com.os11.app.ui.theme.OS11Theme
+import kotlinx.collections.immutable.toImmutableList
+import java.time.Instant
+
+private val ListBottomSpace = 96.dp
+
+private enum class InboxSheet { None, SortFilter, BulkDate, BulkPriority, BulkTag }
 
 /**
- * Interactive Inbox screen satisfying Phase 8 specifications:
- * - Swipe right to complete, swipe left for When sheet (with visible non-gesture alternatives)
- * - Drag to reorder backed by ReorderableTaskList (zero writes during drag, one on drop)
- * - Multi-select mode with TaskBulkActionBar and Select All
- * - Bulk actions: complete, set date, priority, trash
- * - Date picker sheet with natural language, quick options, calendar grid, 15-min intervals
- * - TalkBack custom actions for every gesture
+ * Inbox, as drawn on the "Inbox with OS11 character" board (ADR-A16, D5): search and the profile, the large "Inbox"
+ * with how many are left to sort, the top task on a card with four ways to send it on, the other tasks, and "New task"
+ * as the last row. Select and Sort are quiet buttons on the line under the title.
+ *
+ * Still here from before: swipe right to complete and left for the When sheet (with visible alternatives), drag to
+ * reorder (the handle at the end of a row, one write on drop), multi-select with the bulk bar, date picker, TalkBack
+ * actions for every gesture.
  */
 @Composable
 fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltViewModel()) {
-    val spacing = OS11Theme.spacing
+    val colors = OS11Theme.colors
+    val navigate = LocalNavigateToRoute.current
+    val openProfileMenu = LocalOpenProfileMenu.current
 
     val tasks by viewModel.inboxTasks.collectAsStateWithLifecycle()
     val isInboxLoading by viewModel.isInboxLoading.collectAsStateWithLifecycle()
@@ -63,54 +82,50 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
     val selectedTaskIds by viewModel.selectedTaskIds.collectAsStateWithLifecycle()
     val interactions = rememberTaskInteractions(viewModel)
 
-    var showSortFilterSheet by remember { mutableStateOf(false) }
-    var showBulkDatePicker by remember { mutableStateOf(false) }
-    var showBulkPriorityPicker by remember { mutableStateOf(false) }
-    var showBulkTagPicker by remember { mutableStateOf(false) }
-    var quickAddText by remember { mutableStateOf("") }
+    var openSheet by remember { mutableStateOf(InboxSheet.None) }
+    var newTaskText by remember { mutableStateOf("") }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(spacing.s4),
-        ) {
-            InboxHeaderRow(
-                taskCount = tasks.size,
-                isSelectionMode = isSelectionMode,
-                onToggleSelectionMode = {
-                    if (isSelectionMode) {
-                        viewModel.clearSelection()
-                    } else {
-                        viewModel.enterSelectionMode()
-                    }
+    // The card takes the first task that has not been sent to Anytime or Someday yet (those stay in the Inbox list).
+    val triage = if (isSelectionMode) null else tasks.firstOrNull { it.bucket == null && !it.isCompleted }
+    val listTasks = remember(tasks, triage?.id) {
+        if (triage == null) tasks else tasks.filter { it.id != triage.id }.toImmutableList()
+    }
+    val toSortCount = tasks.count { it.bucket == null && !it.isCompleted }
+    val now = remember { Instant.now() }
+
+    // The bulk bar uses the corner the add button sits in, so the button steps aside while selecting.
+    val addButtonHidden = LocalAddButtonHidden.current
+    DisposableEffect(isSelectionMode) {
+        addButtonHidden.value = isSelectionMode
+        onDispose { addButtonHidden.value = false }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.surfaceBase),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            OSScreenActions(onSearch = { navigate(OS11Route.Search) }, onProfile = openProfileMenu)
+            OSLargeTitle(
+                title = "Inbox",
+                subtitle = toSortSubtitle(toSortCount),
+                trailing = {
+                    QuietActions(
+                        isSelectionMode = isSelectionMode,
+                        onToggleSelect = {
+                            if (isSelectionMode) viewModel.clearSelection() else viewModel.enterSelectionMode()
+                        },
+                        onSort = { openSheet = InboxSheet.SortFilter },
+                    )
                 },
-                onOpenSortFilter = { showSortFilterSheet = true },
             )
 
-            Spacer(modifier = Modifier.height(spacing.s3))
-
-            if (!isSelectionMode) {
-                InboxQuickAddBar(
-                    text = quickAddText,
-                    onTextChange = { quickAddText = it },
-                    onSave = {
-                        viewModel.createTask(quickAddText.trim())
-                        quickAddText = ""
-                    },
-                )
-                Spacer(modifier = Modifier.height(spacing.s3))
-            }
-
             ReorderableTaskList(
-                tasks = tasks,
+                tasks = listTasks,
                 onCompletedChange = { task, completed -> viewModel.toggleCompleted(task.id, completed) },
                 onClick = { task ->
-                    if (isSelectionMode) {
-                        viewModel.toggleSelect(task.id)
-                    } else {
-                        interactions.openDetail(task.id)
-                    }
+                    if (isSelectionMode) viewModel.toggleSelect(task.id) else interactions.openDetail(task.id)
                 },
                 onLongClick = { task -> interactions.openActions(task) },
                 onStarClick = { task -> viewModel.toggleStarred(task.id, task.isStarred) },
@@ -123,6 +138,44 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
                 emptyTitle = "Inbox Zero",
                 emptyDescription = "Capture everything on your mind. Move items to projects when ready.",
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = ListBottomSpace),
+                header = triage?.let { top ->
+                    {
+                        InboxTriageCard(
+                            task = top,
+                            capturedLabel = InboxFormat.capturedLabel(top.createdAt, now),
+                            routing = InboxRouting(
+                                onToday = { viewModel.scheduleForToday(top.id) },
+                                onAnytime = { viewModel.moveToBucket(top.id, "anytime") },
+                                onSomeday = { viewModel.moveToBucket(top.id, "someday") },
+                                onProject = { interactions.openMovePicker(listOf(top.id)) },
+                            ),
+                            onCompletedChange = { viewModel.toggleCompleted(top.id, it) },
+                            onOpen = { interactions.openDetail(top.id) },
+                            onLongClick = { interactions.openActions(top) },
+                        )
+                    }
+                },
+                footer = if (isSelectionMode) {
+                    null
+                } else {
+                    {
+                        OSInlineAddRow(
+                            value = newTaskText,
+                            onValueChange = { newTaskText = it },
+                            placeholder = "New task",
+                            addDescription = "Save task",
+                            icon = OSIcons.PlusCircle,
+                            accentPlaceholder = true,
+                            onAdd = {
+                                if (newTaskText.isNotBlank()) {
+                                    viewModel.createTask(newTaskText.trim())
+                                    newTaskText = ""
+                                }
+                            },
+                        )
+                    }
+                },
             )
         }
 
@@ -132,10 +185,10 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
                 totalCount = tasks.size,
                 onSelectAllToggle = { viewModel.toggleSelectAll(tasks.map { it.id }) },
                 onComplete = { viewModel.bulkComplete(true) },
-                onSetDate = { showBulkDatePicker = true },
+                onSetDate = { openSheet = InboxSheet.BulkDate },
                 onMove = { interactions.openMovePicker(selectedTaskIds.toList()) },
-                onTag = { showBulkTagPicker = true },
-                onPriority = { showBulkPriorityPicker = true },
+                onTag = { openSheet = InboxSheet.BulkTag },
+                onPriority = { openSheet = InboxSheet.BulkPriority },
                 onTrash = { viewModel.bulkTrash() },
                 onClose = { viewModel.clearSelection() },
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -149,141 +202,99 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
         supportsSelection = true,
     )
 
-    if (showBulkDatePicker) {
-        OSDatePickerSheet(
-            onDismissRequest = { showBulkDatePicker = false },
+    InboxSheets(
+        sheet = openSheet,
+        onClose = { openSheet = InboxSheet.None },
+        viewModel = viewModel,
+        allTags = allTags,
+        sortOption = sortOption,
+        filterOption = filterOption,
+    )
+}
+
+/** "5 to sort" with the count in the strong colour, or "Inbox zero". */
+@Composable
+private fun toSortSubtitle(count: Int): AnnotatedString {
+    val colors = OS11Theme.colors
+    val (number, words) = InboxFormat.toSortLabel(count)
+    return buildAnnotatedString {
+        if (number.isNotEmpty()) {
+            withStyle(SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.SemiBold)) { append(number) }
+        }
+        append(words)
+    }
+}
+
+/** Select and Sort: visible buttons for what the old header icons did. */
+@Composable
+private fun QuietActions(isSelectionMode: Boolean, onToggleSelect: () -> Unit, onSort: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        QuietAction(
+            label = if (isSelectionMode) "Done" else "Select",
+            description = if (isSelectionMode) "Exit selection mode" else "Multi-select mode",
+            onClick = onToggleSelect,
+        )
+        QuietAction(label = "Sort", description = "Sort and filter options", onClick = onSort)
+    }
+}
+
+@Composable
+private fun QuietAction(label: String, description: String, onClick: () -> Unit) {
+    val colors = OS11Theme.colors
+    val type = OS11Theme.type
+
+    Text(
+        text = label,
+        style = type.rowMeta.copy(color = colors.accentText, fontWeight = FontWeight.Medium),
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    )
+}
+
+@Composable
+private fun InboxSheets(
+    sheet: InboxSheet,
+    onClose: () -> Unit,
+    viewModel: TaskViewModel,
+    allTags: List<TagItem>,
+    sortOption: TaskSortOption,
+    filterOption: TaskFilterOption,
+) {
+    when (sheet) {
+        InboxSheet.None -> Unit
+        InboxSheet.BulkDate -> OSDatePickerSheet(
+            onDismissRequest = onClose,
             onDateSelected = { date, time ->
                 viewModel.bulkSetDueDate(date, time)
-                showBulkDatePicker = false
+                onClose()
             },
         )
-    }
-
-    if (showBulkPriorityPicker) {
-        OSPriorityPickerSheet(
+        InboxSheet.BulkPriority -> OSPriorityPickerSheet(
             selectedPriority = OSPriority.None,
             onPrioritySelected = { priority ->
                 viewModel.bulkSetPriority(priority.value)
-                showBulkPriorityPicker = false
+                onClose()
             },
-            onDismissRequest = { showBulkPriorityPicker = false },
+            onDismissRequest = onClose,
         )
-    }
-
-    if (showBulkTagPicker) {
-        TagPickerSheet(
+        InboxSheet.BulkTag -> TagPickerSheet(
             tags = allTags,
             selectedTagIds = emptySet(),
             onTagToggled = { tagId ->
                 viewModel.bulkAddTag(tagId)
-                showBulkTagPicker = false
+                onClose()
             },
             onCreateTag = { _, _ -> },
-            onDismissRequest = { showBulkTagPicker = false },
+            onDismissRequest = onClose,
         )
-    }
-
-    if (showSortFilterSheet) {
-        TaskSortFilterSheet(
+        InboxSheet.SortFilter -> TaskSortFilterSheet(
             selectedSort = sortOption,
             selectedFilter = filterOption,
             onSortSelected = { viewModel.setSort(it) },
             onFilterSelected = { viewModel.setFilter(it) },
-            onDismissRequest = { showSortFilterSheet = false },
+            onDismissRequest = onClose,
         )
-    }
-}
-
-@Composable
-private fun InboxHeaderRow(
-    taskCount: Int,
-    isSelectionMode: Boolean,
-    onToggleSelectionMode: () -> Unit,
-    onOpenSortFilter: () -> Unit,
-) {
-    val colors = OS11Theme.colors
-    val spacing = OS11Theme.spacing
-    val type = OS11Theme.type
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-        ) {
-            Text(
-                text = "Inbox",
-                style = type.viewTitle.copy(color = colors.textPrimary),
-            )
-            Text(
-                text = "($taskCount)",
-                style = type.subViewTitle.copy(color = colors.textTertiary),
-            )
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.s1),
-        ) {
-            OSIconButton(
-                onClick = onToggleSelectionMode,
-                contentDescription = if (isSelectionMode) "Exit selection mode" else "Multi-select mode",
-            ) {
-                val icon = if (isSelectionMode) {
-                    Icons.Outlined.CheckCircle
-                } else {
-                    Icons.AutoMirrored.Outlined.List
-                }
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (isSelectionMode) colors.accent else colors.textSecondary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-
-            OSIconButton(
-                onClick = onOpenSortFilter,
-                contentDescription = "Sort and filter options",
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Menu,
-                    contentDescription = null,
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun InboxQuickAddBar(text: String, onTextChange: (String) -> Unit, onSave: () -> Unit) {
-    val colors = OS11Theme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        OSTextField(
-            value = text,
-            onValueChange = onTextChange,
-            modifier = Modifier.weight(1f),
-            placeholder = "Add task to Inbox (press + to save)...",
-        )
-        OSIconButton(
-            onClick = {
-                if (text.isNotBlank()) onSave()
-            },
-            contentDescription = "Save task",
-        ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = null,
-                tint = colors.accent,
-            )
-        }
     }
 }

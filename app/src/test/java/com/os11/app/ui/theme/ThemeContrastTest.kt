@@ -108,6 +108,35 @@ class ThemeContrastTest {
     }
 
     @Test
+    fun `chips and secondary buttons are readable on their own surface`() {
+        for ((name, c) in palettes()) {
+            check(name, c.textPrimary, c.surfaceChip, 4.5f, "text on chip")
+            check(name, c.textSecondary, c.surfaceChip, 4.5f, "secondary text on chip")
+            check(name, c.accentText, c.surfaceChip, 4.5f, "accent text on chip")
+            check(name, c.textDisabled.copy(alpha = 1f), c.surfaceChip, 1.2f, "disabled text is visible at all")
+        }
+    }
+
+    @Test
+    fun `priority marks are readable text on the page and on rows`() {
+        for ((name, c) in palettes()) {
+            for (surface in listOf(c.surfaceBase, c.surfaceRaised, c.surfaceSelected.compositeOver(c.surfaceBase))) {
+                check(name, c.warning, surface, 4.5f, "medium mark on $surface")
+                check(name, c.priorityMarkHigh, surface, 4.5f, "high mark on $surface")
+                check(name, c.textOverdue, surface, 4.5f, "overdue date on $surface")
+                check(name, c.priorityCritical, surface, 4.5f, "critical mark on $surface")
+            }
+        }
+    }
+
+    @Test
+    fun `danger buttons carry readable text`() {
+        for ((name, c) in palettes()) {
+            check(name, os11ReadableOn(c.danger), c.danger, 4.5f, "text on the danger button")
+        }
+    }
+
+    @Test
     fun `all twelve tag colors have 3 to 1 on the page in both themes`() {
         for ((name, c) in palettes().take(2)) {
             for ((tagName, color) in c.tags.allNames.zip(c.tags.all)) {
@@ -137,6 +166,35 @@ class ThemeContrastTest {
         assertTrue(contrastRatio(onInk.accent, onInk.surfaceBase) >= 3f)
         assertTrue(onPaper.accent != pale)
         assertTrue(onInk.accent != navy)
+    }
+
+    @Test
+    fun `text and icons read on the board surfaces in both themes`() {
+        for ((name, c) in palettes()) {
+            // The search field only carries text; accent icons and text sit on the page and on cards.
+            check(name, c.textPrimary, c.surfaceField, 4.5f, "primary text on a field")
+            check(name, c.textSecondary, c.surfaceField, 4.5f, "secondary text on a field")
+            for (surface in listOf(c.surfaceGroup, c.surfaceCard)) {
+                check(name, c.textPrimary, surface, 4.5f, "primary text on $surface")
+                check(name, c.textSecondary, surface, 4.5f, "secondary text on $surface")
+                check(name, c.accent, surface, 3f, "accent icon on $surface")
+                check(name, c.accentText, surface, 4.5f, "accent text on $surface")
+            }
+            check(name, c.textSecondary, c.surfaceChip, 4.5f, "secondary text on a chip")
+        }
+    }
+
+    @Test
+    fun `area colours and their tint carry text on a card in both themes`() {
+        for ((name, c) in palettes()) {
+            val tint = if (c.isDark) 0.14f else 0.10f
+            for (area in c.areaColors) {
+                check(name, area, c.surfaceCard, 3f, "area colour $area on a card")
+                val header = area.copy(alpha = tint).compositeOver(c.surfaceCard)
+                check(name, c.textPrimary, header, 4.5f, "primary text on the $area header")
+                check(name, c.textSecondary, header, 4.5f, "secondary text on the $area header")
+            }
+        }
     }
 
     @Test

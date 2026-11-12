@@ -42,6 +42,8 @@ data class TaskUiModel(
     val estimatedMinutes: Int? = null,
     val scheduledStartMin: Int? = null,
     val scheduledDurationMin: Int? = null,
+    val createdAt: String? = null,
+    val areaColorIndex: Int? = null,
 ) {
     val hasSecondLine: Boolean
         get() = formattedDueDate != null ||

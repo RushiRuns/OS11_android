@@ -35,6 +35,8 @@ import com.os11.app.ui.components.OSButton
 import com.os11.app.ui.components.OSButtonVariant
 import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSListHeader
+import com.os11.app.ui.components.countText
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.theme.OS11Theme
 
@@ -43,19 +45,32 @@ import com.os11.app.ui.theme.OS11Theme
  * and 30-day retention policies.
  */
 @Composable
-fun TrashScreen(modifier: Modifier = Modifier, viewModel: TrashViewModel = hiltViewModel()) {
+fun TrashScreen(
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: TrashViewModel = hiltViewModel(),
+) {
     val colors = OS11Theme.colors
-    val spacing = OS11Theme.spacing
-    val type = OS11Theme.type
-    val radius = OS11Theme.radius
-
     val trashedTasks by viewModel.trashedTasks.collectAsStateWithLifecycle()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(spacing.s4),
+            .background(colors.surfaceBase),
     ) {
+        OSListHeader(title = "Trash", subtitle = countText(trashedTasks.size, "item"), onBack = onNavigateBack)
+        TrashBody(trashedTasks = trashedTasks, viewModel = viewModel)
+    }
+}
+
+@Composable
+private fun TrashBody(trashedTasks: List<TaskUiModel>, viewModel: TrashViewModel) {
+    val colors = OS11Theme.colors
+    val spacing = OS11Theme.spacing
+    val type = OS11Theme.type
+    val radius = OS11Theme.radius
+
+    Column(modifier = Modifier.fillMaxSize().padding(spacing.s4)) {
         // 30-Day Retention Notice Banner
         Row(
             modifier = Modifier
