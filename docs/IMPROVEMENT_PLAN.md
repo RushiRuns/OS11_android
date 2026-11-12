@@ -1101,10 +1101,20 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       migration runs) not checked**: a video app was in front, so I did not launch it. **Still to do for it:** the writer
       that applies a remote edit to a tombstoned row; presence clocks for the link tables (`task_tags`, `task_dependencies` have no field, so a re-add
       cannot beat a tombstone).
-- [ ] Still to do in S1, in order: the data model above; `SyncFrame` types and `SyncTransport` + `FakeTransport`; `OutboxStore` drain, batching, ack and retry; the Room-backed
-      `ApplyRemoteWriter` (it must follow `RemoteApply`, and tombstones must keep the row data); `sync_pending` and cycle
-      checks; the 24-hour skew quarantine in the engine; conflict log and its debug viewer; tag-name collision merge;
-      post-apply side effects; then `tools/mock-desktop/`. The Android side of S1 does not wait for the desktop; going live does.
+- [x] **Session engine, 2026-11-12:** `SyncFrame` types and `SyncCodec` (JSON with a `t` field: hello, hello_ack, changes,
+      ack, resync_request, error, ping, pong, bye), `SyncPeerStore` (the port to a device's data) and `SyncSession`, a pure
+      state machine (frames in, frames out; `start`, `receive`, `retry`, `poll`): version and peer check, batches of at most
+      200 items and 256 KB, one in flight, advance only on the ack, duplicates and old batches acked and never applied,
+      resume from the cursors. Tested with `SimPeerStore` and a `Link` that drops, duplicates, reorders and cuts the
+      connection mid-batch while both devices keep writing: 2,000 seeds at 25 % drop and 20 % duplicates, plus 500 clean
+      ones, all converge; frames travel as JSON text. The coroutine `SyncTransport` interface is not written: it is the thin
+      wrapper S2 puts around the session (the domain module has no coroutines).
+- [ ] Still to do in S1, in order: the Room-backed `SyncPeerStore` (outbox read from `sync_queue`, cursors in
+      `sync_peer_state`, acks) and `ApplyRemoteWriter` (it must follow `RemoteApply`, rebuild tombstoned rows from the
+      snapshot, and apply a batch and its cursor in one transaction); presence clocks for `task_tags` and
+      `task_dependencies`; `sync_pending` and cycle checks; the 24-hour skew quarantine; conflict log and its debug viewer;
+      tag-name collision merge; full resync (`resync_request`); post-apply side effects; a convergence test over the real
+      Room writer; then `tools/mock-desktop/`. The Android side of S1 does not wait for the desktop; going live does.
 
 ---
 

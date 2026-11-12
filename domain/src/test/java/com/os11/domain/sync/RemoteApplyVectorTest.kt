@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:max-line-length", "MaxLineLength")
+
 package com.os11.domain.sync
 
 import com.os11.domain.logic.sync.ApplyPlan
