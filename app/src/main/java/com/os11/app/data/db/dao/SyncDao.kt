@@ -20,6 +20,9 @@ internal interface SyncQueueDao {
     @Query("SELECT * FROM sync_queue ORDER BY seq ASC LIMIT :limit")
     suspend fun getNextBatch(limit: Int): List<SyncQueueEntity>
 
+    @Query("SELECT * FROM sync_queue WHERE seq > :afterSeq ORDER BY seq ASC LIMIT :limit")
+    suspend fun getAfter(afterSeq: Long, limit: Int): List<SyncQueueEntity>
+
     @Query("DELETE FROM sync_queue WHERE seq <= :seq")
     suspend fun deleteSeqLessThanOrEqual(seq: Long)
 

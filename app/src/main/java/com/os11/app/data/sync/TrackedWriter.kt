@@ -1,7 +1,5 @@
 package com.os11.app.data.sync
 
-import androidx.room.immediateTransaction
-import androidx.room.useWriterConnection
 import com.os11.app.data.db.OS11Database
 import com.os11.app.data.db.entities.AreaEntity
 import com.os11.app.data.db.entities.AttachmentEntity
@@ -186,7 +184,7 @@ class TrackedWriter(
             val reminders = db.reminderDao().getByTask(taskId)
             for (reminder in reminders) {
                 writeTombstone("reminders", reminder.id, tickHlc, nowIso, SyncedFields.reminder(reminder))
-                enqueueOutbox("reminders", reminder.id, Operation.DELETE, "{}")
+                enqueueOutbox("reminders", reminder.id, Operation.DELETE, deletePayload(tickHlc))
                 db.reminderDao().deleteById(reminder.id)
             }
 
@@ -194,13 +192,13 @@ class TrackedWriter(
             val attachments = db.attachmentDao().getByTask(taskId)
             for (att in attachments) {
                 writeTombstone("attachments", att.id, tickHlc, nowIso, SyncedFields.attachment(att))
-                enqueueOutbox("attachments", att.id, Operation.DELETE, "{}")
+                enqueueOutbox("attachments", att.id, Operation.DELETE, deletePayload(tickHlc))
                 db.attachmentDao().deleteById(att.id)
             }
 
             // Task tombstone, with the task's data (ADR-A18)
             writeTombstone("tasks", taskId, tickHlc, nowIso, db.taskDao().getById(taskId)?.let(SyncedFields::task))
-            enqueueOutbox("tasks", taskId, Operation.DELETE, "{}")
+            enqueueOutbox("tasks", taskId, Operation.DELETE, deletePayload(tickHlc))
             db.taskDao().deleteById(taskId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
 
@@ -248,7 +246,7 @@ class TrackedWriter(
             val tickHlc = hlcClock.tick()
             val nowIso = clock.nowIso()
             writeTombstone("areas", areaId, tickHlc, nowIso, db.areaDao().getById(areaId)?.let(SyncedFields::area))
-            enqueueOutbox("areas", areaId, Operation.DELETE, "{}")
+            enqueueOutbox("areas", areaId, Operation.DELETE, deletePayload(tickHlc))
             db.areaDao().deleteById(areaId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
             pruneOutboxIfNeeded()
@@ -284,7 +282,7 @@ class TrackedWriter(
                 nowIso,
                 db.projectDao().getById(projectId)?.let(SyncedFields::project),
             )
-            enqueueOutbox("projects", projectId, Operation.DELETE, "{}")
+            enqueueOutbox("projects", projectId, Operation.DELETE, deletePayload(tickHlc))
             db.projectDao().deleteById(projectId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
             pruneOutboxIfNeeded()
@@ -320,7 +318,7 @@ class TrackedWriter(
                 nowIso,
                 db.sectionDao().getById(sectionId)?.let(SyncedFields::section),
             )
-            enqueueOutbox("sections", sectionId, Operation.DELETE, "{}")
+            enqueueOutbox("sections", sectionId, Operation.DELETE, deletePayload(tickHlc))
             db.sectionDao().deleteById(sectionId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
             pruneOutboxIfNeeded()
@@ -352,7 +350,7 @@ class TrackedWriter(
             val tickHlc = hlcClock.tick()
             val nowIso = clock.nowIso()
             writeTombstone("tags", tagId, tickHlc, nowIso, db.tagDao().getById(tagId)?.let(SyncedFields::tag))
-            enqueueOutbox("tags", tagId, Operation.DELETE, "{}")
+            enqueueOutbox("tags", tagId, Operation.DELETE, deletePayload(tickHlc))
             db.tagDao().deleteById(tagId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
             pruneOutboxIfNeeded()
@@ -365,7 +363,7 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             db.taskTagDao().upsert(TaskTagEntity(taskId, tagId))
-            enqueueOutbox("task_tags", compositeKey, Operation.UPSERT, "{}")
+            writePresence("task_tags", compositeKey, tickHlc)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
             pruneOutboxIfNeeded()
         }
@@ -378,7 +376,7 @@ class TrackedWriter(
             val tickHlc = hlcClock.tick()
             val nowIso = clock.nowIso()
             writeTombstone("task_tags", compositeKey, tickHlc, nowIso, emptyMap())
-            enqueueOutbox("task_tags", compositeKey, Operation.DELETE, "{}")
+            enqueueOutbox("task_tags", compositeKey, Operation.DELETE, deletePayload(tickHlc))
             db.taskTagDao().delete(taskId, tagId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
             pruneOutboxIfNeeded()
@@ -391,7 +389,7 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             db.taskDependencyDao().upsert(TaskDependencyEntity(taskId, dependsOnId))
-            enqueueOutbox("task_dependencies", compositeKey, Operation.UPSERT, "{}")
+            writePresence("task_dependencies", compositeKey, tickHlc)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
             pruneOutboxIfNeeded()
         }
@@ -404,7 +402,7 @@ class TrackedWriter(
             val tickHlc = hlcClock.tick()
             val nowIso = clock.nowIso()
             writeTombstone("task_dependencies", compositeKey, tickHlc, nowIso, emptyMap())
-            enqueueOutbox("task_dependencies", compositeKey, Operation.DELETE, "{}")
+            enqueueOutbox("task_dependencies", compositeKey, Operation.DELETE, deletePayload(tickHlc))
             db.taskDependencyDao().delete(taskId, dependsOnId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
             pruneOutboxIfNeeded()
@@ -440,7 +438,7 @@ class TrackedWriter(
                 nowIso,
                 db.milestoneDao().getById(milestoneId)?.let(SyncedFields::milestone),
             )
-            enqueueOutbox("milestones", milestoneId, Operation.DELETE, "{}")
+            enqueueOutbox("milestones", milestoneId, Operation.DELETE, deletePayload(tickHlc))
             db.milestoneDao().deleteById(milestoneId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
             pruneOutboxIfNeeded()
@@ -478,7 +476,7 @@ class TrackedWriter(
                 nowIso,
                 db.reminderDao().getById(reminderId)?.let(SyncedFields::reminder),
             )
-            enqueueOutbox("reminders", reminderId, Operation.DELETE, "{}")
+            enqueueOutbox("reminders", reminderId, Operation.DELETE, deletePayload(tickHlc))
             db.reminderDao().deleteById(reminderId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
             pruneOutboxIfNeeded()
@@ -516,7 +514,7 @@ class TrackedWriter(
                 nowIso,
                 db.attachmentDao().getById(attachmentId)?.let(SyncedFields::attachment),
             )
-            enqueueOutbox("attachments", attachmentId, Operation.DELETE, "{}")
+            enqueueOutbox("attachments", attachmentId, Operation.DELETE, deletePayload(tickHlc))
             db.attachmentDao().deleteById(attachmentId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
             pruneOutboxIfNeeded()
@@ -650,15 +648,20 @@ class TrackedWriter(
      * (which calls beginTransaction() and needs a SupportSQLiteOpenHelper) throws IllegalStateException.
      * DAO calls made inside [block] join this transaction because they share the coroutine's connection.
      */
-    private suspend fun <R> inTransaction(block: suspend () -> R): R {
-        val result = db.useWriterConnection { transactor ->
-            transactor.immediateTransaction { block() }
-        }
-        // useWriterConnection does not tell Room's invalidation tracker that tables changed, so every live query
-        // (every list on screen) would keep showing the old rows. Refresh once the transaction has committed.
-        db.invalidationTracker.refreshAsync()
-        return result
+    private suspend fun <R> inTransaction(block: suspend () -> R): R = db.inWriteTransaction(block)
+
+    /**
+     * A link between two rows has one field, "present", so that it has a clock like everything else: a re-add after a
+     * delete on the other device beats the tombstone only if it carries a newer clock (ADR-A18).
+     */
+    private suspend fun writePresence(entity: String, key: String, hlc: Hlc) {
+        db.syncFieldClockDao().upsert(SyncFieldClockEntity(entity, key, "present", hlc.raw))
+        val payload = SyncedFields.PRESENT.mapValues { FieldWrite(it.value, hlc.raw) }
+        enqueueOutbox(entity, key, Operation.UPSERT, json.encodeToString(payload))
     }
+
+    /** What a delete puts in the outbox: its clock, which the peer needs to compare with its own writes. */
+    private fun deletePayload(hlc: Hlc): String = JsonObject(mapOf("delete_hlc" to JsonPrimitive(hlc.raw))).toString()
 
     private suspend fun enqueueOutbox(entity: String, entityId: String, operation: Operation, payload: String) {
         db.syncQueueDao().enqueue(

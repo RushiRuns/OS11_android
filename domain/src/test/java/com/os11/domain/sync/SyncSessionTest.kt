@@ -20,6 +20,10 @@ import kotlin.random.Random
 class SyncSessionTest {
     private fun device(name: String) = SimDevice(name, TestClock(1_760_000_000_000L))
 
+    private fun SyncSession.receiveNow(f: com.os11.domain.logic.sync.SyncFrame) = runSuspend { receive(f) }
+
+    private fun SyncSession.retryNow() = runSuspend { retry() }
+
     private fun title(v: String) = mapOf("title" to JsonPrimitive(v))
 
     private fun link(a: SimDevice, b: SimDevice) = Link(SimPeerStore(a), SimPeerStore(b), Random(1))
@@ -102,11 +106,11 @@ class SyncSessionTest {
         val storeA = SimPeerStore(a)
         val sender = SyncSession(storeA, "bbbb0002", maxBatchItems = 4)
 
-        val first = sender.receive(Hello("bbbb0002", 1, 1, 0)).filterIsInstance<Changes>().single()
+        val first = sender.receiveNow(Hello("bbbb0002", 1, 1, 0)).filterIsInstance<Changes>().single()
         assertEquals(4, first.items.size)
 
         val tiny = SyncSession(storeA, "bbbb0002", maxBatchBytes = 1)
-        val one = tiny.receive(Hello("bbbb0002", 1, 1, 0)).filterIsInstance<Changes>().single()
+        val one = tiny.receiveNow(Hello("bbbb0002", 1, 1, 0)).filterIsInstance<Changes>().single()
         assertEquals("an oversized item still goes, alone", 1, one.items.size)
     }
 
@@ -116,17 +120,17 @@ class SyncSessionTest {
         val storeA = SimPeerStore(a)
         val session = SyncSession(storeA, "bbbb0002")
 
-        val answer = session.receive(Hello("bbbb0002", 1, 2, 0))
+        val answer = session.receiveNow(Hello("bbbb0002", 1, 2, 0))
 
         assertEquals("version_mismatch", (answer.single() as ErrorFrame).code)
         assertEquals(SyncSession.State.REFUSED, session.state)
-        assertTrue(session.receive(Changes("x", 1, 1, emptyList())).isEmpty())
+        assertTrue(session.receiveNow(Changes("x", 1, 1, emptyList())).isEmpty())
     }
 
     @Test
     fun `a frame from the wrong device is refused`() {
         val session = SyncSession(SimPeerStore(device("aaaa0001")), "bbbb0002")
-        assertEquals("unknown_peer", (session.receive(Hello("cccc0003", 1, 1, 0)).single() as ErrorFrame).code)
+        assertEquals("unknown_peer", (session.receiveNow(Hello("cccc0003", 1, 1, 0)).single() as ErrorFrame).code)
     }
 
     @Test
@@ -134,11 +138,11 @@ class SyncSessionTest {
         val a = device("aaaa0001")
         repeat(3) { a.upsert("tasks", "t$it", title("x")) }
         val session = SyncSession(SimPeerStore(a), "bbbb0002", maxBatchItems = 1)
-        val first = session.receive(Hello("bbbb0002", 1, 1, 0)).filterIsInstance<Changes>().single()
+        val first = session.receiveNow(Hello("bbbb0002", 1, 1, 0)).filterIsInstance<Changes>().single()
 
-        assertTrue(session.receive(Ack("some-old-batch", 99)).isEmpty())
-        assertFalse(session.isIdle)
-        val second = session.receive(Ack(first.batchId, first.toSeq)).filterIsInstance<Changes>().single()
+        assertTrue(session.receiveNow(Ack("some-old-batch", 99)).isEmpty())
+        assertFalse(runSuspend { session.isIdle() })
+        val second = session.receiveNow(Ack(first.batchId, first.toSeq)).filterIsInstance<Changes>().single()
         assertEquals(2L, second.fromSeq)
     }
 
@@ -147,8 +151,8 @@ class SyncSessionTest {
         val a = device("aaaa0001")
         a.upsert("tasks", "t1", title("x"))
         val session = SyncSession(SimPeerStore(a), "bbbb0002")
-        val sent = session.receive(Hello("bbbb0002", 1, 1, 0)).filterIsInstance<Changes>().single()
+        val sent = session.receiveNow(Hello("bbbb0002", 1, 1, 0)).filterIsInstance<Changes>().single()
 
-        assertEquals(sent, session.retry().single())
+        assertEquals(sent, session.retryNow().single())
     }
 }

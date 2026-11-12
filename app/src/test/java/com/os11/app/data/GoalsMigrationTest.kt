@@ -255,7 +255,7 @@ class GoalsMigrationTest {
         room = built
         val db = built.openHelper.writableDatabase
 
-        assertEquals("5", db.one("PRAGMA user_version"))
+        assertEquals("6", db.one("PRAGMA user_version"))
         assertEquals("4", db.one("SELECT COUNT(*) FROM objectives"))
         // the DAO reads what the migration wrote
         assertEquals(4, kotlinx.coroutines.runBlocking { built.okrDao().getObjectives().size })

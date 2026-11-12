@@ -137,7 +137,7 @@ class TombstoneSnapshotMigrationTest {
     }
 
     @Test
-    fun opening_through_room_upgrades_a_version_4_database_to_version_5() {
+    fun opening_through_room_upgrades_a_version_4_database_to_the_current_version() {
         createVersion4 { db ->
             db.execSQL(
                 "INSERT INTO sync_tombstone (entity, entity_id, hlc, deleted_at) VALUES ('tasks', 't1', 'h', 'd')",
@@ -151,7 +151,7 @@ class TombstoneSnapshotMigrationTest {
         room = built
         val db = built.openHelper.writableDatabase
 
-        assertEquals("5", db.one("PRAGMA user_version"))
+        assertEquals("6", db.one("PRAGMA user_version"))
         val tombstone = kotlinx.coroutines.runBlocking { built.syncTombstoneDao().getTombstone("tasks", "t1") }
         assertEquals("h", tombstone?.hlc)
         assertNull(tombstone?.snapshot)

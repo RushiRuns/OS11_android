@@ -92,8 +92,8 @@ class SyncFaultConvergenceTest {
             link.poll()
         }
 
-        assertEquals(b.outbox.size.toLong(), link.a.cursorFrom("bbbb0002"))
-        assertEquals(a.outbox.size.toLong(), link.b.cursorFrom("aaaa0001"))
+        assertEquals(b.outbox.size.toLong(), runSuspend { link.a.cursorFrom("bbbb0002") })
+        assertEquals(a.outbox.size.toLong(), runSuspend { link.b.cursorFrom("aaaa0001") })
         assertTrue(link.bothIdle)
     }
 }

@@ -98,6 +98,9 @@ data class SyncPeerStateEntity(
     val peerDeviceId: String,
     @ColumnInfo(name = "last_sent_seq", defaultValue = "0")
     val lastSentSeq: Long = 0,
+    /** The highest sequence number of the peer's outbox that was applied here (the cursor in `hello`). */
+    @ColumnInfo(name = "last_received_seq", defaultValue = "0")
+    val lastReceivedSeq: Long = 0,
     @ColumnInfo(name = "last_received_hlc")
     val lastReceivedHlc: String? = null,
     @ColumnInfo(name = "last_synced_at")

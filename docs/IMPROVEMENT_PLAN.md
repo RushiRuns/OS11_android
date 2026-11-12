@@ -1097,10 +1097,10 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       not be read on the device (the perf build is not debuggable); the unit tests check it. **Real phone, 2026-11-12 16:35
       (owner: "Yes, upgrade it"):** the release build with database version 5 (built from the uncommitted `feat/sync`
       tree; package `com.os11.app`, versionCode 1, same debug certificate `797e8bea...`, the APK holds the version 5
-      schema) was installed in place with `adb install -r`, first install time unchanged. **First launch (where the 4 to 5
-      migration runs) not checked**: a video app was in front, so I did not launch it. **Still to do for it:** the writer
-      that applies a remote edit to a tombstoned row; presence clocks for the link tables (`task_tags`, `task_dependencies` have no field, so a re-add
-      cannot beat a tombstone).
+      schema) was installed in place with `adb install -r`, first install time unchanged. First launch (where the 4 to 5
+      migration runs) was not checked by me (a video app was in front), but the owner then used the app on it and
+      confirmed it works ("the app works completely fine"), so the migration ran on the real data. The writer for remote
+      edits and the presence clocks for the link tables are built, below.
 - [x] **Session engine, 2026-11-12:** `SyncFrame` types and `SyncCodec` (JSON with a `t` field: hello, hello_ack, changes,
       ack, resync_request, error, ping, pong, bye), `SyncPeerStore` (the port to a device's data) and `SyncSession`, a pure
       state machine (frames in, frames out; `start`, `receive`, `retry`, `poll`): version and peer check, batches of at most
@@ -1109,12 +1109,29 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       connection mid-batch while both devices keep writing: 2,000 seeds at 25 % drop and 20 % duplicates, plus 500 clean
       ones, all converge; frames travel as JSON text. The coroutine `SyncTransport` interface is not written: it is the thin
       wrapper S2 puts around the session (the domain module has no coroutines).
-- [ ] Still to do in S1, in order: the Room-backed `SyncPeerStore` (outbox read from `sync_queue`, cursors in
-      `sync_peer_state`, acks) and `ApplyRemoteWriter` (it must follow `RemoteApply`, rebuild tombstoned rows from the
-      snapshot, and apply a batch and its cursor in one transaction); presence clocks for `task_tags` and
-      `task_dependencies`; `sync_pending` and cycle checks; the 24-hour skew quarantine; conflict log and its debug viewer;
-      tag-name collision merge; full resync (`resync_request`); post-apply side effects; a convergence test over the real
-      Room writer; then `tools/mock-desktop/`. The Android side of S1 does not wait for the desktop; going live does.
+- [x] **Room-backed sync layer, built 2026-11-12 (owner: "Yes, build them"), uncommitted:** database version 6
+      (`MIGRATION_5_6` adds `sync_peer_state.last_received_seq`, the cursor in `hello`). `RoomSyncPeerStore` implements the
+      session's store port on the real tables (outbox read from `sync_queue` by `seq`, cursors in `sync_peer_state`, a
+      batch and its cursor applied in one write transaction). `ApplyRemoteWriter` follows `RemoteApply` on real tables:
+      folds the peer's clock into the local one, rebuilds a deleted row from its snapshot when a newer edit arrives
+      (ADR-A18), keeps absorbing writes into the snapshot while a row stays hidden, removes a task's reminders and
+      attachments with it (their data goes to their own tombstones), parks a change whose parent row is missing in
+      `sync_pending` and retries it when the parent arrives, and writes nothing to the outbox. `RemoteEntities` has one
+      adapter per synced table (workspaces as a reference only); `SyncedFieldWriters` is the reverse of `SyncedFields`
+      (unknown fields ignored); `SyncedFields` now covers every synced column of areas, projects, sections, tags,
+      milestones, reminders and attachments (milestones and projects were missing fields). Link tables
+      (`task_tags`, `task_dependencies`) have a `present` field with a clock, and every delete's outbox payload carries
+      `delete_hlc`. `SyncSession` and its store port became `suspend`. Tests: `ApplyRemoteWriterTest` (9),
+      `RoomSyncConvergenceTest` (25 seeds x 30 random creates, edits and deletes over two real databases, two sessions in
+      between and at the end: all converge), `PeerCursorMigrationTest` (4, from the exported `5.json`), plus the existing
+      suites. Whole app suite 475 tests green; domain tests and Detekt green; app Detekt still the 12 old findings.
+      **Not yet done:** the perf copy and the real phone are still on version 5 (the upgrade to 6 needs the phone and the
+      owner's yes).
+- [ ] Still to do in S1, in order: `sync_pending` age-out (14 days) and cycle checks on dependencies and sub-tasks; the
+      24-hour skew quarantine; conflict log and its debug viewer; tag-name collision merge; full resync
+      (`resync_request`); post-apply side effects (reminders re-armed, widgets, search index); the tombstone purge rule
+      (90 days and every peer acknowledged); then `tools/mock-desktop/`. The Android side of S1 does not wait for the
+      desktop; going live does.
 
 ---
 

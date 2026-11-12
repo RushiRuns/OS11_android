@@ -5,27 +5,28 @@ package com.os11.domain.logic.sync
  * `sync_queue`
  * and `sync_peer_state` and applies changes through the remote writer; a test implementation sits on a
  * simulated device.
- * Every method is a short local operation (no network).
+ * Every method is a short local operation (no network); they are `suspend` because the Room-backed one reads and writes
+ * the database.
  */
 interface SyncPeerStore {
     /** This device's id (the 8-hex suffix of its HLCs comes from it). */
     val deviceId: String
 
     /** Own outbox entries with a sequence number above [afterSeq], ascending, at most [limit]. */
-    fun outboxAfter(afterSeq: Long, limit: Int): List<SyncItem>
+    suspend fun outboxAfter(afterSeq: Long, limit: Int): List<SyncItem>
 
     /** The highest sequence number of [peerId]'s outbox that this device has applied (0 if none). */
-    fun cursorFrom(peerId: String): Long
+    suspend fun cursorFrom(peerId: String): Long
 
     /**
      * Applies [items] from [peerId] (ascending, all above the cursor) and moves the cursor to
      * [throughSeq], as one unit:
      * after a crash either both happened or neither did. Applying a change twice must change nothing.
      */
-    fun applyFromPeer(peerId: String, items: List<SyncItem>, throughSeq: Long)
+    suspend fun applyFromPeer(peerId: String, items: List<SyncItem>, throughSeq: Long)
 
     /** [peerId] confirmed everything up to [seq] of the own outbox. */
-    fun recordAcked(peerId: String, seq: Long)
+    suspend fun recordAcked(peerId: String, seq: Long)
 }
 
 /**
@@ -67,26 +68,26 @@ class SyncSession(
     private var inFlight: Changes? = null
 
     /** True when the handshake is done, nothing is waiting for an ack and the own outbox has nothing more to send. */
-    val isIdle: Boolean
-        get() = state == State.SYNCING && inFlight == null && store.outboxAfter(ackedUpTo, 1).isEmpty()
+    suspend fun isIdle(): Boolean =
+        state == State.SYNCING && inFlight == null && store.outboxAfter(ackedUpTo, 1).isEmpty()
 
     /** The initiating side's first frames. */
-    fun start(): List<SyncFrame> {
+    suspend fun start(): List<SyncFrame> {
         state = State.HANDSHAKING
         return listOf(hello())
     }
 
     /** Called by a timer while an answer is overdue: sends the unanswered frame again. */
-    fun retry(): List<SyncFrame> = when (state) {
+    suspend fun retry(): List<SyncFrame> = when (state) {
         State.HANDSHAKING -> listOf(hello())
         State.SYNCING -> inFlight?.let { listOf(it) } ?: nextBatch()
         else -> emptyList()
     }
 
     /** Called after a local write (or any time): sends the next batch if none is in flight. */
-    fun poll(): List<SyncFrame> = if (state == State.SYNCING) nextBatch() else emptyList()
+    suspend fun poll(): List<SyncFrame> = if (state == State.SYNCING) nextBatch() else emptyList()
 
-    fun receive(frame: SyncFrame): List<SyncFrame> = when (frame) {
+    suspend fun receive(frame: SyncFrame): List<SyncFrame> = when (frame) {
         is Hello -> onHello(frame)
         is HelloAck -> onHelloAck(frame)
         is Changes -> if (state == State.SYNCING) onChanges(frame) else emptyList()
@@ -98,7 +99,7 @@ class SyncSession(
         Bye -> close(State.CLOSED)
     }
 
-    private fun hello() = Hello(store.deviceId, protocolVersion, syncSchemaVersion, store.cursorFrom(peerId))
+    private suspend fun hello() = Hello(store.deviceId, protocolVersion, syncSchemaVersion, store.cursorFrom(peerId))
 
     private fun refusal(code: String, message: String): List<SyncFrame> {
         state = State.REFUSED
@@ -119,7 +120,7 @@ class SyncSession(
         else -> null
     }
 
-    private fun onHello(hello: Hello): List<SyncFrame> {
+    private suspend fun onHello(hello: Hello): List<SyncFrame> {
         check(hello.deviceId, hello.protocolVersion, hello.syncSchemaVersion)?.let { return it }
         // A repeated Hello (the answer was lost) is answered again without moving the send position backwards.
         if (state != State.SYNCING) ackedUpTo = hello.cursor
@@ -128,7 +129,7 @@ class SyncSession(
         return listOf<SyncFrame>(ack) + (inFlight?.let { listOf(it) } ?: nextBatch())
     }
 
-    private fun onHelloAck(ack: HelloAck): List<SyncFrame> {
+    private suspend fun onHelloAck(ack: HelloAck): List<SyncFrame> {
         if (state != State.HANDSHAKING) return emptyList()
         check(ack.deviceId, ack.protocolVersion, ack.syncSchemaVersion)?.let { return it }
         ackedUpTo = ack.cursor
@@ -136,14 +137,14 @@ class SyncSession(
         return nextBatch()
     }
 
-    private fun onChanges(batch: Changes): List<SyncFrame> {
+    private suspend fun onChanges(batch: Changes): List<SyncFrame> {
         val cursor = store.cursorFrom(peerId)
         val fresh = batch.items.filter { it.seq > cursor }.sortedBy { it.seq }
         if (fresh.isNotEmpty()) store.applyFromPeer(peerId, fresh, maxOf(batch.toSeq, fresh.last().seq))
         return listOf(Ack(batch.batchId, batch.toSeq))
     }
 
-    private fun onAck(ack: Ack): List<SyncFrame> {
+    private suspend fun onAck(ack: Ack): List<SyncFrame> {
         val sent = inFlight ?: return emptyList()
         if (sent.batchId != ack.batchId) return emptyList() // an ack for an older batch
         ackedUpTo = maxOf(ackedUpTo, sent.toSeq)
@@ -152,7 +153,7 @@ class SyncSession(
         return nextBatch()
     }
 
-    private fun nextBatch(): List<SyncFrame> {
+    private suspend fun nextBatch(): List<SyncFrame> {
         if (state != State.SYNCING || inFlight != null) return emptyList()
         val candidates = store.outboxAfter(ackedUpTo, maxBatchItems)
         if (candidates.isEmpty()) return emptyList()

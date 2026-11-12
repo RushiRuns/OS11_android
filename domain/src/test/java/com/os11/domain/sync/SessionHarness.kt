@@ -17,18 +17,18 @@ class SimPeerStore(val device: SimDevice) : SyncPeerStore {
 
     override val deviceId: String get() = device.name
 
-    override fun outboxAfter(afterSeq: Long, limit: Int): List<SyncItem> =
+    override suspend fun outboxAfter(afterSeq: Long, limit: Int): List<SyncItem> =
         device.outbox.withIndex().filter { it.index + 1 > afterSeq }.take(limit).map { SyncItem(it.index + 1L, it.value) }
 
-    override fun cursorFrom(peerId: String): Long = cursors[peerId] ?: 0
+    override suspend fun cursorFrom(peerId: String): Long = cursors[peerId] ?: 0
 
-    override fun applyFromPeer(peerId: String, items: List<SyncItem>, throughSeq: Long) {
+    override suspend fun applyFromPeer(peerId: String, items: List<SyncItem>, throughSeq: Long) {
         applyCalls++
         items.forEach { device.apply(it.change) }
         cursors[peerId] = maxOf(cursorFrom(peerId), throughSeq)
     }
 
-    override fun recordAcked(peerId: String, seq: Long) {
+    override suspend fun recordAcked(peerId: String, seq: Long) {
         acked[peerId] = maxOf(acked[peerId] ?: 0, seq)
     }
 }
@@ -56,7 +56,7 @@ class Link(
         toB.clear()
         sessionA = SyncSession(a, b.deviceId)
         sessionB = SyncSession(b, a.deviceId)
-        send(toB, sessionA.start())
+        send(toB, runSuspend { sessionA.start() })
     }
 
     private fun send(queue: MutableList<String>, frames: List<SyncFrame>) {
@@ -73,21 +73,21 @@ class Link(
         if (random.nextInt(100) < dropPercent) return
         framesDelivered++
         val frame = SyncCodec.decode(text)
-        if (toSideA) send(toB, sessionA.receive(frame)) else send(toA, sessionB.receive(frame))
+        if (toSideA) send(toB, runSuspend { sessionA.receive(frame) }) else send(toA, runSuspend { sessionB.receive(frame) })
     }
 
     /** A timer firing on both sides, and a poll as after a local write. */
     fun timers() {
-        send(toB, sessionA.retry())
-        send(toA, sessionB.retry())
+        send(toB, runSuspend { sessionA.retry() })
+        send(toA, runSuspend { sessionB.retry() })
     }
 
     fun poll() {
-        send(toB, sessionA.poll())
-        send(toA, sessionB.poll())
+        send(toB, runSuspend { sessionA.poll() })
+        send(toA, runSuspend { sessionB.poll() })
     }
 
     val quiet: Boolean get() = toA.isEmpty() && toB.isEmpty()
 
-    val bothIdle: Boolean get() = sessionA.isIdle && sessionB.isIdle
+    val bothIdle: Boolean get() = runSuspend { sessionA.isIdle() && sessionB.isIdle() }
 }

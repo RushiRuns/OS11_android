@@ -207,5 +207,14 @@ val MIGRATION_4_5: Migration = migration(4, 5) {
     listOf(MigrationStep.AddColumn("sync_tombstone", "snapshot", "TEXT"))
 }
 
+/**
+ * Migration 5 -> 6: `sync_peer_state.last_received_seq`, the cursor of what was applied from a peer's outbox (sync
+ * session `hello`). Existing rows start at 0: nothing was ever received, because no session has run.
+ */
+val MIGRATION_5_6: Migration = migration(5, 6) {
+    listOf(MigrationStep.AddColumn("sync_peer_state", "last_received_seq", "INTEGER NOT NULL DEFAULT 0"))
+}
+
 /** Every migration, in one place so the two database builders (and tests) cannot drift apart. */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+val ALL_MIGRATIONS: Array<Migration> =
+    arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)

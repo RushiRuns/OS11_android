@@ -771,10 +771,13 @@ CREATE TABLE sync_local_state (
   last_hlc TEXT NOT NULL
 );
 
--- Per-peer cursors.
+-- Per-peer cursors. `last_sent_seq`: the highest `sync_queue.seq` the peer confirmed. `last_received_seq`: the highest
+-- seq of the peer's outbox applied here (database version 6); it is what a session sends in `hello`, and it moves in
+-- the same transaction as the changes it covers.
 CREATE TABLE sync_peer_state (
   peer_device_id   TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
   last_sent_seq    INTEGER NOT NULL DEFAULT 0,
+  last_received_seq INTEGER NOT NULL DEFAULT 0,
   last_received_hlc TEXT,
   last_synced_at   TEXT
 );

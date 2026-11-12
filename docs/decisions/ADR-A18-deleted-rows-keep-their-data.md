@@ -51,12 +51,19 @@ deleted. The notes are gone on B and kept on A, and nothing ever brings them bac
   keeps come from one function per entity, so they cannot drift apart. `sync_field_clock` rows were never removed on
   delete and stay. Old tombstones keep a NULL snapshot. **`sync_schema_version` is not bumped:** sync has never shipped,
   so no peer speaks an earlier version; this rule is part of version 1.
-- **Not built yet:** the writer that applies a remote edit to a tombstoned row (it rebuilds the row from the snapshot and
-  then applies the winning groups, per `RemoteApply`); and purge, which removes the snapshot with the tombstone (the
-  existing `SyncTombstoneDao.deleteOlderThan` already deletes the whole row, snapshot included).
-- Found while building: the rows that are links between two others (`task_tags`, `task_dependencies`) are written with
-  an empty payload and so have no clock; a remote re-add after a delete cannot beat their tombstone under
-  `RemoteApply`. They need a presence field with a clock. Open item for S1.
+- **Built 2026-11-12 (S1):** `ApplyRemoteWriter`, the writer that applies a remote edit to a tombstoned row: it rebuilds
+  the row from the snapshot and then applies the winning groups, per `RemoteApply`; while a row stays hidden, a write
+  that wins is merged into the snapshot instead. Tested on two real databases (`ApplyRemoteWriterTest`, including the
+  "edit before hearing of the delete" case on both devices, and `RoomSyncConvergenceTest`, 25 seeds of random creates,
+  edits and deletes).
+- **Not built yet:** purge, which removes the snapshot with the tombstone (the existing
+  `SyncTombstoneDao.deleteOlderThan` already deletes the whole row, snapshot included; the rule "90 days and every peer
+  has acknowledged it" is still to do).
+- Found while building and **resolved 2026-11-12**: the rows that are links between two others (`task_tags`,
+  `task_dependencies`) were written with an empty payload and so had no clock; a remote re-add after a delete could not
+  beat their tombstone under `RemoteApply`. They now have one field, `present`, with a clock: every add writes it, every
+  delete keeps it, and a delete's outbox payload carries `delete_hlc` (database version 6 added the receive cursor; no
+  migration is needed for the field, because `sync_field_clock` already holds any entity and field).
 - A permanent delete costs storage for 90 days instead of freeing it at once. An attachment's file bytes are not a synced
   field, so they could still be deleted at once and only the row's metadata kept; to be decided when blob transfer is
   built (S3).
