@@ -55,6 +55,9 @@ sealed interface OS11Route {
     data object SettingsAbout : OS11Route
 
     @Serializable
+    data object SettingsSync : OS11Route
+
+    @Serializable
     data object Gallery : OS11Route
 
     @Serializable

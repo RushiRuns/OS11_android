@@ -1162,10 +1162,30 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       **Known limit:** the short-session stop is a timing rule (idle plus 1.5 s of quiet). On a very slow peer it can end
       early; nothing is lost (the next session resumes from the cursors). A `head_seq` in `hello` would make it exact;
       that is a protocol change for the desktop contract, so it is a decision for later, not done here.
-      **Next in S2, in order:** S2c pairing store (the paired desktop in `devices`, its secret in `SecretStore`), the QR scan
-      screen (CameraX + ZXing, camera permission asked only then) and `tools/mock-desktop/`; S2d `NsdManager` discovery;
-      S2e Settings status line, Sync now, unpair; S2f WorkManager (15 minutes, unmetered, no foreground service); S2g
-      network edge cases (Wi-Fi change, desktop asleep).
+- [x] **S2c, pairing store and scan screen, 2026-11-12 (owner: "Yes, start S2c"):** `PairedDesktopStore` (`devices` row for
+      who is trusted; the secret, the pinned fingerprint and the last known address are one JSON entry in `SecretStore`
+      under `sync.peer.<device id>`, SCHEMA.md updated; pairing again with a known desktop refreshes the row in place so
+      its sync cursors, which cascade from `devices`, survive; nothing is saved when the secret cannot be stored).
+      `PairingService` (scanned text to saved desktop, with `PairingMessages` turning every failure into one plain
+      sentence), `QrDecoder` (ZXing core on the camera's Y plane: rows padded to a stride, light-on-dark and rotated
+      codes), `QrScanner` (CameraX preview plus analyzer, camera open only while the scan panel shows),
+      `SettingsSyncScreen` and its view model (only the first code read counts), Hilt `SyncModule`, route
+      `SettingsSync`, and a Settings row **"Sync (preview)"** that says nothing syncs yet. Camera permission is asked only
+      when the person taps "Scan pairing code" (SYSTEM.md); CAMERA and the optional-camera `uses-feature` were already in
+      the manifest. New dependencies CameraX 1.4.1 and ZXing core 3.5.3 (both already approved in DEPENDENCIES.md).
+      Tests: `PairedDesktopStoreTest` (7), `PairingServiceTest` (6, real TLS fake desktop, nothing saved on any
+      failure, the token never presented to a wrong certificate), `QrDecoderTest` (7), `PairingMessagesTest` (3),
+      `SettingsSyncViewModelTest` (6). **Not verified on a device:** the camera path (permission prompt, preview, a real
+      scan) cannot run in unit tests; it needs a phone and a code on a screen. The release build with R8 was built (a
+      14.4 MB APK, not installed anywhere) to check that minification does not break the new libraries at build time;
+      it was not run. Whole app suite 532 tests green, domain 121, app Detekt still the 12 old findings. Note:
+      `TrackedWriteBenchmarkTest` (P95 limit 50 ms) failed once at 89 ms while the R8 build ran in parallel and passed
+      on its own, so do not run it next to a release build.
+      **Not done yet in S2c:** `tools/mock-desktop/` (Node), so there is still nothing to scan on a real phone until the
+      desktop shows a code; it needs the `ws` npm package, a certificate generator and a QR renderer.
+      **Next in S2, in order:** S2c-3 the mock desktop (or wait for the real desktop's sync server); S2d `NsdManager`
+      discovery; S2e Settings status line, Sync now, unpair (the store already has `remove`); S2f WorkManager (15
+      minutes, unmetered, no foreground service) which is also what finally makes data move; S2g network edge cases.
 - [ ] Still to do in S1, in order: `sync_pending` age-out (14 days) and cycle checks on dependencies and sub-tasks; the
       24-hour skew quarantine; conflict log and its debug viewer; tag-name collision merge; full resync
       (`resync_request`); post-apply side effects (reminders re-armed, widgets, search index); the tombstone purge rule

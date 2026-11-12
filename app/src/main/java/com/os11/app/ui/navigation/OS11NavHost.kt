@@ -27,6 +27,7 @@ import com.os11.app.ui.features.settings.SettingsModulesScreen
 import com.os11.app.ui.features.settings.SettingsNotificationsScreen
 import com.os11.app.ui.features.settings.SettingsPrivacyScreen
 import com.os11.app.ui.features.settings.SettingsScreen
+import com.os11.app.ui.features.settings.sync.SettingsSyncScreen
 import com.os11.app.ui.features.smartlists.AllTasksScreen
 import com.os11.app.ui.features.smartlists.CompletedScreen
 import com.os11.app.ui.features.smartlists.ImportantScreen
@@ -123,6 +124,9 @@ private fun OS11NavGraph(navController: NavHostController, modifier: Modifier, s
         }
         composable<OS11Route.SettingsAbout> {
             SettingsAboutScreen(onNavigateBack = { navController.popBackStack() })
+        }
+        composable<OS11Route.SettingsSync> {
+            SettingsSyncScreen(onNavigateBack = { navController.popBackStack() })
         }
         composable<OS11Route.Gallery> {
             ComponentGalleryScreen()

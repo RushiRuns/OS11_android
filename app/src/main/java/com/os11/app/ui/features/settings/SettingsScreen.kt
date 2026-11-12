@@ -55,6 +55,12 @@ private val ConfigurationEntries = listOf(
         OSIcons.Grid,
         OS11Route.SettingsModules,
     ),
+    SettingsEntry(
+        "Sync (preview)",
+        "Pair this phone with your computer. Nothing syncs yet",
+        OSIcons.Link,
+        OS11Route.SettingsSync,
+    ),
 )
 
 private val StorageEntries = listOf(

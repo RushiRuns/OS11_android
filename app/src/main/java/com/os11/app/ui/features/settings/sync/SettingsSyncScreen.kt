@@ -1,0 +1,219 @@
+package com.os11.app.ui.features.settings.sync
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.os11.app.data.sync.pairing.PairedDesktop
+import com.os11.app.ui.components.OSButton
+import com.os11.app.ui.components.OSButtonVariant
+import com.os11.app.ui.components.OSListHeader
+import com.os11.app.ui.theme.OS11Theme
+
+/**
+ * Pairing with a computer (Phase 5, S2c). Pairing is all it does so far: the status line, "Sync now" and unpair
+ * come with S2e, and nothing syncs until S2f, so the row that leads here is marked as a preview.
+ *
+ * The camera permission is asked only when the person taps Scan (SYSTEM.md), and the camera is open only while the
+ * scanner is showing.
+ */
+@Composable
+fun SettingsSyncScreen(
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: SettingsSyncViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val desktops by viewModel.desktops.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val colors = OS11Theme.colors
+
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.startScan() else viewModel.cameraDenied()
+    }
+    val scan = {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) viewModel.startScan() else permission.launch(Manifest.permission.CAMERA)
+    }
+
+    BackHandler(enabled = state == PairUiState.Scanning) { viewModel.cancel() }
+
+    Column(modifier = modifier.fillMaxSize().background(colors.surfaceGroup)) {
+        OSListHeader(
+            title = "Sync (preview)",
+            onBack = if (state == PairUiState.Scanning) viewModel::cancel else onNavigateBack,
+        )
+        if (state == PairUiState.Scanning) {
+            ScanPanel(onCode = viewModel::onCode, onCancel = viewModel::cancel)
+        } else {
+            PairedList(desktops = desktops, state = state, onScan = scan, onDismiss = viewModel::dismiss)
+        }
+    }
+}
+
+@Composable
+private fun ScanPanel(onCode: (String) -> Unit, onCancel: () -> Unit) {
+    val colors = OS11Theme.colors
+    val spacing = OS11Theme.spacing
+    val type = OS11Theme.type
+    Column(
+        modifier = Modifier.fillMaxSize().padding(spacing.s4),
+        verticalArrangement = Arrangement.spacedBy(spacing.s4),
+    ) {
+        Text(
+            text = "Point the camera at the pairing code shown in OS11 on your computer.",
+            style = type.body.copy(color = colors.textSecondary),
+        )
+        QrScanner(
+            onCode = onCode,
+            modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(OS11Theme.radius.lg)),
+        )
+        OSButton(onClick = onCancel, variant = OSButtonVariant.Secondary, modifier = Modifier.fillMaxWidth()) {
+            Text("Cancel")
+        }
+    }
+}
+
+@Composable
+private fun PairedList(desktops: List<PairedDesktop>, state: PairUiState, onScan: () -> Unit, onDismiss: () -> Unit) {
+    val colors = OS11Theme.colors
+    val spacing = OS11Theme.spacing
+    val type = OS11Theme.type
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = spacing.s4),
+        verticalArrangement = Arrangement.spacedBy(spacing.s4),
+        contentPadding = PaddingValues(bottom = 96.dp),
+    ) {
+        item(key = "status") { StatusCard(state = state, onDismiss = onDismiss) }
+        item(key = "paired") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(OS11Theme.radius.lg))
+                    .background(colors.surfaceCard)
+                    .padding(spacing.s4),
+                verticalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                Text("Paired computers", style = type.subViewTitle.copy(color = colors.textPrimary))
+                if (desktops.isEmpty()) {
+                    Text(
+                        text = "No computer is paired yet. Open OS11 on your computer, show its pairing code, " +
+                            "then scan it here.",
+                        style = type.body.copy(color = colors.textSecondary),
+                    )
+                }
+            }
+        }
+        items(desktops, key = { it.deviceId }) { DesktopRow(it) }
+        item(key = "scan") {
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
+                OSButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) { Text("Scan pairing code") }
+                Text(
+                    text = "The camera is used only to read this code. Nothing syncs yet in this preview.",
+                    style = type.meta.copy(color = colors.textTertiary),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DesktopRow(desktop: PairedDesktop) {
+    val colors = OS11Theme.colors
+    val spacing = OS11Theme.spacing
+    val type = OS11Theme.type
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(OS11Theme.radius.lg))
+            .background(colors.surfaceCard)
+            .padding(spacing.s4),
+        verticalArrangement = Arrangement.spacedBy(spacing.s1),
+    ) {
+        Text(desktop.name, style = type.bodyLarge.copy(color = colors.textPrimary))
+        Text(
+            text = "${desktop.host}:${desktop.port}",
+            style = type.meta.copy(color = colors.textSecondary),
+        )
+        Text(
+            text = if (desktop.lastConnectedAt ==
+                null
+            ) {
+                "Not connected yet"
+            } else {
+                "Last connected ${desktop.lastConnectedAt}"
+            },
+            style = type.meta.copy(color = colors.textTertiary),
+        )
+    }
+}
+
+@Composable
+private fun StatusCard(state: PairUiState, onDismiss: () -> Unit) {
+    val colors = OS11Theme.colors
+    val spacing = OS11Theme.spacing
+    val type = OS11Theme.type
+    when (state) {
+        PairUiState.Idle, PairUiState.Scanning -> Unit
+        PairUiState.Pairing -> Box(
+            modifier = Modifier.fillMaxWidth().clip(
+                RoundedCornerShape(OS11Theme.radius.lg),
+            ).background(colors.surfaceCard)
+                .padding(spacing.s4),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.s2), horizontalAlignment = Alignment.Start) {
+                CircularProgressIndicator(color = colors.accent)
+                Text("Pairing with your computer...", style = type.body.copy(color = colors.textPrimary))
+            }
+        }
+        is PairUiState.Done -> Message(
+            text = "Paired with ${state.desktopName}.",
+            color = colors.success,
+            onDismiss = onDismiss,
+        )
+        is PairUiState.Problem -> Message(text = state.message, color = colors.danger, onDismiss = onDismiss)
+    }
+}
+
+@Composable
+private fun Message(text: String, color: androidx.compose.ui.graphics.Color, onDismiss: () -> Unit) {
+    val colors = OS11Theme.colors
+    val spacing = OS11Theme.spacing
+    val type = OS11Theme.type
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(OS11Theme.radius.lg))
+            .background(colors.surfaceCard)
+            .padding(spacing.s4),
+        verticalArrangement = Arrangement.spacedBy(spacing.s2),
+    ) {
+        Text(text, style = type.body.copy(color = color))
+        OSButton(onClick = onDismiss, variant = OSButtonVariant.Ghost) { Text("OK") }
+    }
+}

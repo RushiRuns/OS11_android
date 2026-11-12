@@ -703,7 +703,9 @@ CREATE TABLE devices (
   last_connected TEXT,
   is_trusted     INTEGER NOT NULL DEFAULT 1,
   created_at     TEXT NOT NULL
-  -- pairing token and pinned certificate fingerprint live in SecretStore, keyed by this id
+  -- the device secret, the pinned certificate fingerprint and the last known host and port live in SecretStore as one
+  -- JSON entry under the key 'sync.peer.<id>' ({host, port, fp, secret}); one entry, so a crash cannot leave a
+  -- secret without its fingerprint. Only desktops have such an entry (device_type = 'desktop').
 );
 
 CREATE TABLE collaboration_members (

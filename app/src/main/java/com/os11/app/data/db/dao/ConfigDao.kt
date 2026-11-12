@@ -110,6 +110,13 @@ internal interface DeviceDao {
 
     @Query("DELETE FROM devices WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    /** Pairing again with a known device: refresh the row in place, so its cursors (which cascade) are kept. */
+    @Query("UPDATE devices SET device_name = :name, is_trusted = 1 WHERE id = :id")
+    suspend fun updatePaired(id: String, name: String)
+
+    @Query("UPDATE devices SET last_connected = :at WHERE id = :id")
+    suspend fun markConnected(id: String, at: String)
 }
 
 @Dao
