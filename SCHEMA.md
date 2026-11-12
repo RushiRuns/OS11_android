@@ -752,12 +752,16 @@ CREATE TABLE sync_field_clock (
   PRIMARY KEY (entity, entity_id, field)
 );
 
--- Deletes.
+-- Deletes. A permanent delete keeps the row's synced fields in `snapshot` (JSON, one key per synced field, `{}` for a row
+-- that has no fields such as a task-tag link) until the tombstone is purged, so a newer edit from another device brings
+-- the whole row back (ADR-A18). `sync_field_clock` rows are kept on delete for the same reason. NULL snapshot: a
+-- tombstone written before database version 5 (its row's data is already gone) or for a row that was not found.
 CREATE TABLE sync_tombstone (
   entity     TEXT NOT NULL,
   entity_id  TEXT NOT NULL,
   hlc        TEXT NOT NULL,
   deleted_at TEXT NOT NULL,
+  snapshot   TEXT,
   PRIMARY KEY (entity, entity_id)
 );
 

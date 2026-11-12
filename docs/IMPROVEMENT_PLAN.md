@@ -1053,20 +1053,57 @@ dark only), and any measure of how many taps an operation takes.
       - [x] The formatter (`spotlessApply`) also added the missing last newline to `TrackedWriter.kt`; its other old rewrite
             (`DriverTransactionTest`, androidTest) was put back.
       - [x] The owner agreed on 2026-11-12 ("Approve Gate 4B"): the look on the main screens approved, nothing slower, no
-            behaviour lost. Nothing is committed yet (the owner has not asked for it).
+            behaviour lost.
+      - [x] Real phone, 2026-11-12 15:26: after the owner asked for it ("do a real phone install", and "no need for any
+            export", the app only holds throwaway data) the release build of `main` (`1b9611f`, package `com.os11.app`,
+            versionCode 1, signed with the same debug certificate as before, SHA-256 `797e8bea...`) was installed in place with
+            `adb install -r`: first install time unchanged, database version still 4, so no migration runs. **First launch
+            not yet checked**: the phone was locked with a video app behind the lock screen, and I do not unlock it.
 
 **Gate 4B:** the owner has approved the look on the main screens, nothing got slower, and no behaviour was lost. *Met 2026-11-12.*
 
-### Phase 5 - Sync (not started)
+### Phase 5 - Sync (STARTED 2026-11-12 on branch `feat/sync`, uncommitted)
 
 Follow `SYNC.md` and the Sync Phases in `OS11_Android_Phases_and_Tasks.md` (S1 engine against a mock desktop, S2 LAN
 transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of them:
 
 - [ ] Gates 1-4 met and both schemas frozen except through a `sync_schema_version` bump. (Phase 4B, look and feel, is
       recommended first but is not a prerequisite: it does not touch the schema and can follow sync if it runs long.)
-- [ ] Desktop ADR-0011 written and the 15 desktop-side changes in `SYNC.md` section 12 agreed.
+- [ ] Desktop ADR-0011 written (the desktop repo's `docs/decisions` stops at ADR-0010) and the 16 desktop-side changes in
+      `SYNC.md` section 12 agreed (the 16th, deleted rows keep their data, was found by the simulator on 2026-11-12).
 - [ ] `sync_queue` has a drain (it is never drained today) and the shared sync test vectors exist.
 - [ ] Re-run the SCHEMA.md parity checklist against the desktop repo as it is then.
+
+**S1 progress, 2026-11-12 (nothing here needs the desktop yet):**
+
+- [x] `MergeGroups` carried a `goals` group for the old goals table; goals are device-local (SYNC.md, ADR-A17), so it was removed.
+- [x] `RemoteApply` (pure, in `:domain/logic/sync`): local row state + incoming change -> `Ignore`, `Write(fields)` or
+      `Tombstone(hlc)`; `RowState.isVisible`. `RemoteApplyTest` (7 cases).
+- [x] A two-device simulator (`SimDevice`) and `ConvergenceTest`: random creates, edits and permanent deletes on two
+      devices with their own clocks, delivered late, out of order and twice; 3,000 seeds converge. **Finding:** the rule as
+      first written in SYNC.md (a physical delete that a newer edit can undo) diverges on about 520 of 3,000 seeds (a test
+      keeps the minimal example). **Decided 2026-11-12 by the owner ("Yes, keep the data"), ADR-A18:** a deleted row keeps its
+      values and clocks next to the tombstone until purge; SYNC.md section 5 and 6 and desktop change 16 updated.
+- [x] Shared vectors `domain/src/test/resources/vectors/sync/remote_apply_vectors.json` (17 cases: clocks, ties, groups,
+      tombstones, edit after delete) and `RemoteApplyVectorTest`; the desktop must pass the same file.
+- [x] **Android data model for ADR-A18, built 2026-11-12 (owner: "Yes, build it"):** Room version 5, `MIGRATION_4_5` adds
+      `sync_tombstone.snapshot`; `TrackedWriter` keeps the row's synced fields on all 11 delete paths (one field function
+      per entity shared by the write and the delete); `sync_field_clock` rows were never dropped and stay; no
+      `sync_schema_version` bump (sync has never shipped). Tests: `TombstoneSnapshotMigrationTest` (5), `DeleteKeepsDataTest`
+      (7). **Perf copy upgraded 2026-11-12 16:25** (v4 to v5 in place, `adb install -r`, first install time unchanged): it starts on
+      My Day with its data, search still finds tasks (the search index is intact), and a permanent delete from Trash (71 to
+      70 items) ran with no error in the log, which also shows the new column exists. The snapshot's content itself could
+      not be read on the device (the perf build is not debuggable); the unit tests check it. **Real phone, 2026-11-12 16:35
+      (owner: "Yes, upgrade it"):** the release build with database version 5 (built from the uncommitted `feat/sync`
+      tree; package `com.os11.app`, versionCode 1, same debug certificate `797e8bea...`, the APK holds the version 5
+      schema) was installed in place with `adb install -r`, first install time unchanged. **First launch (where the 4 to 5
+      migration runs) not checked**: a video app was in front, so I did not launch it. **Still to do for it:** the writer
+      that applies a remote edit to a tombstoned row; presence clocks for the link tables (`task_tags`, `task_dependencies` have no field, so a re-add
+      cannot beat a tombstone).
+- [ ] Still to do in S1, in order: the data model above; `SyncFrame` types and `SyncTransport` + `FakeTransport`; `OutboxStore` drain, batching, ack and retry; the Room-backed
+      `ApplyRemoteWriter` (it must follow `RemoteApply`, and tombstones must keep the row data); `sync_pending` and cycle
+      checks; the 24-hour skew quarantine in the engine; conflict log and its debug viewer; tag-name collision merge;
+      post-apply side effects; then `tools/mock-desktop/`. The Android side of S1 does not wait for the desktop; going live does.
 
 ---
 
