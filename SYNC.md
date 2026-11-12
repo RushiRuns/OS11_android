@@ -369,6 +369,24 @@ All text frames are JSON with a `t` field. Blob chunks are binary frames.
 | `error` | both | `{ code, message }` |
 | `bye` | both | Clean close |
 
+Field names (camelCase JSON keys; hex is lowercase):
+
+| Frame | Fields |
+|---|---|
+| `pair` | `otp`, `deviceId` (the phone's), `deviceName` |
+| `pair_ok` | `deviceId` (the desktop's, must equal `dev` in the QR), `deviceName`, `deviceSecret` (32 bytes as 64 hex chars) |
+| `hello` / `hello_ack` | `deviceId`, `protocolVersion`, `syncSchemaVersion`, `cursor` |
+| `challenge` | `nonce` (32 random bytes as 64 hex chars, fresh per connection) |
+| `auth` | `mac` = hex of `HMAC-SHA256(deviceSecret bytes, nonce bytes || UTF-8 bytes of the phone's deviceId)` |
+| `error` | `code`, `message`. Codes so far: `otp_invalid`, `otp_expired`, `unknown_peer`, `auth_required`, `auth_failed`, `version_mismatch` |
+
+Rules the desktop follows, which the Android reference (`ServerAuthGate`) and `vectors/sync/auth_vectors.json` pin down:
+the server sends `challenge` after the first `hello` and processes nothing but `hello`, `auth`, `ping`, `bye` and `error`
+until a correct `auth`; a repeated `hello` before that gets the same `challenge` again; a correct `auth` is accepted again
+if it repeats (the `hello_ack` was lost) and answered again; a wrong `auth` gets `auth_failed` and the connection is
+closed; a `pair` token works once and expires after 5 minutes; the secret is compared in constant time. The server is
+authenticated by the pinned certificate, not by the HMAC.
+
 Reconnect uses exponential backoff from 2 s to 5 min, reset on success. Failures never show an error dialog. The sync status line shows the last successful time.
 
 ---

@@ -1127,6 +1127,22 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       suites. Whole app suite 475 tests green; domain tests and Detekt green; app Detekt still the 12 old findings.
       **Not yet done:** the perf copy and the real phone are still on version 5 (the upgrade to 6 needs the phone and the
       owner's yes).
+- [x] **S2a, pairing and auth protocol, 2026-11-12 (pure `:domain`, no new dependency):** frames `pair`, `pair_ok`,
+      `challenge`, `auth` (field names fixed in SYNC.md section 9); `DeviceAuth` (HMAC-SHA256 over nonce bytes and the
+      phone's device id, constant-time verify, hex helpers); `PairingPayloads.parse` (the QR text: size limit, version,
+      host, port, 64-hex fingerprint, token, device checked, reason codes for the UI); `PairingClient` (a state machine
+      from QR to `PairedPeer`, refuses an answer from another desktop or a bad secret, `PairedPeer.toString` hides the
+      secret); `SyncEndpoint` (one interface for a transport to drive, implemented by `SyncSession` and the gates);
+      `ClientAuthGate` and `ServerAuthGate` in front of a session (nothing reaches the session before a correct answer;
+      lost challenge, lost answer and lost hello ack all recover by retry; an old answer fails on a new connection).
+      `vectors/sync/auth_vectors.json` was made with Node `crypto`, not with the Kotlin code, so the two
+      implementations agree; the desktop must pass the same file. `AuthPairingTest` (14) green, domain Detekt green.
+      **Next in S2, in order:** S2b `LanWebSocketTransport` on OkHttp with the pinned fingerprint (OkHttp and ZXing
+      are already approved in DEPENDENCIES.md), a runner that drives a `SyncEndpoint` over it with backoff, and
+      `tools/mock-desktop/` (Node, `ws`) so it can be tested; S2c pairing store (paired desktop in `devices`, secret in
+      `SecretStore`) and the QR scan screen (CameraX + ZXing, camera permission asked only then); S2d `NsdManager`
+      discovery; S2e Settings status line, Sync now, unpair; S2f WorkManager (15 minutes, unmetered, no foreground
+      service); S2g network edge cases.
 - [ ] Still to do in S1, in order: `sync_pending` age-out (14 days) and cycle checks on dependencies and sub-tasks; the
       24-hour skew quarantine; conflict log and its debug viewer; tag-name collision merge; full resync
       (`resync_request`); post-apply side effects (reminders re-armed, widgets, search index); the tombstone purge rule

@@ -58,7 +58,7 @@ class SyncSession(
     private val syncSchemaVersion: Int = SyncProtocol.SYNC_SCHEMA_VERSION,
     private val maxBatchItems: Int = SyncProtocol.MAX_BATCH_ITEMS,
     private val maxBatchBytes: Int = SyncProtocol.MAX_BATCH_BYTES,
-) {
+) : SyncEndpoint {
     enum class State { NEW, HANDSHAKING, SYNCING, REFUSED, CLOSED }
 
     var state: State = State.NEW
@@ -68,26 +68,28 @@ class SyncSession(
     private var inFlight: Changes? = null
 
     /** True when the handshake is done, nothing is waiting for an ack and the own outbox has nothing more to send. */
-    suspend fun isIdle(): Boolean =
+    override suspend fun isIdle(): Boolean =
         state == State.SYNCING && inFlight == null && store.outboxAfter(ackedUpTo, 1).isEmpty()
 
+    override val finished: Boolean get() = state == State.REFUSED || state == State.CLOSED
+
     /** The initiating side's first frames. */
-    suspend fun start(): List<SyncFrame> {
+    override suspend fun start(): List<SyncFrame> {
         state = State.HANDSHAKING
         return listOf(hello())
     }
 
     /** Called by a timer while an answer is overdue: sends the unanswered frame again. */
-    suspend fun retry(): List<SyncFrame> = when (state) {
+    override suspend fun retry(): List<SyncFrame> = when (state) {
         State.HANDSHAKING -> listOf(hello())
         State.SYNCING -> inFlight?.let { listOf(it) } ?: nextBatch()
         else -> emptyList()
     }
 
     /** Called after a local write (or any time): sends the next batch if none is in flight. */
-    suspend fun poll(): List<SyncFrame> = if (state == State.SYNCING) nextBatch() else emptyList()
+    override suspend fun poll(): List<SyncFrame> = if (state == State.SYNCING) nextBatch() else emptyList()
 
-    suspend fun receive(frame: SyncFrame): List<SyncFrame> = when (frame) {
+    override suspend fun receive(frame: SyncFrame): List<SyncFrame> = when (frame) {
         is Hello -> onHello(frame)
         is HelloAck -> onHelloAck(frame)
         is Changes -> if (state == State.SYNCING) onChanges(frame) else emptyList()
@@ -97,6 +99,8 @@ class SyncSession(
         is ResyncRequest -> listOf(ErrorFrame("resync_unsupported", "Full resync is not built yet"))
         is ErrorFrame -> close(State.REFUSED)
         Bye -> close(State.CLOSED)
+        // Pairing and the challenge belong to the auth gates in front of the session, never to the session itself.
+        is PairRequest, is PairOk, is Challenge, is Auth -> emptyList()
     }
 
     private suspend fun hello() = Hello(store.deviceId, protocolVersion, syncSchemaVersion, store.cursorFrom(peerId))

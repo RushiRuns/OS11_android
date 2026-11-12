@@ -24,8 +24,8 @@ object SyncProtocol {
 data class SyncItem(val seq: Long, val change: Change)
 
 /**
- * The text frames of SYNC.md section 9 that the engine needs now, each a JSON object with a `t` field. Pairing,
- * challenge and auth (S2) and blob frames (S3) are added with their phases.
+ * The text frames of SYNC.md section 9, each a JSON object with a `t` field. Blob frames (S3) are added with their
+ * phase.
  */
 @Serializable
 sealed interface SyncFrame
@@ -33,22 +33,14 @@ sealed interface SyncFrame
 /** First frame of a session. [cursor] is the highest sequence number of the *peer's* outbox this device has applied. */
 @Serializable
 @SerialName("hello")
-data class Hello(
-    val deviceId: String,
-    val protocolVersion: Int,
-    val syncSchemaVersion: Int,
-    val cursor: Long,
-) : SyncFrame
+data class Hello(val deviceId: String, val protocolVersion: Int, val syncSchemaVersion: Int, val cursor: Long) :
+    SyncFrame
 
 /** Answer to [Hello], same content: the responder's identity, versions and cursor. */
 @Serializable
 @SerialName("hello_ack")
-data class HelloAck(
-    val deviceId: String,
-    val protocolVersion: Int,
-    val syncSchemaVersion: Int,
-    val cursor: Long,
-) : SyncFrame
+data class HelloAck(val deviceId: String, val protocolVersion: Int, val syncSchemaVersion: Int, val cursor: Long) :
+    SyncFrame
 
 /** A batch of the sender's outbox, in ascending sequence order. [batchId] is what the [Ack] names. */
 @Serializable
@@ -59,6 +51,29 @@ data class Changes(val batchId: String, val fromSeq: Long, val toSeq: Long, val 
 @Serializable
 @SerialName("ack")
 data class Ack(val batchId: String, val upToSeq: Long) : SyncFrame
+
+/**
+ * First pairing, client to server (SYNC.md section 9): the one-time token from the QR code and the client's own
+ * identity. Sent instead of [Hello], on a connection that has not been paired yet.
+ */
+@Serializable
+@SerialName("pair")
+data class PairRequest(val otp: String, val deviceId: String, val deviceName: String) : SyncFrame
+
+/** The server accepted the token: its identity and the long-lived [deviceSecret] (32 random bytes as lowercase hex). */
+@Serializable
+@SerialName("pair_ok")
+data class PairOk(val deviceId: String, val deviceName: String, val deviceSecret: String) : SyncFrame
+
+/** Server to client after [Hello]: a fresh random [nonce] (32 bytes as lowercase hex) the client must sign. */
+@Serializable
+@SerialName("challenge")
+data class Challenge(val nonce: String) : SyncFrame
+
+/** Client to server: `HMAC-SHA256(device_secret, nonce || client device id)` as lowercase hex (see [DeviceAuth]). */
+@Serializable
+@SerialName("auth")
+data class Auth(val mac: String) : SyncFrame
 
 @Serializable
 @SerialName("resync_request")

@@ -1,0 +1,40 @@
+{
+  "description": "HMAC-SHA256(secret_bytes, nonce_bytes || utf8(client_device_id)), all hex lowercase. Generated with Node crypto; the desktop and the phone must both produce these.",
+  "cases": [
+    {
+      "id": "plain",
+      "secretHex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "nonceHex": "1111111111111111111111111111111111111111111111111111111111111111",
+      "deviceId": "aaaa0001",
+      "macHex": "0ac96cddc46ed8ca6524ce437e08380a702cd8a2e9cdb1b3e52f160ee786ea7d"
+    },
+    {
+      "id": "uuid device id",
+      "secretHex": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+      "nonceHex": "f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3",
+      "deviceId": "3f2b8c1e-9d4a-4b6e-8a17-0c5d2e9f1a64",
+      "macHex": "b2c4ba3ca29c3e9d5ca005984d0d7cdcb75871b2b58c07bf7d5e274b5df2f831"
+    },
+    {
+      "id": "non-ascii device id",
+      "secretHex": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "nonceHex": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "deviceId": "tëlefön-ü",
+      "macHex": "f1480ae81aedc43afcf6495a93fc77b6ce3ff6f016bee13ce0a2be396794eb4f"
+    },
+    {
+      "id": "short nonce",
+      "secretHex": "7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f",
+      "nonceHex": "deadbeef",
+      "deviceId": "dev",
+      "macHex": "795367ce6ffd5fb7334d77487181596b756bacad5ebd410c5284452427025e71"
+    },
+    {
+      "id": "different device id gives a different answer",
+      "secretHex": "7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f",
+      "nonceHex": "deadbeef",
+      "deviceId": "dev2",
+      "macHex": "4c7caa4ec04a6226fbe9a1e1e3b31aba4164a1366e305da00c7c19c71678d9ba"
+    }
+  ]
+}
