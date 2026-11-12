@@ -164,14 +164,14 @@ abstract class OS11Database : RoomDatabase() {
             val builder = Room.databaseBuilder(context, OS11Database::class.java, databaseName)
                 .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                 .setDriver(BundledSQLiteDriver())
-                .addCallback(OS11DatabaseCallback())
+                .addCallback(OS11DatabaseCallback(repairSearchIndex = true))
             ALL_MIGRATIONS.forEach { builder.addMigrations(it) }
             return builder.build()
         }
 
         fun buildInMemory(context: Context, useBundledDriver: Boolean = false): OS11Database {
             val builder = Room.inMemoryDatabaseBuilder(context, OS11Database::class.java)
-                .addCallback(OS11DatabaseCallback())
+                .addCallback(OS11DatabaseCallback(repairSearchIndex = useBundledDriver))
             ALL_MIGRATIONS.forEach { builder.addMigrations(it) }
             if (useBundledDriver) {
                 builder.setDriver(BundledSQLiteDriver())

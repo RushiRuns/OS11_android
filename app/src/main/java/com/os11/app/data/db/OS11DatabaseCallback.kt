@@ -15,7 +15,7 @@ import androidx.sqlite.execSQL
  * without a driver (for example the default in-memory test builder). Everything here is idempotent, so it
  * does no harm if both paths end up running.
  */
-internal class OS11DatabaseCallback : RoomDatabase.Callback() {
+internal class OS11DatabaseCallback(private val repairSearchIndex: Boolean = false) : RoomDatabase.Callback() {
 
     // Driver path (BundledSQLiteDriver). No super call on purpose: the default implementation forwards to
     // the SupportSQLiteDatabase overloads, which would run everything a second time.
@@ -28,6 +28,9 @@ internal class OS11DatabaseCallback : RoomDatabase.Callback() {
             // Ignored if unsupported
         }
         createPartialIndexes { connection.execSQL(it) }
+        if (repairSearchIndex) {
+            ensureSearchIndex(tableExists = { connection.hasTable(SEARCH_TABLE) }, exec = { connection.execSQL(it) })
+        }
         DatabaseInitializer.seedDefaults(connection)
     }
 
@@ -65,6 +68,25 @@ internal class OS11DatabaseCallback : RoomDatabase.Callback() {
     }
 
     /**
+     * Makes sure the search index exists on every open, not only on creation: a database created before `tasks_fts`
+     * and its triggers existed would otherwise have no search at all. When the table was missing it is filled from the
+     * tasks that are already there. The statements are `IF NOT EXISTS`, so on a normal open this changes nothing.
+     * Only the real database turns this on (`repairSearchIndex`, see `OS11Database.buildDatabase`). The in-memory
+     * databases of the host-JVM tests leave it off: their SQLite accepts `CREATE VIRTUAL TABLE ... fts5` but cannot use
+     * the table afterwards ("no such module: fts5"), so creating it there broke every insert into `tasks`.
+     */
+    private fun ensureSearchIndex(tableExists: () -> Boolean, exec: (String) -> Unit) {
+        try {
+            searchIndexStatements(tableExists()).forEach(exec)
+        } catch (_: Exception) {
+            // See createFtsAndTriggers.
+        }
+    }
+
+    private fun SQLiteConnection.hasTable(name: String): Boolean =
+        prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '$name'").use { it.step() }
+
+    /**
      * Runs on EVERY open, not just on creation, and that is deliberate. Room compares the real indexes of a table with
      * the ones its entity declares right after a migration, and any extra index (these three, which Room cannot declare
      * because they are partial) makes that check throw "Migration didn't properly handle" and the app crash at launch.
@@ -84,6 +106,15 @@ internal class OS11DatabaseCallback : RoomDatabase.Callback() {
 
     // internal (not private) so the migration test can rebuild the same FTS triggers a real database has.
     internal companion object {
+        const val SEARCH_TABLE = "tasks_fts"
+
+        /** Fills a search table that was just created from the tasks that already exist (external-content FTS5). */
+        const val FTS_REBUILD = "INSERT INTO tasks_fts(tasks_fts) VALUES('rebuild');"
+
+        /** What a database needs so search works; the rebuild only when the table was not there before. */
+        fun searchIndexStatements(tableExists: Boolean): List<String> =
+            if (tableExists) FTS_STATEMENTS else FTS_STATEMENTS + FTS_REBUILD
+
         val FTS_STATEMENTS = listOf(
             """
             CREATE VIRTUAL TABLE IF NOT EXISTS tasks_fts USING fts5(
