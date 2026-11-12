@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.os11.app.service.area.AreaService
 import com.os11.app.service.project.ProjectService
+import com.os11.app.service.task.TaskItem
 import com.os11.app.service.task.TaskService
+import com.os11.app.ui.components.calendar.DayMarker
 import com.os11.app.ui.features.task.TaskTreeFlattener
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.domain.id.DeterministicIds
@@ -25,6 +27,8 @@ data class PlannedUiState(
     val referenceDate: LocalDate = LocalDate.now(),
     val selectedDate: LocalDate? = null,
     val datesWithTasks: Set<String> = emptySet(),
+    val dayMarkers: Map<String, List<DayMarker>> = emptyMap(),
+    val weekTaskCount: Int = 0,
     val overdueTasks: List<TaskUiModel> = emptyList(),
     val todayTasks: List<TaskUiModel> = emptyList(),
     val tomorrowTasks: List<TaskUiModel> = emptyList(),
@@ -68,12 +72,19 @@ class PlannedViewModel @Inject constructor(
         val projectMap = projects.associate { it.id to it.name }
         val areaMap = areas.associate { it.id to it.name }
 
+        val areaOrder = areas.withIndex().associate { it.value.id to it.index }
+        val projectAreaIds = projects.associate { it.id to it.areaId }
+        val areaIndexOf = { task: TaskItem ->
+            PlannedLogic.areaIndex(task.areaId, task.projectId, areaOrder, projectAreaIds)
+        }
+        val rawById = rawTasks.associateBy { it.id }
+
         val flattened = TaskTreeFlattener.flatten(
             tasks = rawTasks,
             todayIso = todayIso,
             projectNames = projectMap,
             areaNames = areaMap,
-        )
+        ).map { row -> row.copy(areaColorIndex = rawById[row.id]?.let(areaIndexOf)) }
 
         val datesWithTasks = rawTasks.mapNotNull { it.dueDate }.toSet()
 
@@ -93,6 +104,8 @@ class PlannedViewModel @Inject constructor(
             referenceDate = refDate,
             selectedDate = selDate,
             datesWithTasks = datesWithTasks,
+            dayMarkers = PlannedLogic.dayMarkers(rawTasks, todayIso, areaIndexOf),
+            weekTaskCount = PlannedLogic.weekCount(rawTasks, refDate),
             overdueTasks = overdue.toImmutableList(),
             todayTasks = todayList.toImmutableList(),
             tomorrowTasks = tomorrowList.toImmutableList(),

@@ -61,6 +61,13 @@ android {
         buildConfig = true
     }
 
+    androidResources {
+        // The bundled fonts (res/font) are variable fonts that Compose opens once per weight. Stored compressed,
+        // every open inflates the whole file and the system cannot map it, which added about 40 ms to cold start
+        // (measured, see docs/IMPROVEMENT_PLAN.md D3). Stored as they are, the system maps them directly.
+        noCompress += "ttf"
+    }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true

@@ -9,6 +9,7 @@ import com.os11.app.data.repository.SettingsRepositoryImpl
 import com.os11.app.data.sync.TrackedWriter
 import com.os11.app.ui.theme.OS11Density
 import com.os11.app.ui.theme.OS11FontStep
+import com.os11.app.ui.theme.OS11ThemeMode
 import com.os11.domain.id.DefaultIdGenerator
 import com.os11.domain.logic.sync.DefaultHlcClock
 import com.os11.domain.time.TestClock
@@ -83,6 +84,22 @@ class SettingsServiceTest {
         assertEquals(OS11Density.Compact, updated.density)
         assertTrue(updated.reduceMotion)
         assertFalse(updated.hapticsEnabled)
+    }
+
+    @Test
+    fun appearance_mode_defaults_to_system_and_stores_light_and_dark_device_locally() = runBlocking {
+        assertEquals(OS11ThemeMode.System, settingsService.observeAppearanceSettings().first().themeMode)
+
+        settingsService.setThemeMode(OS11ThemeMode.Dark)
+        assertEquals(OS11ThemeMode.Dark, settingsService.observeAppearanceSettings().first().themeMode)
+        assertEquals("\"dark\"", settingsService.getSetting("appearance_mode"))
+
+        settingsService.setThemeMode(OS11ThemeMode.Light)
+        assertEquals(OS11ThemeMode.Light, settingsService.observeAppearanceSettings().first().themeMode)
+
+        // Device-local: the phone's look must never follow the desktop's.
+        assertFalse(TrackedWriter.SYNCED_SETTINGS_ALLOWLIST.contains("appearance_mode"))
+        assertFalse(TrackedWriter.SYNCED_SETTINGS_ALLOWLIST.contains("theme"))
     }
 
     @Test

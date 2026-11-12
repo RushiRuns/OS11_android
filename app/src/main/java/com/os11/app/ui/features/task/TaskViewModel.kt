@@ -246,6 +246,15 @@ class TaskViewModel @Inject constructor(
         }
     }
 
+    /** The Inbox's "Today" choice: due today and in My Day, so the task leaves the Inbox and shows on My Day. */
+    fun scheduleForToday(taskId: String) {
+        viewModelScope.launch {
+            val today = clock.today()
+            taskService.updateDueDate(id = taskId, dueDate = today)
+            taskService.addToMyDay(taskId, today)
+        }
+    }
+
     fun setInMyDay(taskId: String, inMyDay: Boolean) {
         viewModelScope.launch {
             if (inMyDay) taskService.addToMyDay(taskId, clock.today()) else taskService.removeFromMyDay(taskId)

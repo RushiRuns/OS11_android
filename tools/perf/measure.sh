@@ -14,7 +14,7 @@
 #
 # Screen coordinates are for the 1084 x 2412 phone used for the baselines. Override for another phone:
 #   TAB_Y=2305 TAB_MYDAY_X=136 TAB_INBOX_X=408 TAB_PLANNED_X=680 TAB_BROWSE_X=952
-#   SWIPE_X=300 SWIPE_FROM=1800 SWIPE_TO=500
+#   SWIPE_X=300 SWIPE_FROM=1800 SWIPE_TO=800
 #
 # Numbers are only comparable with numbers from the same phone, the same build type and a similar amount of data.
 
@@ -32,7 +32,9 @@ TAB_PLANNED_X="${TAB_PLANNED_X:-680}"
 TAB_BROWSE_X="${TAB_BROWSE_X:-952}"
 SWIPE_X="${SWIPE_X:-300}"
 SWIPE_FROM="${SWIPE_FROM:-1800}"
-SWIPE_TO="${SWIPE_TO:-500}"
+# The screen header is 4 dp taller since Phase 4B (D7), so a swipe that starts at y=500 can land on it and scroll nothing;
+# 800 is below the header on every list (the swipe is 300 px shorter than the Phase 3 one at 500).
+SWIPE_TO="${SWIPE_TO:-800}"
 
 ADB="${ADB:-adb}"
 if ! command -v "$ADB" >/dev/null 2>&1 && [ -x "${LOCALAPPDATA:-}/Android/Sdk/platform-tools/adb.exe" ]; then

@@ -64,9 +64,7 @@ private fun OS11NavGraph(navController: NavHostController, modifier: Modifier, s
         popExitTransition = { ExitTransition.None },
     ) {
         composable<OS11Route.MyDay> {
-            MyDayScreen(
-                onNavigateToDayPlan = { navController.navigate(OS11Route.DayPlan) },
-            )
+            MyDayScreen()
         }
         composable<OS11Route.DayPlan> {
             DayPlanScreen(
@@ -130,7 +128,7 @@ private fun OS11NavGraph(navController: NavHostController, modifier: Modifier, s
             ComponentGalleryScreen()
         }
         composable<OS11Route.Trash> {
-            TrashScreen()
+            TrashScreen(onNavigateBack = { navController.popBackStack() })
         }
         composable<OS11Route.AreaOverview> {
             AreaOverviewScreen(

@@ -31,6 +31,7 @@ import com.os11.app.ui.components.OSCheckbox
 import com.os11.app.ui.components.OSIconButton
 import com.os11.app.ui.components.OSSheet
 import com.os11.app.ui.components.OSTextField
+import com.os11.app.ui.components.doneDescription
 import com.os11.app.ui.theme.OS11Theme
 import java.time.LocalDate
 
@@ -134,6 +135,7 @@ fun ProjectMilestonesSheet(
                                 OSCheckbox(
                                     checked = milestone.isCompleted,
                                     onCheckedChange = { onToggleCompleted(milestone.id, it) },
+                                    contentDescription = doneDescription(milestone.title, milestone.isCompleted),
                                 )
                                 Column {
                                     Text(

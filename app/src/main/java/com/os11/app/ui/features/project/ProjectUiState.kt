@@ -9,6 +9,8 @@ import java.time.LocalDate
 
 data class ProjectUiState(
     val project: ProjectItem? = null,
+    val areaName: String? = null,
+    val areaColorIndex: Int? = null,
     val tasks: List<TaskUiModel> = emptyList(),
     val sections: List<SectionItem> = emptyList(),
     val milestones: List<MilestoneItem> = emptyList(),

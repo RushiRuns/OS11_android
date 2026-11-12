@@ -270,6 +270,7 @@ fun TaskInteractionContent(state: TaskInteractionState, callbacks: TaskInteracti
             onAddLinkAttachment = { url, title -> callbacks.onAddLinkAttachment(detail.id, url, title) },
             onOpenAttachment = callbacks::onOpenAttachment,
             onDeleteAttachment = callbacks::onDeleteAttachment,
+            breadcrumb = TaskDetailFormat.breadcrumb(detail.areaId, detail.projectId, state.moveTargets),
             onDismissRequest = callbacks::onCloseDetail,
         )
     }

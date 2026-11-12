@@ -2,6 +2,7 @@ package com.os11.app.service.settings
 
 import com.os11.app.ui.theme.OS11Density
 import com.os11.app.ui.theme.OS11FontStep
+import com.os11.app.ui.theme.OS11ThemeMode
 
 /**
  * Service-level DTOs for Settings and Modules to isolate Room entities from UI composables.
@@ -11,6 +12,7 @@ data class SettingItem(val key: String, val value: String)
 data class ModuleItem(val name: String, val isEnabled: Boolean, val title: String, val description: String)
 
 data class AppearanceSettings(
+    val themeMode: OS11ThemeMode = OS11ThemeMode.System,
     val accentColorHex: String = "#4da3ff",
     val fontStep: OS11FontStep = OS11FontStep.Md,
     val density: OS11Density = OS11Density.Comfortable,

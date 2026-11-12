@@ -62,7 +62,7 @@ fun OSTextField(
         else -> colors.borderDefault
     }
 
-    val shape = RoundedCornerShape(radius.md)
+    val shape = RoundedCornerShape(radius.lg)
 
     BasicTextField(
         value = value,

@@ -1,25 +1,18 @@
 package com.os11.app.ui.features.goals
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,19 +22,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.os11.app.service.goal.ObjectiveItem
 import com.os11.app.ui.components.OSButton
-import com.os11.app.ui.components.OSButtonVariant
 import com.os11.app.ui.components.OSEmptyState
-import com.os11.app.ui.components.OSIconButton
-import com.os11.app.ui.components.OSProgressRing
+import com.os11.app.ui.components.OSListHeader
+import com.os11.app.ui.features.browse.HeadingAction
 import com.os11.app.ui.theme.OS11Theme
 import com.os11.domain.logic.okr.ObjectiveStatus
 
-private const val PERCENT = 100f
+private val ListBottomSpace = 96.dp
 
+/**
+ * Goals, as drawn on the "Goals with OS11 character" board (ADR-A16, D5): the My Day header with "+ New goal" at the
+ * end of the quiet line, then one card per goal, then "Show n completed" and "Show n archived".
+ */
 @Composable
 fun GoalsScreen(
     onOpenGoal: (String) -> Unit,
@@ -50,40 +49,37 @@ fun GoalsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = OS11Theme.colors
-    val spacing = OS11Theme.spacing
-    val type = OS11Theme.type
     var showCompleted by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
 
     val open = state.goals.filter { it.status == ObjectiveStatus.ACTIVE || it.status == ObjectiveStatus.PAUSED }
     val completed = state.goals.filter { it.status == ObjectiveStatus.COMPLETED }
     val archived = state.goals.filter { it.status == ObjectiveStatus.ARCHIVED }
+    val areaOf = goalAreas(state)
 
-    Column(modifier = modifier.fillMaxSize().background(colors.surfaceBase)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.s4, vertical = spacing.s3),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text("Goals", style = type.subViewTitle.copy(color = colors.textPrimary))
-            OSIconButton(onClick = viewModel::openCreate, contentDescription = "New goal") {
-                Icon(Icons.Default.Add, contentDescription = null, tint = colors.accent)
-            }
-        }
+    Column(modifier = modifier.fillMaxSize().background(colors.surfaceGroup)) {
+        OSListHeader(
+            title = "Goals",
+            subtitle = goalsSubtitle(
+                today = state.today,
+                goals = state.goals,
+                emphasis = SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.SemiBold),
+            ),
+            trailing = {
+                HeadingAction(label = "+ New goal", onClick = viewModel::openCreate, description = "New goal")
+            },
+        )
 
         if (!state.isGoalsEnabled) {
             Text(
                 "The Goals module is turned off. Turn it on in Settings to use goals.",
-                style = type.body.copy(color = colors.textSecondary),
-                modifier = Modifier.padding(horizontal = spacing.s4, vertical = spacing.s2),
+                style = OS11Theme.type.body.copy(color = colors.textSecondary),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
 
         if (!state.isLoading && state.goals.isEmpty()) {
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(spacing.s4),
-                contentAlignment = Alignment.Center,
-            ) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                 OSEmptyState(
                     title = "No goals yet",
                     description = "Set one for this quarter, then add two or three key results.",
@@ -91,18 +87,23 @@ fun GoalsScreen(
                 )
             }
         } else {
+            val actionsFor = { goal: ObjectiveItem ->
+                GoalCardActions(
+                    onOpen = { onOpenGoal(goal.id) },
+                    onCheckIn = { viewModel.openCheckIn(goal.id) },
+                    onMenu = { viewModel.openMenu(goal.id) },
+                )
+            }
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = spacing.s4),
-                verticalArrangement = Arrangement.spacedBy(spacing.s3),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = ListBottomSpace),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(open, key = { it.id }) { goal -> GoalRow(goal, state, viewModel, onOpenGoal) }
-                collapsible("Completed", completed, showCompleted, {
+                items(open, key = { it.id }) { goal -> GoalCard(goal, areaOf(goal), actionsFor(goal)) }
+                collapsible("completed", completed, showCompleted, {
                     showCompleted = !showCompleted
-                }, state, viewModel, onOpenGoal)
-                collapsible("Archived", archived, showArchived, {
-                    showArchived = !showArchived
-                }, state, viewModel, onOpenGoal)
-                item { Spacer(Modifier.height(spacing.s12)) }
+                }, areaOf, actionsFor)
+                collapsible("archived", archived, showArchived, { showArchived = !showArchived }, areaOf, actionsFor)
             }
         }
     }
@@ -110,81 +111,37 @@ fun GoalsScreen(
     GoalsDialogs(state, viewModel, onOpenGoal)
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.collapsible(
-    title: String,
+/** Each goal's area, by name and by its place in the area list (which picks its colour). */
+private fun goalAreas(state: GoalsUiState): (ObjectiveItem) -> GoalArea? {
+    val byId = state.areas.withIndex().associate { (index, area) -> area.id to GoalArea(area.name, index) }
+    return { goal -> goal.areaId?.let(byId::get) }
+}
+
+private fun LazyListScope.collapsible(
+    word: String,
     goals: List<ObjectiveItem>,
     expanded: Boolean,
     onToggle: () -> Unit,
-    state: GoalsUiState,
-    viewModel: GoalsViewModel,
-    onOpenGoal: (String) -> Unit,
+    areaOf: (ObjectiveItem) -> GoalArea?,
+    actionsFor: (ObjectiveItem) -> GoalCardActions,
 ) {
     if (goals.isEmpty()) return
-    item(key = "header-$title") {
-        val colors = OS11Theme.colors
-        Row(
+    item(key = "header-$word") {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = OS11Theme.layout.minTouchTarget)
-                .clickable(role = Role.Button, onClick = onToggle),
-            verticalAlignment = Alignment.CenterVertically,
+                .heightIn(min = OS11Theme.layout.minTouchTarget)
+                .clickable(role = Role.Button, onClick = onToggle)
+                .padding(horizontal = 4.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
             Text(
-                "${if (expanded) "Hide" else "Show"} $title (${goals.size})",
-                style = OS11Theme.type.sectionLabel.copy(color = colors.textSecondary),
+                "${if (expanded) "Hide" else "Show"} ${goals.size} $word",
+                style = OS11Theme.type.rowMeta.copy(color = OS11Theme.colors.textSecondary),
             )
         }
     }
-    if (expanded) items(goals, key = { it.id }) { goal -> GoalRow(goal, state, viewModel, onOpenGoal) }
-}
-
-@Composable
-private fun GoalRow(goal: ObjectiveItem, state: GoalsUiState, viewModel: GoalsViewModel, onOpenGoal: (String) -> Unit) {
-    val colors = OS11Theme.colors
-    val spacing = OS11Theme.spacing
-    val type = OS11Theme.type
-    val radius = OS11Theme.radius
-    val finished = goal.status == ObjectiveStatus.COMPLETED
-    val canCheckIn = goal.status == ObjectiveStatus.ACTIVE && goal.keyResults.isNotEmpty()
-    val count = goal.keyResults.size
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.surfaceRaised, RoundedCornerShape(radius.md))
-            .border(spacing.px, colors.borderSubtle, RoundedCornerShape(radius.md))
-            .clickable(role = Role.Button) { onOpenGoal(goal.id) }
-            .padding(spacing.s3),
-        verticalArrangement = Arrangement.spacedBy(spacing.s2),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s3)) {
-            OSProgressRing(progress = goal.progress / PERCENT, size = spacing.s8, strokeWidth = spacing.s0_5)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    goal.title,
-                    style = type.body.copy(color = if (finished) colors.textSecondary else colors.textPrimary),
-                )
-                Text(
-                    "${periodText(
-                        goal,
-                    )} · ${cadenceText(goal.cadence)} · $count ${if (count == 1) "key result" else "key results"}",
-                    style = type.meta.copy(color = colors.textSecondary),
-                )
-                stateText(goal)?.let { Text(it, style = type.meta.copy(color = stateColor(goal.state))) }
-            }
-            Text("${goal.progress}%", style = type.body.copy(color = colors.textPrimary))
-            OSIconButton(onClick = { viewModel.openMenu(goal.id) }, contentDescription = "Goal options") {
-                Icon(Icons.Default.MoreVert, contentDescription = null, tint = colors.textSecondary)
-            }
-        }
-        if (canCheckIn) {
-            OSButton(
-                onClick = { viewModel.openCheckIn(goal.id) },
-                variant = if (goal.due.isDue) OSButtonVariant.Primary else OSButtonVariant.Secondary,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Check in") }
-        }
-    }
+    if (expanded) items(goals, key = { it.id }) { goal -> GoalCard(goal, areaOf(goal), actionsFor(goal)) }
 }
 
 @Composable

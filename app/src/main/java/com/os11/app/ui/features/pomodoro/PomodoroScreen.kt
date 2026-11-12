@@ -4,11 +4,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,13 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,8 +56,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.os11.app.service.pomodoro.PomodoroPhase
 import com.os11.app.service.pomodoro.PomodoroStatus
 import com.os11.app.service.task.TaskItem
+import com.os11.app.ui.components.OSActionButton
 import com.os11.app.ui.components.OSButton
-import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSButtonVariant
+import com.os11.app.ui.components.OSIcons
+import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.components.OSSearchField
 import com.os11.app.ui.components.OSSheet
 import com.os11.app.ui.theme.OS11Theme
@@ -88,20 +88,27 @@ fun PomodoroScreen(
     val colors = OS11Theme.colors
     val spacing = OS11Theme.spacing
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.surfaceBase)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = spacing.s4, vertical = spacing.s3),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(spacing.s4),
-    ) {
-        // 1. Phase selector pills + settings button
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    val total = uiState.sessionsBeforeLongBreak
+    val current = (uiState.completedSessionsInCycle + 1).coerceAtMost(total)
+
+    Column(modifier = modifier.fillMaxSize().background(colors.surfaceBase)) {
+        OSListHeader(
+            title = "Pomodoro",
+            subtitle = "Session $current of $total",
+            extra = {
+                if (onNavigateToFocusMode != null) {
+                    OSActionButton(OSIcons.Play, "Fullscreen Focus Mode") { onNavigateToFocusMode() }
+                }
+                OSActionButton(OSIcons.Gear, "Pomodoro Settings") { showSettingsSheet = true }
+            },
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = spacing.s4, vertical = spacing.s2),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spacing.s4),
         ) {
             PhaseSelectorRow(
                 selectedPhase = uiState.phase,
@@ -111,72 +118,41 @@ fun PomodoroScreen(
                 longBreakMinutes = uiState.longBreakMinutesSetting,
             )
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (onNavigateToFocusMode != null) {
-                    IconButton(
-                        onClick = onNavigateToFocusMode,
-                        modifier = Modifier.size(44.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.PlayArrow,
-                            contentDescription = "Fullscreen Focus Mode",
-                            tint = colors.accent,
-                        )
-                    }
-                }
+            PomodoroGauge(
+                remainingSeconds = uiState.remainingSeconds,
+                progress = uiState.progress,
+                phase = uiState.phase,
+                status = uiState.status,
+            )
 
-                IconButton(
-                    onClick = { showSettingsSheet = true },
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Settings,
-                        contentDescription = "Pomodoro Settings",
-                        tint = colors.textSecondary,
-                    )
-                }
-            }
+            PomodoroControls(
+                status = uiState.status,
+                phase = uiState.phase,
+                onTogglePlayPause = { viewModel.togglePlayPause() },
+                onReset = { viewModel.resetTimer() },
+                onSkip = { viewModel.skipToNext() },
+            )
+
+            SessionDotsIndicator(
+                completedSessions = uiState.completedSessionsInCycle,
+                totalSessions = uiState.sessionsBeforeLongBreak,
+                isCurrentRunning = uiState.status == PomodoroStatus.RUNNING && uiState.phase == PomodoroPhase.WORK,
+            )
+
+            LinkedTaskCard(
+                taskId = uiState.taskId,
+                taskTitle = uiState.taskTitle,
+                onPickTask = { showTaskPicker = true },
+                onUnlinkTask = { viewModel.unlinkTask() },
+            )
+
+            TodayStatsCard(
+                completedSessions = uiState.todayCompletedSessions,
+                focusMinutes = uiState.todayFocusMinutes,
+            )
+
+            Spacer(modifier = Modifier.height(spacing.s4))
         }
-
-        // 2. Circular Progress Gauge
-        PomodoroGauge(
-            remainingSeconds = uiState.remainingSeconds,
-            progress = uiState.progress,
-            phase = uiState.phase,
-            status = uiState.status,
-        )
-
-        // 3. Session dots indicator
-        SessionDotsIndicator(
-            completedSessions = uiState.completedSessionsInCycle,
-            totalSessions = uiState.sessionsBeforeLongBreak,
-            isCurrentRunning = uiState.status == PomodoroStatus.RUNNING && uiState.phase == PomodoroPhase.WORK,
-        )
-
-        // 4. Linked task card
-        LinkedTaskCard(
-            taskId = uiState.taskId,
-            taskTitle = uiState.taskTitle,
-            onPickTask = { showTaskPicker = true },
-            onUnlinkTask = { viewModel.unlinkTask() },
-        )
-
-        // 5. Timer Controls
-        PomodoroControls(
-            status = uiState.status,
-            phase = uiState.phase,
-            onTogglePlayPause = { viewModel.togglePlayPause() },
-            onReset = { viewModel.resetTimer() },
-            onSkip = { viewModel.skipToNext() },
-        )
-
-        // 6. Today's Summary
-        TodayStatsCard(
-            completedSessions = uiState.todayCompletedSessions,
-            focusMinutes = uiState.todayFocusMinutes,
-        )
-
-        Spacer(modifier = Modifier.height(spacing.s4))
     }
 
     if (showTaskPicker) {
@@ -205,6 +181,7 @@ fun PomodoroScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PhaseSelectorRow(
     selectedPhase: PomodoroPhase,
@@ -218,12 +195,14 @@ private fun PhaseSelectorRow(
     val type = OS11Theme.type
     val radius = OS11Theme.radius
 
-    Row(
+    // A flow row: at a very large text size the third mode moves to a second line instead of breaking mid-word.
+    FlowRow(
         modifier = Modifier
             .clip(RoundedCornerShape(radius.full))
-            .background(colors.surfaceSidebar)
+            .background(colors.surfaceChip)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(spacing.s1),
+        verticalArrangement = Arrangement.spacedBy(spacing.s1),
     ) {
         PomodoroPhase.entries.forEach { phase ->
             val isSelected = phase == selectedPhase
@@ -236,7 +215,7 @@ private fun PhaseSelectorRow(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(radius.full))
-                    .background(if (isSelected) colors.surfaceRaised else Color.Transparent)
+                    .background(if (isSelected) colors.accentMuted else Color.Transparent)
                     .clickable(role = Role.Tab) { onSelectPhase(phase) }
                     .padding(horizontal = spacing.s3, vertical = spacing.s2),
                 contentAlignment = Alignment.Center,
@@ -244,8 +223,8 @@ private fun PhaseSelectorRow(
                 Text(
                     text = label,
                     style = type.meta.copy(
-                        color = if (isSelected) colors.textPrimary else colors.textSecondary,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isSelected) colors.accentText else colors.textSecondary,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     ),
                 )
             }
@@ -269,7 +248,7 @@ private fun PomodoroGauge(remainingSeconds: Int, progress: Float, phase: Pomodor
     val seconds = remainingSeconds % SECONDS_PER_MINUTE
     val timeFormatted = String.format(java.util.Locale.ROOT, "%02d:%02d", minutes, seconds)
 
-    val trackColor = colors.surfaceSidebar
+    val trackColor = colors.progressTrack
     val activeColor = if (phase == PomodoroPhase.WORK) colors.accent else colors.success
 
     Box(
@@ -311,9 +290,9 @@ private fun PomodoroGauge(remainingSeconds: Int, progress: Float, phase: Pomodor
         ) {
             Text(
                 text = timeFormatted,
-                style = type.viewTitle.copy(
-                    fontSize = 44.sp,
-                    fontWeight = FontWeight.Bold,
+                style = type.largeTitle.copy(
+                    fontSize = 60.sp,
+                    lineHeight = 60.sp,
                     color = colors.textPrimary,
                 ),
             )
@@ -321,17 +300,16 @@ private fun PomodoroGauge(remainingSeconds: Int, progress: Float, phase: Pomodor
             Spacer(modifier = Modifier.height(4.dp))
 
             val statusText = when (status) {
-                PomodoroStatus.RUNNING -> if (phase == PomodoroPhase.WORK) "FOCUSING" else "ON BREAK"
-                PomodoroStatus.PAUSED -> "PAUSED"
-                PomodoroStatus.COMPLETED -> "FINISHED"
-                PomodoroStatus.IDLE -> "READY"
+                PomodoroStatus.RUNNING -> if (phase == PomodoroPhase.WORK) "Focusing" else "On break"
+                PomodoroStatus.PAUSED -> "Paused"
+                PomodoroStatus.COMPLETED -> "Finished"
+                PomodoroStatus.IDLE -> "Ready"
             }
 
             Text(
                 text = statusText,
-                style = type.sectionLabel.copy(
-                    color = if (status == PomodoroStatus.RUNNING) activeColor else colors.textTertiary,
-                    letterSpacing = 1.5.sp,
+                style = type.rowMeta.copy(
+                    color = if (status == PomodoroStatus.RUNNING) colors.accentText else colors.textSecondary,
                 ),
             )
         }
@@ -358,41 +336,22 @@ private fun SessionDotsIndicator(completedSessions: Int, totalSessions: Int, isC
 
                 Box(
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
                         .background(
                             when {
                                 isCompleted -> colors.accent
                                 isCurrent -> colors.accent.copy(alpha = 0.35f)
-                                else -> colors.surfaceSidebar
+                                else -> colors.progressTrack
                             },
-                        )
-                        .border(
-                            width = 1.5.dp,
-                            color = when {
-                                isCompleted -> colors.accent
-                                isCurrent -> colors.accent
-                                else -> colors.borderGlass
-                            },
-                            shape = CircleShape,
                         ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (isCompleted) {
-                        Icon(
-                            imageVector = Icons.Outlined.Check,
-                            contentDescription = null,
-                            tint = colors.textOnAccent,
-                            modifier = Modifier.size(10.dp),
-                        )
-                    }
-                }
+                )
             }
         }
 
         Text(
             text = "Cycle: session $completedSessions of $totalSessions • Long break after $totalSessions",
-            style = type.meta.copy(color = colors.textTertiary),
+            style = type.label.copy(color = colors.textSecondary),
         )
     }
 }
@@ -408,8 +367,7 @@ private fun LinkedTaskCard(taskId: String?, taskTitle: String?, onPickTask: () -
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(radius.lg))
-            .background(colors.surfaceSidebar)
-            .border(1.dp, colors.borderGlass, RoundedCornerShape(radius.lg))
+            .background(colors.surfaceCard)
             .padding(spacing.s3),
     ) {
         if (taskId != null && taskTitle != null) {
@@ -420,8 +378,8 @@ private fun LinkedTaskCard(taskId: String?, taskTitle: String?, onPickTask: () -
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "LINKED TASK",
-                        style = type.sectionLabel.copy(color = colors.accent),
+                        text = "Linked task",
+                        style = type.tab.copy(color = colors.textSecondary, fontWeight = FontWeight.Medium),
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -472,6 +430,7 @@ private fun LinkedTaskCard(taskId: String?, taskTitle: String?, onPickTask: () -
 
                 OSButton(
                     onClick = onPickTask,
+                    variant = OSButtonVariant.Secondary,
                 ) {
                     Text("Select")
                 }
@@ -481,127 +440,27 @@ private fun LinkedTaskCard(taskId: String?, taskTitle: String?, onPickTask: () -
 }
 
 @Composable
-private fun PomodoroControls(
-    status: PomodoroStatus,
-    phase: PomodoroPhase,
-    onTogglePlayPause: () -> Unit,
-    onReset: () -> Unit,
-    onSkip: () -> Unit,
-) {
-    val colors = OS11Theme.colors
-    val spacing = OS11Theme.spacing
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Reset / Stop button
-        OSIconButton(
-            onClick = onReset,
-            contentDescription = "Reset timer",
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Refresh,
-                contentDescription = null,
-                tint = colors.textSecondary,
-            )
-        }
-
-        Spacer(modifier = Modifier.width(spacing.s4))
-
-        // Main action button
-        val mainButtonText = when (status) {
-            PomodoroStatus.IDLE -> if (phase == PomodoroPhase.WORK) "Start Focus" else "Start Break"
-            PomodoroStatus.RUNNING -> "Pause"
-            PomodoroStatus.PAUSED -> "Resume"
-            PomodoroStatus.COMPLETED -> "Next Phase"
-        }
-        val mainIcon = when (status) {
-            PomodoroStatus.RUNNING -> Icons.Default.Close
-            else -> Icons.Default.PlayArrow
-        }
-
-        OSButton(
-            onClick = onTogglePlayPause,
-            leadingIcon = {
-                Icon(
-                    imageVector = mainIcon,
-                    contentDescription = null,
-                    tint = colors.textOnAccent,
-                )
-            },
-            modifier = Modifier.height(52.dp),
-        ) {
-            Text(
-                text = mainButtonText,
-                style = OS11Theme.type.body.copy(fontWeight = FontWeight.SemiBold),
-            )
-        }
-
-        Spacer(modifier = Modifier.width(spacing.s4))
-
-        // Skip to next button
-        OSIconButton(
-            onClick = onSkip,
-            contentDescription = "Skip to next phase",
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                contentDescription = null,
-                tint = colors.textSecondary,
-            )
-        }
+private fun TodayStatsCard(completedSessions: Int, focusMinutes: Int) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StatTile(value = completedSessions.toString(), label = "Sessions today", modifier = Modifier.weight(1f))
+        StatTile(value = "${focusMinutes}m", label = "Focus time today", modifier = Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun TodayStatsCard(completedSessions: Int, focusMinutes: Int) {
+private fun StatTile(value: String, label: String, modifier: Modifier = Modifier) {
     val colors = OS11Theme.colors
-    val spacing = OS11Theme.spacing
     val type = OS11Theme.type
-    val radius = OS11Theme.radius
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(radius.lg))
-            .background(colors.surfaceSidebar)
-            .border(1.dp, colors.borderGlass, RoundedCornerShape(radius.lg))
-            .padding(spacing.s3),
-        horizontalArrangement = Arrangement.SpaceAround,
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(OS11Theme.radius.lg))
+            .background(colors.surfaceCard)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = "$completedSessions 🍅",
-                style = type.statNumber.copy(color = colors.accent),
-            )
-            Text(
-                text = "Sessions today",
-                style = type.meta.copy(color = colors.textSecondary),
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(36.dp)
-                .background(colors.borderGlass),
-        )
-
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = "${focusMinutes}m",
-                style = type.statNumber.copy(color = colors.textPrimary),
-            )
-            Text(
-                text = "Focus time today",
-                style = type.meta.copy(color = colors.textSecondary),
-            )
-        }
+        Text(value, style = type.largeTitle.copy(color = colors.textPrimary, fontSize = 30.sp, lineHeight = 32.sp))
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(label, style = type.label.copy(color = colors.textSecondary))
     }
 }
 

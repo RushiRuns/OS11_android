@@ -42,7 +42,7 @@ Nothing in the Android codebase introduces a dependency on a cloud provider, Fir
 | Min SDK | 26 |
 | Target SDK | Current Play-required level at build time |
 | Orientation | Phone portrait first. Layout code must not assume portrait (use window size classes) so adaptive layouts can be added later without a rewrite |
-| Theme | Dark only. Own tokens. No Material You dynamic color. Ever |
+| Theme | Light and dark (ADR-A16), System by default. Own tokens. No Material You dynamic color. Ever |
 | Editor | Antigravity AI code editor |
 
 Application ID placeholder: `com.os11.app`. Change it before the first install you care about. It cannot change after a Play upload.
@@ -232,7 +232,7 @@ Desktop uses Radix as headless primitives and styles everything with tokens. And
 
 - `ui/theme/Tokens.kt` is the Android port of desktop `tokens.css`. Same names, same values, in Kotlin. Parity table and deliberate differences are in ANDROID_VS_DESKTOP.md.
 - If a token does not exist for something, add it to `Tokens.kt` first, then use it.
-- Dark only. The token structure is a `CompositionLocal` so a second palette could be added later without touching feature code.
+- Light and dark (ADR-A16, 2026-11-11). `Tokens.kt` builds one palette per theme from the same names; feature code never knows which is active. Settings > Appearance chooses Light, Dark or System (default System); the choice is the device-local `appearance_mode` setting. Both palettes are contrast-checked by `ThemeContrastTest`.
 
 ### Navigation
 

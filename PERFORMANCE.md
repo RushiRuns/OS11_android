@@ -48,6 +48,29 @@ Taken on the owner's phone (A142, Android 16, 120 Hz) with the **perf copy** (`c
 | Frames drawn in 3 s after a bottom-tab switch | about 200 (cause under investigation, see P3.2) | 4 tabs | 2026-11-10 |
 | Writes to the database while typing in a task title | 1 per pause (was 1 per keystroke) | counted by test | 2026-11-10 |
 
+**After Phase 4B, look and feel (2026-11-12, D7).** Same phone, the perf copy compiled to `speed-profile` after one launch, about 2,000 seeded tasks plus test leftovers (goals, Day Plan blocks), final accessibility build (`tools/perf/measure.sh`, then alternating installs on the same phone in the same session):
+
+| Metric | Value | Runs |
+|---|---|---|
+| Cold start, `am start -W` TotalTime, median | **319 ms** (range 306 to 335) | 7, first discarded |
+| First scroll right after a cold start, 90th / 99th percentile | 9 to 10 ms / 13 to 14 ms, 1 janky frame of about 3,500 | 3 |
+| Warm scroll, My Day and Inbox, 90th / 99th percentile | 10 to 11 ms / 14 to 17 ms, 0 to 1 janky frames of about 3,350 | 12 passes (6 My Day, 6 Inbox, from the A/B below) |
+| Frames drawn while idle for 10 s | 0 | 1 |
+| Frames drawn in 3 s after a bottom-tab switch | 202 to 204 (the same Android ripple response as in Phase 3) | 4 tabs |
+| Crashes or ANRs in the log during the run | 0 | |
+| Perf APK size | 13,906,193 bytes (12,550,813 before the two fonts, +10.8 %; the fonts are stored uncompressed on purpose, see D3) | |
+
+Is it slower than before? The absolute numbers cannot be compared with Phase 2 and 3 (247 ms cold start, 8 to 9 ms warm 90th percentile): the same D2 build that measured 268 ms on 2026-11-11 measures 326 to 331 ms on this phone today, and 11 to 12 ms (not 8 to 9) in warm scroll, so the phone is about 60 ms and 2 ms slower today whatever the app does. The fair comparison is the one made in the same session, alternating installs on the phone, the first run of each install thrown away:
+
+| Build | Cold start median (11 runs) | Warm scroll 90th / 99th percentile (My Day and Inbox, 6 runs) |
+|---|---|---|
+| Before the visual work (the D2 build, old screens, new colours) | 331 ms, then 326 ms | 10 to 12 ms / 14 to 17 ms |
+| Now (D7 build) | 311 ms, then 341 ms | 10 to 11 ms / 14 to 17 ms |
+
+Within noise: nothing got slower. The D3 fonts and D5 screens add nothing measurable to start-up or scrolling.
+
+One thing about the method changed: the screens' header strip is 4 dp taller (48 dp buttons), so the scroll test's swipe that started at y=500 began inside the header on Inbox and scrolled nothing in half of the passes (frame counts fell from about 3,350 to about 770 while the percentiles stayed the same). `tools/perf/measure.sh` now starts the swipe at y=800; the numbers above for warm scroll are from that.
+
 **Compile level and the baseline profile** (same phone and perf copy, 2026-11-10, forced with `cmd package compile`; cold start median of 8 runs after discarding the first; first scroll 3 runs):
 
 | Compile level | Cold start | First scroll, 90th / 99th percentile | Janky frames |

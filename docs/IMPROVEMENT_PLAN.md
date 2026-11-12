@@ -5,7 +5,7 @@
 > true and has been checked, not when the code is merely written. Update "Last updated" and the checkboxes at the
 > end of every task.
 
-Last updated: 2026-11-11 (Phase 4 started: P4.1 default-ID migration built, tested and passed on the perf copy, uncommitted; waiting for the owner's export and review before the real phone; the phone test also found a crash-at-launch bug in any migration, fixed; earlier: Phase 1 done; Phase 2 done: every task P2.1 to P2.10 checked on the phone, only the owner's "I have used the app and agree" of Gate 2 is open; Phase 3 done by measuring, no app code changed; next Phase 4, which starts with the owner's ranked feature list; Gate G1 decisions 1-3 recorded in ADR-A15)
+Last updated: 2026-11-11 (Phase 4 closed by the owner's statement "phase 4 is completed": goals committed on `feat/goals` as `66941b8` and `ba2730f`; Phase 4B started on `feat/look-and-feel`, Gate D1 decisions recorded in ADR-A16 (light and dark following the phone, bundled Inter, circle checkbox); earlier the same day: P4.1 default-ID migration built, tested and passed on the perf copy, then installed on the real phone; the phone test also found a crash-at-launch bug in any migration, fixed; earlier: Phase 1 done; Phase 2 done: every task P2.1 to P2.10 checked on the phone, only the owner's "I have used the app and agree" of Gate 2 is open; Phase 3 done by measuring, no app code changed; next Phase 4, which starts with the owner's ranked feature list; Gate G1 decisions 1-3 recorded in ADR-A15)
 
 ---
 
@@ -406,7 +406,8 @@ recorded in `docs/decisions/ADR-A15-schema-decisions-before-sync.md` (2026-11-10
 4. **Partly answered (owner, 2026-11-11):** "for now just implement goals feature" - Goals first and nothing else yet.
    The rest of the list is still unranked. This orders Phase 4; it does not block sync. See the feature list below.
 
-- [ ] **P4.1 Default-ID migration (Gate G1 decision 1).** Database version 3: the default workspace and area become
+- [x] **P4.1 Default-ID migration (Gate G1 decision 1).** *(Closed 2026-11-11 by the owner's statement that Phase 4 is
+      completed; the open real-phone bullet below stands as written, I did not read Inbox/Browse counts before the update.)* Database version 3: the default workspace and area become
       `ws_default` / `area_default`, with every row that refers to them.
       *Done when:* code and tests are green (done), the migration passed on the perf copy (done), **the owner has a
       fresh JSON export and has reviewed the migration path (open)**, and only then it goes on the real phone (open).
@@ -451,7 +452,8 @@ recorded in `docs/decisions/ADR-A15-schema-decisions-before-sync.md` (2026-11-10
         vectors` holds NLP, recurrence and scheduling only); the two literals are pinned in `DeterministicIdsTest`.
         The desktop needs the same pin in its ADR-0011 work.
 
-- [ ] **P4.2 Goals (the desktop's OKR model), database version 4.** Objectives with key results (number, work, habit),
+- [x] **P4.2 Goals (the desktop's OKR model), database version 4.** *(Committed 2026-11-11 on `feat/goals`: code
+      `66941b8`, documents `ba2730f`. Closed by the owner's statement that Phase 4 is completed.)* Objectives with key results (number, work, habit),
       check-ins, habit ticks, linking tasks and projects; the old single-number goals are converted, not dropped.
       Decisions and the list of deliberate differences from the desktop: `docs/decisions/ADR-A17-goals-okr-model.md`.
       *Done when:* tests green (done), migration passed on the perf copy with old goals in it (done 2026-11-11),
@@ -496,7 +498,8 @@ recorded in `docs/decisions/ADR-A15-schema-decisions-before-sync.md` (2026-11-10
             ("bbb b", 0 of 1), Inbox (2 tasks) and Browse counts (Important 0, My Day 1, Inbox 2, Planned 1, All 3,
             Completed 1) look right, and Goals opens on its empty state (the real app had no goals, so nothing was
             converted). No buttons that edit data were tapped.
-      - [ ] Owner review of the goals screens on the real phone, then commit (nothing in P4.2 is committed yet).
+      - [x] Owner review of the goals screens on the real phone, then commit. Review: the owner said on 2026-11-11 that
+            Phase 4 is completed (I have no separate list of what they checked). Committed on `feat/goals`, not pushed.
       - [x] Added 2026-11-11 at the owner's request: **habit auto-tick** (completing a task whose own link is a habit
             key result ticks today; `HabitAutoTick`, hooked into single and bulk completion; never un-ticks;
             best effort so a failure cannot stop a completion; 7 tests on a real database) and **a Goal row in the
@@ -517,8 +520,13 @@ Each feature: read the desktop implementation; write test vectors where logic is
 the user's review; UI; parity doc; perf copy check.
 
 **Gate 4:** the user's ranked list is done or consciously deferred.
+**Met 2026-11-11 by the owner's statement "phase 4 is completed".** Only goals were built (the owner's ranking was "for
+now just implement goals feature"); every other item in the list above is consciously deferred, not done: group-by,
+in-view search with highlight, row badges, My Day suggestion categories, month calendar in Planned, custom groups,
+fuller Dashboard, backup list and ZIP restore, weekly review, pinning, desktop JSON import compatibility. They can be
+pulled into a later phase or after sync; none blocks sync.
 
-### Phase 4B - Look and feel (added 2026-11-10 at the owner's request; not started)
+### Phase 4B - Look and feel (added 2026-11-10 at the owner's request; started 2026-11-11 on `feat/look-and-feel`)
 
 Goal: the app looks better and common operations take fewer steps, without slowing it down or touching the database.
 This is a separate phase on purpose: Phase 4 changes data and adds screens, and this phase changes how every screen
@@ -541,33 +549,513 @@ dark only), and any measure of how many taps an operation takes.
    entry) or keep the phone's font?
 4. Which screens matter most, so they are done first (suggested start: My Day, Inbox, the task row, the task sheet).
 
-- [ ] **D1 Owner decisions** (above) recorded in an ADR (ADR-A16).
+- [x] **D1 Owner decisions** (above) recorded in an ADR (ADR-A16, `docs/decisions/ADR-A16-look-and-feel-direction.md`).
       *Done when:* the owner has seen before/after mock-ups of one screen and chosen a direction.
-- [ ] **D2 Theme and tokens.** Adjust colours, spacing and radii in `Tokens.kt` only (plus a light set if chosen).
+      Answers, 2026-11-11, after a before/after mock-up of My Day (current dark, proposed light, proposed dark while
+      adding a task): (1) direction: UI like Things 3 and Apple Reminders, convenience like Apple Reminders, Android may
+      differ from the desktop; (2) theme: light and dark, following the phone; (3) font: bundle Inter; (4) checkbox:
+      circle. Question 4 of Gate D1 (which screens first) was not ranked: start with My Day, Inbox, the task row, the task
+      sheet and Quick Add, as suggested above; the owner can reorder at any time. The first mock-up was an inline
+      picture; a fuller one (seven screens, light and dark) is a private Artifact, linked in ADR-A16. Its details are
+      "Proposed" and reviewed per screen in D5. After a second round (2026-11-11) the owner added: the app must have its
+      own character and not read as a Things 3 / Reminders clone; sans-serif only; no timeline on My Day; and picked
+      accent Sky blue, title font Bricolage Grotesque (text stays Inter), and to keep typing-syntax chips, Inbox routing
+      chips, area colours and tag shapes. All of it is in ADR-A16 ("Owner rules added" and "Picks").
+- [x] **D2 Theme and tokens.** Adjust colours, spacing and radii in `Tokens.kt` only (plus a light set if chosen).
       Check contrast (text against its background meets WCAG AA) and that nothing uses a literal value.
       *Done when:* the Konsist token rules still pass, contrast is checked, and the owner approves screenshots of the
       four tab screens.
-- [ ] **D3 Font.** Bundle the chosen font, wire it through `Fonts.kt`, check large font sizes (Settings > Appearance
+      Built 2026-11-11 on `feat/look-and-feel` (committed as `9f345d6`, with D3):
+      - [x] Light and dark palettes in `Tokens.kt` (warm paper and ink, Sky blue default accent, deeper status and tag
+            colours on paper), contrast helpers in `Contrast.kt`. The stored default accent `#4da3ff` now means "the
+            theme's default" (Sky), so no migration. A custom accent that is too light or too dark for the page is moved
+            toward black or white until it passes. Material colour scheme built for both themes.
+      - [x] Settings > Appearance > Theme (System / Light / Dark), stored as the device-local `appearance_mode`
+            (not in the sync allowlist, not the desktop's `theme`). `MainActivity` follows it, keeps the splash up until
+            the saved settings are read (no wrong-theme first frame), and sets the status and navigation bar icons to
+            match. Splash and window background follow the phone's night mode (`values` and `values-night`).
+      - [x] `OSSwitch` thumb no longer a literal white (invisible on paper); accent swatch tick picks white or ink.
+      - [x] Contrast checked by `ThemeContrastTest` (11 tests): text 4.5:1 on every surface, tertiary text, placeholders,
+            text on accent fills, accent text on its own tint, accent fills, checkbox outline, status and priority
+            colours, all 12 tag colours, in both themes, for Sky and the five preset accents. It first failed for Purple
+            (4.23:1 text on the fill) and Rose (4.48:1 accent text on a raised surface); the palette logic was fixed,
+            not the test.
+      - [x] Checks 2026-11-11: 378 app tests, only the known `MigrationTest` fails; Konsist architecture rules pass;
+            Detekt back to the 14 old issues; Spotless reports only the 3 old files. The real components were also
+            rendered in both themes in a throwaway Robolectric test and looked right (the test was deleted again).
+      - [x] Screenshots of the four tab screens in Light and Dark, plus Settings > Appearance, taken on the real phone
+            (A142, perf copy `com.os11.app.perf` installed over itself at 13:50; the emulator cannot start because C:
+            has about 2 GB free). System followed the phone's dark mode on first launch; Light switched at once; the
+            status bar and gesture bar icons flipped with the theme. Nothing was clipped or unreadable. Sent to the
+            owner as side-by-side pictures. Not measured: start-up time (first launch after install 1.5 s, not
+            comparable; D3 and D7 measure with `tools/perf/measure.sh`).
+      - [x] The owner approved the look of the four tab screens on 2026-11-11 ("Approve D2") after seeing the
+            Light and Dark screenshots from the phone. D2 is done.
+      - Known and left for later: the two home-screen widgets (`QuickAddWidget`, `MyDayWidget`) keep fixed dark colours
+        and do not follow the theme; most screens still use the old top bar and bottom bar bands (D5 removes them).
+- [x] **D3 Font.** *(Done 2026-11-11, committed as `9f345d6`; results below.)* Bundle the chosen font, wire it through `Fonts.kt`, check large font sizes (Settings > Appearance
       Font Size, and the phone's own font scaling) do not clip.
       *Done when:* text uses the font on the phone, no screen clips at the largest sizes, and cold start is no worse
       (`tools/perf/measure.sh`).
-- [ ] **D4 Components.** Review the `OS*` components in the gallery against the new direction: row, checkbox, chips,
+      Built 2026-11-11 on `feat/look-and-feel`, after the owner said "Yes, download":
+      - [x] Downloaded and checked (sizes equal the headers, real fonts with the expected axes): Inter variable
+            (876,576 bytes) and Bricolage Grotesque variable (408,496 bytes) from `github.com/google/fonts`, plus both
+            `OFL.txt`. Fonts in `res/font`, licences in `assets/licenses`, entries in `DEPENDENCIES.md`.
+      - [x] `Fonts.kt`: `InterFontFamily` (400/500/600/700 from the one variable file) for all text,
+            `DisplayFontFamily` (Bricolage Grotesque, 600/700, `opsz` 36) for `viewTitle`, `subViewTitle` and `statNumber`
+            only, which are now Bold. `os11Type` and `OS11Theme` take the display family. No serif anywhere.
+            `TypeFontsTest` (3 tests). Note: Bricolage's default instance is 96pt ExtraBold, so weight and `opsz` are set
+            explicitly.
+      - [x] Checks: 381 app tests, only the known `MigrationTest` fails (`TrackedWriterTimingTest` failed once while
+            Gradle was also assembling the APK and passed alone, 30 s run, so it was load noise); Detekt at the 14 old
+            issues; Spotless only the 3 old files; Konsist passes.
+      - [x] Baseline before the fonts (perf copy, D2 build, speed-profile, Light theme, A142, `tools/perf/measure.sh`):
+            cold start median 268 ms (7 runs after discarding the first: 282 229 295 276 225 268 265, range 225 to 295);
+            first scroll p50 6 ms, p99 11 to 12 ms, 0.11% janky; warm scroll My Day p99 10 to 12 ms, Inbox p99 11 to 17 ms;
+            idle 0 frames; no crashes. Perf APK 12,550,813 bytes.
+      - [x] Fonts are stored **uncompressed** in the APK (`androidResources { noCompress += "ttf" }` in
+            `app/build.gradle.kts`): stored compressed (as first built), every one of the six font instances inflates the
+            whole file when opened, and the system cannot map it. Perf APK sizes: before the fonts 12,550,813 bytes;
+            fonts compressed 13,282,105; fonts uncompressed (shipped) 13,857,041, which is **+1,306,228 bytes (+10.4%)**
+            for the two fonts.
+      - [x] Cold start, honestly. The first comparison (268 ms before, 310 ms after) was wrong: the same "before" APK
+            measured 324 ms an hour later, so the phone drifts by about 50 ms between sessions. Builds were then
+            installed one after another and measured in turn (speed-profile each time, first run discarded, medians of 7
+            runs in ms): original 331 and 342 against fonts compressed 355 and 341 against fonts uncompressed 333 and
+            327; later original 323 and 351 against uncompressed 323 and 368; the last valid pair, phone idle and both
+            builds at speed-profile, original 376 against final 382 (+6 ms). Conclusion: no regression larger than the
+            noise (about +-20 ms) could be found, and a cost of a few ms cannot be ruled out. The compressed build looked
+            a little slower (348 against 338 on average), which is why the fonts are stored uncompressed.
+            **Measuring tip:** a background security scan on the phone (`com.sophos.smsec`, up to 380% CPU) runs after
+            every APK install and made cold start 2 to 3 times slower for a few minutes; check `top` and wait for it to
+            settle before measuring. Scroll was unchanged (warm scroll p99 10 to 16 ms, the same as before; first scroll
+            p99 13 to 14 ms against 11 to 12).
+      - [x] Text uses the fonts on the phone: Bricolage Grotesque for the top bar title, the date and screen titles,
+            Inter for the rest. Largest sizes checked on My Day, Inbox, Planned, Browse and Settings > Appearance: app Font
+            Size Extra (1.25x) was fine everywhere. The phone's own font scale at 1.5 found two real problems, now fixed:
+            the bottom bar labels were cut off (the bar had a fixed height; it now grows when the phone's font scale is
+            above 1 and is unchanged at the default size) and Browse broke words and numbers in the middle ("20 / 5",
+            "Pomod / oro"; the smart-list cards may now grow, the count stays on one line, and `OSChip` never breaks inside
+            a word). After the fix at 1.5 nothing is clipped; a few Browse labels shorten with an ellipsis ("Comple...",
+            "Waiting F...", "Pom...") which D5 should solve by laying the grid out differently. Not tested: the phone's
+            maximum scale (2.0). The phone's font scale was put back to 1.0 and the app's Font Size to Medium.
+      - [x] Final checks on the shipped code: 381 app tests, only the known `MigrationTest` fails; Konsist passes;
+            Detekt at the 14 old issues; Spotless only the 3 old files.
+- [x] **D4 Components.** Review the `OS*` components in the gallery against the new direction: row, checkbox, chips,
       buttons, sheets, dialogs, empty states, the quick-add bar. One change per component, all screens inherit it.
       *Done when:* each component has a dark-theme preview and the owner has approved the gallery.
-- [ ] **D5 Layout, screen by screen.** In the owner's priority order: spacing, hierarchy, what is shown on a task row,
+      Built 2026-11-11 on `feat/look-and-feel`, uncommitted; the last box (owner approval) is open:
+      - [x] **Checkbox** (`OSCheckbox`): circle, 24dp (token `checkboxSize`), 1.5dp ring; completing draws the tick,
+            fills with the spring (motion site 1) and sends one ring outward; reduced motion shows the end state.
+      - [x] **Task row** (`TaskRow`): no priority bar and no always-on star. Priority is a mark in front of the title,
+            `!` medium, `!!` high, `!!!` critical (`osPriorityMark`, low shows none); a star shows only on starred tasks
+            (starring stays in the actions sheet); title 16sp (`taskTitle`, size token `md` 14 to 16, so it also grows on the
+            project board, Pomodoro and timeline); the second line is drawn only when there is something to show, the date is
+            red when overdue, tags are their shape plus name (first two, then "+n"); a hairline starts under the title.
+            Swipe and TalkBack actions are unchanged.
+      - [x] **Chips** (`OSChip`, new `OSTagChip`): pills on a new `surfaceChip` colour, no outline unless selected or
+            tinted; tag chips show the shape. **Buttons** (`OSButton`, `OSIconButton`): pills, Secondary on the chip
+            surface, Danger text picked by contrast (`os11ReadableOn`), Ghost uses `accentText`; the two dialogs' Cancel
+            buttons were Primary and are now Secondary.
+      - [x] **Sheets and dialogs**: corner radius 28dp (new token `radius.sheet`), quieter drag handle. **Text field**: radius 12.
+            **Empty state**: title in the display face. New **`OSProjectGlyph`**: a project's progress as a rounded square.
+      - [x] Contrast: the new `ThemeContrastTest` cases found that the dark critical mark (4.24:1 on a raised surface) and,
+            by arithmetic, the light high mark on a selected row would fail; dark danger, high and critical and light high
+            were adjusted (dark `#FF6159` and `#FF5C7A`, light `#BE2417`).
+      - [x] Checks: 387 app tests, only the known `MigrationTest` fails (new: `PriorityMarkTest`, 4 contrast cases);
+            Konsist passes; Detekt at the 14 old issues, none new (an earlier run showed 13 only because the formatter had
+            rewritten the old `TrackedWriter.kt`, which has a missing final newline); Spotless only the 3 old files.
+            The gallery gained tag chips, priority marks, project glyphs and task rows in every state; rendered in both
+            themes (before and after pictures sent to the owner). On the phone (perf copy) the four tab screens were
+            checked in Light and Dark, completing and un-completing a task worked, no crash from OS11. Warm scroll is
+            unchanged (My Day p99 10, 16, 12 ms before and 10, 15, 12 after; Inbox 13, 12, 13 before and 12, 11, 12 after;
+            same phone, idle, both compiled to speed-profile).
+      - Not in D4, moved on purpose: the quick-add redesign (keyboard-docked row, `@ / #` chips, Return opens the next row)
+        and the Inbox routing chips are behaviour changes, so they go to D6 (operation efficiency); area colours need area
+        data, the Browse grid, the top and bottom bars and the task details field list belong to D5 (screens).
+      - [x] The owner approved the gallery (2026-11-12).
+- [x] **D5 Layout, screen by screen.** In the owner's priority order: spacing, hierarchy, what is shown on a task row,
       sheet layouts, empty and loading states, landscape and small screens. Before and after screenshots for each.
       *Done when:* every screen has been looked at and the owner has signed off each batch.
-- [ ] **D6 Operation efficiency.** First count the taps for the everyday operations as they are now (add a task, complete,
+      Owner rule (2026-11-11): every screen must look like its board on the design canvas, light and dark. Boards:
+      My Day, Inbox, Adding a task, Task details, Planned, Browse, Project, Fresh start.
+      Batch 1, built 2026-11-11 on `feat/look-and-feel`, uncommitted; the last box (owner approval) is open:
+      - [x] **App chrome, on every screen:** bottom bar on the page colour with a hairline on top and the boards' outline
+            icons (`OSIcons`: sun, tray, calendar, bullets), labels 12sp medium; round add button, 56dp, flat, 20dp from
+            the edge. A screen that draws its own header gets no shell top bar (Browse now; the other tabs keep the old
+            top bar until their batch). The profile menu opens from the screen's own profile button.
+      - [x] **Browse** (board "Browse, areas as rooms"): search field and profile at the top; the six smart lists as one
+            panel of tiles (Important, Anytime, Someday, Waiting for, All tasks, Completed; My Day, Inbox and Planned are
+            tabs); "Areas" with each area as a coloured room (tinted header, "n open", projects with a progress square
+            and their open count); the progress comes from done tasks over all tasks of the project. Area colours are
+            handed out in order from the new `areaColors`; stored area colours are not used (none could be set).
+      - [x] **Task details sheet** (board "Task details, with OS11 character"): where the task lives and Done on top, the
+            title in the display face with the circle, notes as a line under it (the formatting toolbar shows while
+            the field is focused), then a field list: When, Reminder, Repeat, Priority, Tags, Goal; then Subtasks with
+            an inline add, then Attachments. Every control it had is still there (date picker, clear date, reminders
+            with delete and the three quick adds, repeat picker and clear, priority, tags, goal, subtasks, files and
+            links). The sheet sits on the page colour and stops short of the top so the page shows above it.
+      - [x] New tokens: `surfaceGroup`, `surfaceCard`, `surfaceField`, `hairline`, `areaColors`; type styles
+            `largeTitle`, `sheetTitle`, `sectionTitle`, `tileNumber`, `cardTitle`, `bodyLarge`, `label`, `rowMeta`, `tab`,
+            `description`; dark chip colour set to the board's; light secondary text 2 levels darker so it passes 4.5:1 on
+            the search field.
+      - [x] Checks: 396 app tests, only the known `MigrationTest` fails (new: `TaskDetailFormatTest`, two contrast
+            tests; `TaskInteractionContentTest` updated for the new sheet text); Konsist passes; Detekt at the 14 old
+            issues after splitting the new screens into smaller files; Spotless only the 3 old files. Looked at on the
+            phone (perf copy) in Light and Dark: Browse, the task sheet with notes, reminders, subtasks, keyboard up.
+      - Differences from the boards, on purpose (the boards do not show these, and no path may be removed): Browse also
+        has "+ Area", Tags (Manage, + Tag) and a "More" card (Dashboard, Day Plan, Goals, Pomodoro) under the rooms; the
+        task sheet changes Priority by tapping the row, which opens the choices (the board only shows the value), and a
+        tag is removed in the tag picker (no x on each tag); Attachments sit under the subtasks.
+      - [x] The owner approved batch 1 (2026-11-12: "I approve of whatever that is completed in the D5").
+      Batch 2, My Day, built 2026-11-11 on `feat/look-and-feel`, uncommitted (board "My Day with OS11 character"):
+      - [x] Search and profile icons, the large "Today", the date and "n left" under it, no shell top bar (the bell is
+            only in the profile menu now), open tasks, then "Show n completed" which reveals the done ones. New shared
+            `OSScreenActions`, `OSLargeTitle`, `OSInlineAddRow` (also used for subtasks in the task sheet).
+      - [x] Task row (all screens): ring and first line aligned at the top, date then subtasks then project joined with
+            a dot, overdue date in the board's red (`textOverdue`), hairline in the board's line colour, tags as shape
+            plus name 8dp apart; dates read "Yesterday", "Mon 16 Nov" or the time for today (`rowDueLabel`), not
+            "2026-11-05"; the `!!` mark is the board's orange (`priorityMarkHigh`).
+      - [x] Kept but moved out of the board's way: the "Add task to My Day" field is the last row of the list (the
+            plus in the ring's place), and Suggestions is one quiet line after it that opens the list. The progress bar
+            is gone (the board has none; "n left" says it). The Day Plan icon is gone from My Day: Day Plan is reached
+            from Browse > More, which also keeps My Day free of timeline-like parts as the owner asked.
+      - [x] Checks: tests pass except the known `MigrationTest` (new: `MyDayFormatTest`, due-label tests, overdue and
+            mark contrast); Detekt at the 14 old issues; Spotless only the 3 old files. `DashboardPerformanceTest` failed
+            once while a build ran beside it and passes alone. Phone (perf copy): My Day looked at in dark and light, top
+            and end of the list, "Show 2 completed" opens and hides the done tasks.
+      - [x] The owner approved My Day (2026-11-12).
+      Batch 3, Inbox, built 2026-11-11 on `feat/look-and-feel`, uncommitted (board "Inbox with OS11 character"):
+      - [x] Search and profile icons, the large "Inbox", "n to sort" with the count in the strong colour, the top task on
+            a quiet card (accent ring, "Captured 2h ago", four chips: Today, Anytime, Someday, Project), the other tasks
+            with the same row as My Day ("Note attached" is text now), "New task" as the last row, no shell top bar.
+      - [x] The chips do what their names say: Today sets the due date to today and adds the task to My Day (so it
+            leaves the Inbox); Anytime and Someday move it to that bucket; Project opens the Move to picker. The card
+            then shows the next task. `scheduleForToday` is new in `TaskViewModel`.
+      - [x] Kept but moved: Select and Sort are quiet buttons on the "n to sort" line (they were icons in the old
+            header); the add field is the "New task" row; drag to reorder, the bulk bar, swipes and TalkBack actions are
+            unchanged. `ReorderableTaskList` gained an optional header and footer.
+      - [x] Checks: 407 app tests, only the known `MigrationTest` fails (new: `InboxFormatTest`); Detekt at the 14 old
+            issues after moving the empty state and the reorder step out of `ReorderableTaskList`; Spotless only the
+            3 old files. The timing tests (`TrackedWriterTimingTest`, `DashboardPerformanceTest`) fail only when a build
+            runs beside them.
+      - [x] Phone (perf copy), dark and light: the screen matches the board; Project opens the picker; Today took the top
+            task out of the Inbox (190 to 189), it shows on My Day, and the card moved on with an Undo snackbar; the end
+            of the list shows "New task"; Select shows the bulk bar; Sort opens the sheet. Not tried: the Anytime and
+            Someday chips.
+      - [x] Found on the phone and fixed: in selection mode the round add button covered the bulk bar's last action
+            (Trash). The shell now has a flag (`LocalAddButtonHidden`) and the Inbox hides the button while selecting.
+            Built and tested, not yet looked at on the phone (the phone went to its screen saver).
+      - Differences from the board, on purpose: the drag handle at the end of each row stays (reordering needs a visible
+        handle, and the board has none); Select and Sort sit on the subtitle line. Found, not changed: the Inbox query
+        still lists tasks that were moved to Anytime or Someday (it only excludes tasks with an area, a project, a
+        parent or a date), so after Anytime or Someday the task stays in the list as a plain row; the card skips it and
+        "n to sort" does not count it. Also: the Move to sheet runs under the status bar like the other sheets did
+        before batch 1 (matched in a later batch).
+      - [x] The owner approved the Inbox (2026-11-12).
+      Batch 4, Planned, built 2026-11-11 on `feat/look-and-feel`, uncommitted (board "Planned with OS11 character"):
+      - [x] Search and profile icons, the large "Planned", "n tasks this week" (count in the strong colour), the week as
+            seven days (short weekday, number in a 36dp circle, up to three marks under it: one per area, red for a past
+            day with unfinished tasks; today is the filled circle), then Overdue (red label), Today (accent label with
+            the date), Tomorrow and Upcoming (quiet labels), no shell top bar. New `WeekDayStrip` and `DayMarker`; the
+            old `WeekStrip` stays for the Project calendar view until the Project batch.
+      - [x] Rows on Planned show the area's colour as a small square before the project or area name
+            (`TaskRow(showAreaColor = true)`, `TaskUiModel.areaColorIndex`, same area order and colours as Browse).
+      - [x] Kept but moved: week arrows and "Show All" are quiet controls on the "n tasks this week" line (the old strip
+            had a month header with arrows); the add field is the last row ("New task for Wed 11 Nov"); picking a day
+            shows that day's tasks under one label. Pure rules are in `PlannedLogic` (tested).
+      - [x] Checks: 414 app tests, only the known `MigrationTest` fails (new: `PlannedLogicTest`); Detekt at one fewer
+            than the 14 old issues (the Planned section builder's long parameter list is gone, and the task row's meta line
+            was split so it adds none); Spotless only the 3 old files.
+      - [x] Phone (perf copy), dark and light: the week strip with marks, the red Overdue label, the Today label with
+            the date, area squares, picking a day (rows under one label, "Show All"), the week arrows ("week of 16 Nov"),
+            and the add row at the end all look right. Small thing left as is: with a day picked, each row still says
+            "Tomorrow" (the label above already names the day).
+      - [x] The owner approved Planned (2026-11-12).
+      Batch 5, Project, built 2026-11-11 on `feat/look-and-feel`, uncommitted (board "Project with OS11 character"):
+      - [x] A back chevron and a "more" button on top; the project's card tinted by its area's colour (area name with its
+            square, the progress glyph beside the name in the display face, the description, a progress bar and "3 of 8");
+            sections under label pills with their open count; rows without the project's name (the card says it once);
+            "Waiting on Sam" as a pill under the task (all screens); "Show n completed" brings the done tasks back into
+            their sections; "New task" and a quiet "+ Add Section" at the end. No shell top bar.
+      - [x] Kept but moved (the board shows none of these): the five views (List, Board, Timeline, Calendar, Table) are in
+            the "more" menu with the current one ticked, instead of a row of chips; the status chip (Active, On hold,
+            Completed, Archived) sits at the end of the card's first line; a section's add, rename, move and delete are
+            in a "..." menu next to its count, and tapping the label folds it; the old progress ring is gone (the card
+            has the bar). Board, Timeline and Calendar views get a slim title with "3 of 8" instead of the card; the
+            Board view has a "New task" row under it. The Calendar view still uses the older week strip with arrows.
+      - [x] Checks: 414 app tests, only the known `MigrationTest` fails; Detekt at one fewer than the 14 old issues
+            (parameter-bundle classes are marked like the old list was); Spotless only the 3 old files.
+      - [x] Phone (perf copy), dark and light: the card, glyph, progress bar and status chip, label pills with counts,
+            the "more" menu (views ticked, then the actions), the status menu, a section's menu, "Show 9 completed" and
+            "Hide completed", "New task" and "+ Add Section" at the end, and the Board, Calendar and Timeline views under
+            the new slim title all work. Inside the Board, Timeline and Calendar views the content keeps its older look
+            (there is no board for them). Not seen: a project with a description or a task someone is waited on.
+      - [x] The owner approved Project (2026-11-12).
+      Batch 6, Adding a task (the quick-add redesign, D6's first item), built 2026-11-12 on `feat/look-and-feel`,
+      uncommitted (board "Adding a task with OS11 character"):
+      - [x] The "Quick Add" sheet with its title and close button is gone. Add Task is a panel docked above the keyboard
+            (a dialog with a light dim, so the screen stays visible): Done at the top, the new row with an accent ring and
+            the keyboard already up, the words the parser understood coloured as you type (a date in the accent, a
+            project in its area's colour, a tag on a quiet chip), small pills under the row for what it found (date as
+            "Thu 12 Nov, 5:00 PM", project with its area, tags with their shape, priority, repeat, pomodoros; each has a
+            small x to take that word out), one bar above the keyboard with @ Area, / Project, # Tag, the date, the
+            priority and the microphone. The keyboard's Done key and a round save button save the task and keep the row
+            open for the next one.
+      - [x] How the chips work: @, / and # type the sign and the bar then shows the matching names (tap one to finish the
+            word); the date chip opens the date picker and types the chosen date (and time) into the row, which the
+            parser already reads; the priority chip offers Low, Medium, High, Critical and types `!high` and so on.
+            Nothing about parsing changed. `QuickAddViewModel` now also gives the project's area and the tag colours for
+            the pills (`QuickAddFormat` has the date text and is tested).
+      - [x] Checks: 420 app tests, only the known `MigrationTest` fails (new: `QuickAddFormatTest`); Detekt at one fewer
+            than the 14 old issues; Spotless only `DriverTransactionTest` and `TrackedWriter` (old) plus the formatting
+            of `QuickAddViewModel`, which this batch changes on purpose.
+      - [x] Phone (perf copy), light and dark: the panel opens from the round add button with the keyboard up; typed
+            /project and #tag words are coloured and get pills with an x; the # chip types the sign and the bar then shows
+            the tag names (tapping one finishes the word); the date chip opens the date picker and types the chosen date
+            (a pill reads "Fri 13 Nov"); the round save button saves, empties the row and shows 'Added "Call Dana"';
+            Done at the top closes. A typed time showed as "17:00" because this phone uses a 24-hour clock. Not tried:
+            @ Area, the / chip, the ! menu, the microphone (typing through the test tool dropped letters, so longer
+            sentences were not tried). The date chip puts the date in as 2026-11-13, which the parser reads; the pill
+            shows it as a friendly date.
+      - Differences from the board, on purpose: the board shows the page behind with the new row inside the list; here the
+        row is in a panel above the keyboard, with the page dimmed lightly behind it, because the panel works from every
+        screen (the round add button, search, the home-screen widget). The board's accent "save and add another" key is
+        the keyboard's own Done key, which Android does not let an app recolour, so the same action is also the round
+        button at the end of the row.
+      - [x] The owner approved Adding a task (2026-11-12).
+      Batch 7, the header of the list screens, started 2026-11-12 on `feat/look-and-feel`, uncommitted (the owner said
+      he likes the My Day, Inbox and Planned header and not the old bar of name, search, bell and profile):
+      - [x] Someday, Anytime, Waiting For (`BucketTasksScreen`), Important, All Tasks, Completed, an area, a tag, Tag
+            Manager and Trash now draw the same header as My Day: search and the profile menu on top (a back chevron at
+            the start, an area's "more" menu before search), then the large title with a quiet line under it ("12 tasks",
+            "3 of 8 done", "No items"). The shell's old top bar (title, search, bell, profile) is no longer drawn for them
+            (`HEADER_OWNERS` in `OS11AppShell`). The bell is in the profile menu, as on the other screens. New:
+            `OSListHeader` and `countText` (tested in `OSListHeaderTest`); `OSScreenActions` gained `onBack` and `extra`.
+      - [x] Phone (perf copy), light and dark: Someday, Waiting For, Important, Completed, an area and Trash show the My Day
+            header (back chevron, the area's "..." menu, search, profile, large title, "n tasks" or "n items"). Not looked at:
+            Anytime, All Tasks, a tag and Tag Manager (same code), and the area's "..." menu.
+      - [ ] Still on the old bar (no board and no word from the owner yet): Goals and Goal detail (board drawn, see below),
+            Dashboard, Settings and its pages, Pomodoro, Day Plan, Search, Notification Center, Component Gallery.
+      Goals board drawn 2026-11-12 (canvas "Goals, with OS11 character", file `Charm-Goals.dc.html`); the owner said "Build
+      it as drawn" and batch 8 built it the same day on `feat/look-and-feel`, uncommitted:
+      - [x] Header like My Day, with "+ New goal" at the end of the quiet line; one card per goal (progress ring with the
+            percent, title, area, quarter and rhythm, a state pill such as "Check-in due" or "Behind pace", one segment per
+            key result, a Check in button that is accent when a check-in is due), a paused goal dimmed without a button,
+            "Show 2 completed" and "Show 1 archived" at the end.
+      - [x] Built: `GoalsScreen` (header with "+ New goal" at the end of the quiet line, grouped background, cards, the
+            "Show n completed" and "Show n archived" lines) and `GoalCard` (ring with the percent in the area's colour, a pill for
+            the one state that needs attention, one `OSProgressBar` per key result, Check in as `OSButton`: accent when due,
+            quiet otherwise; a paused or archived goal is dimmed and has no bars or button). `GoalFormat` gained
+            `goalsSubtitle`, `goalMeta`, `stateTone` (tested in `GoalFormatTest`). The shell draws no top bar for Goals
+            (`HEADER_OWNERS`). Goal detail, its sheets and the check-in sheet are unchanged.
+      - Differences from the board, on purpose: the Check in button is 48dp high (the app's smallest touch target), not 44; the
+        "..." button is a 48dp touch target at the same place; with no area the ring is the accent colour and the meta line
+        starts with the period; with no key results the card has no bars and no Check in button, as before.
+      - [x] Phone (perf copy), light and dark: the header, the cards, the "Behind pace" and "Paused" pills, the ring in
+            the area or accent colour, bars and Check in for a goal with key results, the dimmed paused card, "Show 1 completed"
+            and the options sheet all match the board. Found and fixed: a completed goal still showed its old "Behind pace"
+            pill (now only active and paused goals show a pill); the fixed build is NOT yet looked at on the phone (it went
+            off the cable). Not seen: a "Check-in due" or red pill (no such data on the perf copy), an area-coloured ring
+            (the two test goals have no area).
+      - Seen on the phone, not part of this work: the Browse tab does not go to the Browse list when Goals or Trash (opened
+        from the profile menu, so no tab is lit) is on top; it restores the pushed screens it saved (`restoreState` in the
+        shell). Left as it was; a candidate for D6.
+      - [x] The owner approved the built Goals screen (2026-11-12).
+      Batch 9, the Fresh start sheet (the midnight prompt about yesterday's open tasks), started 2026-11-12 on
+      `feat/look-and-feel`, uncommitted; the owner said "Fresh start sheet":
+      - [x] `FreshStartSheet` replaces `RolloverSheet` (board "Fresh start"): a small sun dot and "Wed 11 Nov · a new day", the large
+            "Fresh start", "2 tasks from yesterday are still open.", the open tasks in a grouped card with an empty ring each
+            (the list scrolls inside the sheet after about 5 rows), then three buttons: accent "Keep both for today" ("Keep it for
+            today" for one, "Keep all n for today" for more), quiet "Send back to backlog", and plain "Decide later". The sheet
+            is the shared `OSSheet` (surface, handle, radius and scrim as on the boards). What the buttons do is unchanged: keep
+            and backlog call `handleRollover`, "Decide later" and swiping the sheet away call `dismissRollover`. New token `sun`
+            (decorative); new text in `MyDayFormat` (`freshStartDateLine`, `staleCountLine`, `keepLabel`, tested).
+      - Differences from the board, on purpose: the sheet is as tall as its content, not a fixed 540dp; the rings are not
+        tappable (as on the board).
+      - [x] Phone (perf copy), dark and light: the sheet matches the board (sun dot and date, title, count line, the grouped
+            card with rings, the three buttons); "Decide later" closes it. Seen with a temporary preview that showed the sheet
+            with two made-up titles (removed again), because the perf copy has no open task from a past My Day and nothing
+            in the app can make one. Not seen: the real data path (keep for today, backlog) and a long list scrolling.
+      - [x] The owner approved the Fresh start sheet (2026-11-12).
+      Boards for the screens that had none, drawn 2026-11-12 (canvas section "3. Screens that had no board", files
+      `Charm-Settings`, `Charm-Appearance`, `Charm-Notifications`, `Charm-Search`, `Charm-GoalDetail`, `Charm-Dashboard`,
+      `Charm-Pomodoro`, `Charm-DayPlan`; the owner chose "Screens with no board"). Nothing of them is built yet:
+      - [x] Drawn, each in light and dark, from what the screens show today (no new features): Settings (the nine rows in three
+            groups, with icons), Appearance (also the pattern for the other settings pages), Notification Center (unread
+            dot, type icon, timestamp, dismiss, "Mark all read", "Clear all"), Search (before typing: recent searches and
+            quick navigation; results: Actions and Tasks with the match in accent), Goal details (title, ring, state, notes,
+            Check in, key results with one expanded), Dashboard (four tiles, progress, priority, trend, heatmap), Pomodoro
+            (large ring, three controls, cycle dots, linked task, today's numbers), Day Plan (timeline with blocks in area
+            colours, unscheduled tasks, Add to Plan).
+      - Choices to confirm: all of them take the My Day header (back chevron where the screen is pushed); the round add
+        button is hidden on Pomodoro, Day Plan and Search; the match is shown in the accent colour in Search results.
+      Batch 10, those eight boards built 2026-11-12 on `feat/look-and-feel`, uncommitted (the owner said "Build all as drawn"):
+      - [x] Settings (nine rows in three groups, accent icon chips, quiet lines, chevrons), the settings pages (Appearance,
+            Notifications, Modules, Data, Privacy, About, Reminder Reliability: My Day header with back chevron, grouped
+            background, cards without outlines; the bodies keep their controls), Notification Center (grouped card of rows,
+            unread dot, tinted icon per kind, "n new" with "Mark all read" and "Clear all"), Search (back chevron and field,
+            recent searches as rows, quick navigation chips, Actions and Tasks as grouped cards, the match in accent bold; new
+            `SearchHighlight` tested), Goal details (title in the display face, large ring, state, notes, Check in, key results as
+            cards), Dashboard (My Day header with the CSV export beside search, number tiles, cards on the grouped background),
+            Pomodoro (header with focus-mode and settings buttons, round controls, small cycle dots, tiles), Day Plan (header
+            with date and count, blocks in the accent tint).
+      - [x] New icons in `OSIcons` (Bell, Palette, Database, Lock, Info, Tag, Battery, Trash, Edit, Check, Target, Gear, Link,
+            Reset, Skip, Pause, Play, ArrowRight); `OSScreenHeader` gained a public `OSActionButton`; the shell lists these
+            screens in `HEADER_OWNERS` and hides the round add button on the settings pages, Pomodoro, Day Plan, Search and
+            Goal details (`hidesAddButton`).
+      - Differences from the boards, on purpose: Dashboard keeps its date-range chips and has a back chevron; Pomodoro keeps
+        the Focus / Break / Long pills and its round buttons keep their old accessibility names; Day Plan keeps its draggable
+        timeline and docked list, and its blocks are accent tinted (area colours would need the areas loaded there); the
+        settings pages' bodies are not redrawn; Goal details keeps its Edit and Delete buttons.
+      - [x] Compiled and tested 2026-11-12: 435 app tests, only the known `MigrationTest` and one timing test fail; Detekt 12
+            (the old count).
+      - [x] Phone (perf copy): in light Settings, Appearance, Notification Center, Search (before typing and with results),
+            Goal details, Dashboard, Pomodoro and Day Plan; in dark Settings, Appearance, Notification Center, Pomodoro and
+            Dashboard. All match their boards. Found and fixed: on Goal details the quiet Check in button nearly vanished on
+            the grouped page (now on a card), and the title sat 4dp too far left. Not seen: Day Plan blocks (no scheduled tasks
+            on the perf copy), Search and Goal details in dark, a key result expanded, a Check-in due state.
+      - [x] The owner approved the built screens (2026-11-12). Not drawn: the other settings pages, the Pomodoro
+            timer settings sheet, the Day Plan start-time and duration sheet, Onboarding, Focus mode.
+      Batch 11, the rest of D5 (the owner said "complete whatever is remaining in the D5"), 2026-11-12 on `feat/look-and-feel`,
+      uncommitted:
+      - [x] The old "add a task" field and plus button under the headers of Someday, Anytime, Waiting For, Important, All Tasks,
+            an area and a tag are now the quiet inline add row (`OSInlineAddRow`) used on My Day; what they add is unchanged.
+      - [x] Day Plan blocks take their area's colour (tint and a 4dp bar), with the priority mark in front of the title, as on the
+            board; `DayPlanViewModel` now also reads areas and projects (`DayPlanBlock.areaColorIndex`, via
+            `PlannedLogic.areaIndex`).
+      - [x] Dashboard: the priority bar and legend use the board colours (critical red, high orange, medium amber, low accent)
+            and the legend wraps; Onboarding cards and the Focus mode ring track use the card and track tokens.
+      - [x] The bodies of the settings pages keep their controls: they have the new header, the grouped background and cards
+            without outlines, which is the Appearance pattern. The small sheets (Pomodoro settings, Day Plan block sheet,
+            goal sheets) already use the shared rounded sheet and display-face titles, so no separate boards were drawn.
+      - [x] Focus mode: Skip had a refresh icon, Pause a cross and Reset the same refresh icon; they now use the outline Skip,
+            Pause, Play, Reset and Check icons, as on Pomodoro, with reset on the left and skip on the right.
+      - [x] Phone (perf copy, dark): the add row on Waiting For, an area and Important; the Dashboard's wrapping legend and
+            colours; Day Plan with three scheduled tasks (blocks in the area colours, "3 scheduled"); Onboarding; Focus mode.
+            All look right. Not seen: these in light, the add rows adding a task (unchanged code), Onboarding's other two steps.
+      - [x] The owner approved everything done in D5 so far, batch 11 included (2026-11-12).
+      - [x] Last D5 checks on the phone (perf copy, 2026-11-12): batch 11 in light (Important, area, Waiting For, Dashboard, Day
+            Plan, Focus mode); Search with results and with a query that matches nothing, in dark; Goal details with a key result
+            opened, in dark; Onboarding steps 2 and 3; the empty Notification Center; My Day, a task's sheet and Add Task in
+            landscape; My Day, Settings and Appearance at 320dp wide (display size 880x1958, then reset); My Day, Settings and
+            Appearance at the Extra font size (then back to Medium). Everything fit; nothing was cut off.
+      - [x] Found and fixed in that pass: the large title took a third of the height in landscape (it is now 28sp when the screen
+            is under 480dp high, `OSLargeTitle`); the opened key result's "WORK" and "HISTORY" labels were upper case (now
+            "Work", "Supporting work", "History"); Edit and Delete under a key result are plain coloured words, not buttons;
+            Onboarding's unselected cards have no outline.
+      - [x] Not seen: a goal that is due for a check-in (it appears only after the check-in period has passed, so it cannot be made
+            today). The "Waiting on" field on Waiting For stays a bordered text field on purpose (a form field, not a list row).
+      - [x] D5 is complete.
+      - D5 is complete as far as screens go; what remains of Phase 4B is D6 and D7.
+- [x] **D6 Operation efficiency.** (The owner signed it off on 2026-11-12.) First count the taps for the everyday operations as they are now (add a task, complete,
       set a date, move to a project, set a repeat, add a reminder, start a Pomodoro, find a task); then remove steps
       where it is cheap (fewer taps, better defaults, a shortcut on the row) without removing any path.
       *Done when:* the table of tap counts exists with before and after, and each reduced operation was tried on the
       phone. Every gesture still has a button path (SYSTEM.md).
-- [ ] **D7 Close the phase.** Re-measure with `tools/perf/measure.sh` against the Phase 3 numbers; update
+      D6 started 2026-11-12 on `feat/look-and-feel` (the owner said "now lets move D6"), uncommitted. Counting rule: a tap, swipe
+      or key press is one; typing and the keyboard opening are not; every count starts on the open My Day screen. Counts read
+      from the code first; the Verified column is filled when each was tried on the phone.
+      | Operation | Before | After | Verified on phone |
+      |---|---|---|---|
+      | Add a task (title only), inline row on My Day: tap the field, Done key | 2 (when the row is on screen; it is the last row, so a long list also needs scrolling: one swipe on the perf list) | 2 | yes: on Waiting For (row visible) 2 taps; on My Day one swipe then 2 taps, the count went up by one |
+      | Add a task, round add button: button, save button or Done key (one more to close the panel when leaving) | 2 | 2 | yes: "Added" shown after 2 |
+      | Complete a task: tap the circle | 1 | 1 | yes: "40 left" became "39 left" |
+      | Set a task's date to today from its row: swipe left, Today, Done | 3 | 2 | yes: before 3 (the sheet stayed open after Today), after 2 |
+      | Same from the task sheet: tap the row, When, Today, Done | 4 | 3 | yes: after 3 |
+      | Move to a project: long-press, Move to, pick | 3 | 3 | yes |
+      | Set a repeat (task has a date): tap the row, Repeat, "Every day" | 3 | 3 | yes |
+      | Add a reminder: tap the row, "+ In 1 hour" (visible without scrolling) | 2 | 2 | yes: "Thu 12 Nov, 12:59 pm" added |
+      | Start a Pomodoro on a task (the timer starts): long-press, Start Pomodoro focus | 2 | 2 | yes: "Focusing 24:52" |
+      | Add a task to My Day from another list: long-press, Add to My Day | 2 | 2 | yes: count went 39 to 40 |
+      | Find a task: Search icon, tap the field, tap the result | 3 | 2 | yes: keyboard up after the first tap, typing worked |
+      | Go to a tab's list from Goals, Trash, a project or a settings page (opened on that tab) | 2 to 5: the tab tap left you on the screen, then back presses | 1 | yes: before the Browse tab stayed on Goals, after it showed the list |
+      Reductions made (no path removed):
+      - [x] Date picker ("Set When"): Today, Tomorrow and Next Week set that date and close in one tap, keeping a time already
+            chosen; the calendar still lets you pick a day, give it a time, then confirm with Done; Someday and Clear Date are
+            unchanged. The same sheet is used by the task sheet, the row swipe, Inbox bulk date, Add Task and goal dates.
+      - [x] Search: opening it puts the cursor in the field and brings up the keyboard (the field was not focused).
+      - [x] Tabs: from a screen that is not a tab list, a tab tap shows that tab's list (`showsTab`, tested in `ShellTabsTest`);
+            from a tab's own list the tabs still keep their place.
+      - Left as they are because they already take the fewest steps: complete, add, repeat, reminder, Pomodoro, My Day. "Move to"
+        is three taps and needs the list of places; a shortcut would add a way, not remove steps.
+      - [x] Checks: 438 app tests, only the known `MigrationTest` fails; Detekt 12 (old).
+      - [x] Phone (perf copy): each reduced operation tried before (build d5f) and after (build d6); the unchanged ones tried once.
+            The inline add row was tried again afterwards, on Waiting For and on My Day.
+- [x] **D7 Close the phase.** (The owner approved Gate 4B on 2026-11-12.) Re-measure with `tools/perf/measure.sh` against the Phase 3 numbers; update
       `ANDROID_VS_DESKTOP.md`; walk `DONE.md` for each changed component.
       *Done when:* the numbers are not worse, accessibility checks (contrast, touch targets 48 dp, screen reader labels)
       were repeated on the changed screens, and the owner agrees.
+      D7 started 2026-11-12 on `feat/look-and-feel` (the owner said "now work on D7"), uncommitted.
+      - [x] Contrast: `ThemeContrastTest` has a new case for the goal pills, notification icons and Day Plan blocks (text and
+            icons against their tinted backgrounds, all six accents, light and dark); it passes.
+      - [x] Touch targets and labels, scanned on the phone (perf copy) with `uiautomator dump`: every clickable or checkable
+            node under 48 dp (126 px at 420 dpi) or without text or a description, on the four tabs, a project, an area, the task
+            sheet, Add Task, the profile menu, Goals, Goal details, Settings, Appearance, Notifications, Dashboard, Pomodoro,
+            Search, Day Plan, Waiting For, Important, Tag Manager, Trash, Focus mode and Onboarding.
+      - [x] Fixed after the scan: the task check circles had no name (now "Mark <task> done" / "not done", "Select <task>" in
+            selection mode, `CheckDescriptions.kt`) in task rows, Search, Day Plan's unscheduled list, Inbox, the Project board,
+            milestones, tag picker and the task sheet; header buttons were 44 dp high (now 48, `ActionsRowHeight`); the inline
+            add row's plus was 24 dp high (48); Planned's week arrows 40x32 (48x48); Browse room headers 46 (48); Inbox routing
+            chips, Add Task bar chips, project section name chips and menus, the reminder suggestion pills, "+ Tag" and Day
+            Plan's "Select All" now have a 48 dp target around the same-looking pill (the pill keeps its drawn size); the task
+            sheet's title row and subtask rows are 48 dp; the Appearance accent swatches are 48 dp and named; the Focus mode
+            "Keep screen on" switch has a name.
+      - [x] Checks after the fixes: 439 app tests, the known `MigrationTest` fails and `TrackedWriteBenchmarkTest` (a timing test)
+            failed once while the computer was busy building and passed alone; Detekt 12 (old).
+      - [x] Re-scan on the phone with the final accessibility build (d7): My Day, Inbox, Planned, Browse, the task sheet, Add
+            Task, Search, the profile menu, Goals, Goal details, Dashboard, Pomodoro, Trash, Tag Manager, Notification
+            Center, Settings and its six pages, Waiting For, Important, Anytime, Someday, All tasks, Completed, an area, a
+            project and Day Plan: no control under 48 dp and none without a name, except rows cut off by the tab bar or the
+            Add button (their visible slice is what the scan sees).
+      - [x] Found on the phone during that scan, a D6 bug: after "Goals, then Inbox (or Browse), then My Day" the My Day tab
+            did nothing (it showed Inbox/Browse again). Cause: the D6 tab rule dropped the screens above My Day inside the
+            same `navigate` call (`saveState = false`, `restoreState = false`), which left a saved stack that the next tap on
+            My Day restored. Fix: `openTab` in `OS11AppShell.kt` first pops to My Day when the tap comes from a screen that
+            is not a tab list, then does the usual save/restore navigate. `ShellTabNavigationTest` runs real
+            `NavHostController` sequences (the bug, the D6 case "Browse, Goals, Browse tab", tabs one after another, back);
+            the old rule fails two of them, the new one passes all.
+      - [x] Tab fix tried on the phone (build d7b): "Goals, Inbox, My Day", "Goals, Browse, My Day", "Browse, Inbox, Planned,
+            My Day" and "Browse, Goals, Browse tab" all end on the right screen; system Back from Browse goes to My Day.
+      - [x] 200% font (system font size at its largest, then put back to 1.0): My Day, Inbox, Planned, Browse, the task sheet,
+            Add Task, Goals, Settings, Appearance, Dashboard and Pomodoro. Everything wraps and nothing is cut off, except
+            four places that were not good and are fixed: the task sheet's labels ("Reminder", "Priority") broke mid-word, so
+            at a system text size of 1.5x or more the label sits above its value; Browse's six smart-list tiles showed
+            "Import...", "Some...", so they go two across at 1.5x or more; the segmented controls (Appearance font size and
+            density, Goal sheets, Dashboard) broke "Medium" and "Comfortable" in two, so they stack one under another at 1.5x
+            or more; Pomodoro's Focus / Break / Long switcher broke "Long 15m" into three lines, so it is a flow row.
+      - [x] The four fixes above tried on the phone at 200% (build d7c): task sheet, Browse, Appearance and Pomodoro now
+            wrap cleanly. Not looked at at 200%: Trash, Tag Manager, Notification Center, Search, Day Plan, Focus mode,
+            Onboarding, a project, an area, Goal details and the lower part of the task sheet (the earlier D5 pass looked at
+            most of these at the app's own Extra size, not at the system's 200%). System font size put back to 1.0.
+      - [x] Speed, final build d7c, `tools/perf/measure.sh` plus alternating installs on the same phone (table in
+            `PERFORMANCE.md`): cold start median 319 ms (306 to 335, 7 runs); against the build before the visual work in the
+            same session 331 and 326 ms before, 311 and 341 ms now (11 runs each); warm scroll 90th percentile 10 to 11 ms
+            both before and now, 99th 14 to 17 ms both; idle frames 0; tab switch 202 to 204 frames; no crash. The phone
+            itself is about 60 ms slower today than on 2026-11-11 for the same D2 build, so the Phase 2 and 3 absolute numbers
+            (247 ms, 8 to 9 ms) are not reproducible and are not claimed. The measure script's swipe now starts at y=800: the
+            header is 4 dp taller and the old y=500 landed on it in Inbox.
+      - [x] `DONE.md` walked for the components D7 changed (the header action buttons, `OSInlineAddRow`, `OSSegmented`, the
+            task row and its check circle, the Add Task and Inbox chips, the task sheet, Browse tiles, Pomodoro's switcher,
+            the shell tab rule). Ticked: touch targets and names (31 screens re-scanned on the final build); layout at 200% (11 screens, 4
+            fixed); empty metadata renders nothing; priority mark; no new animation, no new permission or dependency,
+            nothing on the start-up path; no network; Konsist passes; UTILITIES.md, ANDROID_VS_DESKTOP.md and the changelog
+            updated; tests written (`ShellTabNavigationTest`, the contrast case). Not ticked, with the reason:
+            - "No hardcoded dp": screens carry the board's literal dp values (as all of D5 does) and the new 48 dp targets are
+              literals too; `layout.minTouchTarget` exists and a sweep could move them onto it (a clean-up, not done here).
+            - "TalkBack reads in a sensible order and every gesture has a custom action": the names were checked with
+              `uiautomator`, not with TalkBack itself; the rows' custom actions are unchanged.
+            - "State survives a font scale change": the app was restarted after the change, not changed live.
+            - "Checked against the component gallery": the debug-only gallery was not re-rendered after the segmented control
+              and the new targets.
+            - "The full `./gradlew check` is green": `MigrationTest` still fails (old), Detekt shows its 12 old issues, and
+              Spotless still flags old files.
+      - [x] The formatter (`spotlessApply`) also added the missing last newline to `TrackedWriter.kt`; its other old rewrite
+            (`DriverTransactionTest`, androidTest) was put back.
+      - [x] The owner agreed on 2026-11-12 ("Approve Gate 4B"): the look on the main screens approved, nothing slower, no
+            behaviour lost. Nothing is committed yet (the owner has not asked for it).
 
-**Gate 4B:** the owner has approved the look on the main screens, nothing got slower, and no behaviour was lost.
+**Gate 4B:** the owner has approved the look on the main screens, nothing got slower, and no behaviour was lost. *Met 2026-11-12.*
 
 ### Phase 5 - Sync (not started)
 
@@ -624,16 +1112,21 @@ Screen is 1084 x 2412 px. Bottom tabs at y=2305: My Day x=136, Inbox x=408, Plan
 
 ## 5. Housekeeping backlog (do when convenient, one small commit each)
 
-- [ ] Fix `MIGRATION_1_2` and its test `MigrationTest.migration_1_2_executes_ddl_for_version_history` (failing since
+- [x] (Done 2026-11-12: `MIGRATION_1_2` now creates `version_history` and its two indexes, built with `migration()`; the
+      test passes. No known install is at version 1.) Fix `MIGRATION_1_2` and its test `MigrationTest.migration_1_2_executes_ddl_for_version_history` (failing since
       before this plan). Found 2026-11-11: the migration does not create `version_history`, tries to add
       `sync_queue.retry_count` (already in version 1, SQLite would refuse) and adds `last_attempt_at` (in neither
       schema), so a real version 1 database could not upgrade. Probably no install is at version 1; confirm, then
       rewrite it with `migration()` or delete it with a decision recorded.
-- [ ] `tasks_fts` and its triggers are created only in `onCreate`. A database created before they existed has no search
+- [x] (Done 2026-11-12: the real database now runs the FTS statements on every open and rebuilds the index when the
+      table was missing, `OS11DatabaseCallback(repairSearchIndex = true)`; the in-memory test databases leave it off
+      because their SQLite cannot use FTS5. The missing-table path could only be checked by reading the statements: a
+      host JVM has no FTS5, and an instrumented test would install a debug build over the real app, so none was run.)
+      `tasks_fts` and its triggers are created only in `onCreate`. A database created before they existed has no search
       index. Not known whether the real phone is affected (its database cannot be read without an export). Consider
       creating them in `onOpen` the way the partial indexes now are.
-- [ ] Clear the 11 pre-existing Spotless violations in one formatting-only commit, so the check can pass.
-- [ ] Delete the merged local branches (`fix/replace-upsert-cascade`, `fix/task-sheet-typing`, `perf/quick-wins`).
-- [ ] Check whether the repo-root `temp/` folder (contains `.bak` copies) is tracked; if so, remove it.
+- [x] (Done 2026-11-12: `DriverTransactionTest` and `TrackedWriter.kt` reformatted, formatting only.) Clear the 11 pre-existing Spotless violations in one formatting-only commit, so the check can pass.
+- [x] (Done 2026-11-12: every local branch merged into `main` was deleted after the merge.) Delete the merged local branches (`fix/replace-upsert-cascade`, `fix/task-sheet-typing`, `perf/quick-wins`).
+- [x] (Done 2026-11-12: it was tracked, 22 files of old copies and unpacked libraries; removed with `git rm`.) Check whether the repo-root `temp/` folder (contains `.bak` copies) is tracked; if so, remove it.
 - [ ] Add tests for the leaf-table `REPLACE` upserts left unchanged on purpose (reminders reset fired state on edit).
 - [ ] `MainActivity` still uses `collectAsState` with `initial =`; revisit if it shows up in a trace.

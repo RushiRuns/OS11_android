@@ -1,5 +1,6 @@
 package com.os11.app.ui.features.gallery
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,17 +40,26 @@ import com.os11.app.ui.components.OSPriority
 import com.os11.app.ui.components.OSPriorityBar
 import com.os11.app.ui.components.OSProgressBar
 import com.os11.app.ui.components.OSProgressRing
+import com.os11.app.ui.components.OSProjectGlyph
 import com.os11.app.ui.components.OSSearchField
 import com.os11.app.ui.components.OSSegmented
 import com.os11.app.ui.components.OSSheet
 import com.os11.app.ui.components.OSSnackbarHost
 import com.os11.app.ui.components.OSSwitch
+import com.os11.app.ui.components.OSTagChip
 import com.os11.app.ui.components.OSTagDot
 import com.os11.app.ui.components.OSTagDotVariant
+import com.os11.app.ui.components.OSTagShape
 import com.os11.app.ui.components.OSTextField
 import com.os11.app.ui.components.OSTimeList
+import com.os11.app.ui.components.osPriorityMark
+import com.os11.app.ui.components.osPriorityMarkColor
+import com.os11.app.ui.features.task.TagDotUiModel
+import com.os11.app.ui.features.task.TaskRow
+import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.theme.OS11Density
 import com.os11.app.ui.theme.OS11Theme
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 
 /**
@@ -219,6 +229,65 @@ fun ComponentGalleryScreen(modifier: Modifier = Modifier) {
                     OSChip(label = "Overdue", tintColor = colors.danger, onClick = {})
                     OSChip(label = "Star", tintColor = colors.star, onClick = {})
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                ) {
+                    OSTagChip(label = "billing", color = colors.tags.blue, shape = OSTagShape.Circle, onClick = {})
+                    OSTagChip(label = "planning", color = colors.tags.purple, shape = OSTagShape.Diamond, onClick = {})
+                    OSTagChip(label = "errands", color = colors.tags.orange, shape = OSTagShape.Triangle, onClick = {})
+                    OSTagChip(label = "health", color = colors.tags.green, shape = OSTagShape.Square, onClick = {})
+                }
+            }
+
+            // 5b. Priority marks and project glyphs
+            GallerySection(title = "Priority marks & project glyphs") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s6),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf(
+                        OSPriority.Low,
+                        OSPriority.Medium,
+                        OSPriority.High,
+                        OSPriority.Critical,
+                    ).forEach { priority ->
+                        val mark = osPriorityMark(priority)
+                        Text(
+                            text = if (mark != null) "$mark ${priority.label}" else "no mark (${priority.label})",
+                            style = type.body.copy(
+                                color = if (mark != null) osPriorityMarkColor(priority) else colors.textSecondary,
+                            ),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s6),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OSProjectGlyph(progress = 0f, color = colors.tags.blue)
+                    OSProjectGlyph(progress = 0.37f, color = colors.tags.purple)
+                    OSProjectGlyph(progress = 0.6f, color = colors.tags.orange)
+                    OSProjectGlyph(progress = 1f, color = colors.tags.green)
+                }
+            }
+
+            // 5c. Task rows in every state
+            GallerySection(title = "Task rows") {
+                Column(modifier = Modifier.fillMaxWidth().background(colors.surfaceBase)) {
+                    galleryTasks().forEach { task ->
+                        TaskRow(
+                            task = task,
+                            onCompletedChange = {},
+                            onClick = {},
+                            onLongClick = {},
+                            onStarClick = {},
+                            enableSwipe = false,
+                        )
+                    }
+                }
             }
 
             // 6. Switches & Segmented
@@ -287,7 +356,7 @@ fun ComponentGalleryScreen(modifier: Modifier = Modifier) {
                         },
                         variant = OSButtonVariant.Primary,
                     ) {
-                        Text("Trigger Undo")
+                        Text("Undo")
                     }
                 }
 
@@ -409,4 +478,41 @@ private fun GallerySection(title: String, content: @Composable () -> Unit) {
         )
         content()
     }
+}
+
+/** Sample rows for the gallery: plain, second line, overdue and high priority, busy, starred, completed. */
+private fun galleryTasks(): List<TaskUiModel> {
+    val billing = TagDotUiModel(id = "t1", name = "billing", colorHex = "blue", shape = OSTagShape.Circle)
+    val planning = TagDotUiModel(id = "t2", name = "planning", colorHex = "purple", shape = OSTagShape.Diamond)
+    val errands = TagDotUiModel(id = "t3", name = "errands", colorHex = "orange", shape = OSTagShape.Triangle)
+    return listOf(
+        TaskUiModel(id = "g1", title = "Buy printer paper"),
+        TaskUiModel(
+            id = "g2",
+            title = "Send invoice to Dana",
+            formattedDueDate = "Today, 15:30",
+            projectName = "Acme",
+            tagDots = persistentListOf(billing),
+        ),
+        TaskUiModel(
+            id = "g3",
+            title = "Review launch plan",
+            priority = 3,
+            formattedDueDate = "Yesterday",
+            isOverdue = true,
+            projectName = "Launch plan",
+            tagDots = persistentListOf(planning),
+        ),
+        TaskUiModel(
+            id = "g4",
+            title = "Plan Q1 goals with the whole team and write it up properly",
+            priority = 4,
+            subtaskProgress = "2/5",
+            hasNotes = true,
+            areaName = "Personal",
+            tagDots = persistentListOf(planning, errands, billing),
+        ),
+        TaskUiModel(id = "g5", title = "Call the bank", priority = 2, isStarred = true),
+        TaskUiModel(id = "g6", title = "Book dentist", isCompleted = true),
+    )
 }

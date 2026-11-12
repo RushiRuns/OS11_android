@@ -7,23 +7,25 @@ import androidx.sqlite.execSQL
 import com.os11.app.data.db.OS11DatabaseCallback
 
 /**
- * Migration 1 -> 2: Adds the missing sync metadata columns to support bidirectional syncing.
- * Note: Workspace/area seeding was never defined in migrations. It is done by OS11DatabaseCallback.
+ * Migration 1 -> 2: adds the `version_history` table and its two indexes (the only difference between `1.json` and
+ * `2.json`). The statements are `IF NOT EXISTS`, so a run that was interrupted can simply run again.
  *
- * With BundledSQLiteDriver, Room calls migrate(SQLiteConnection). The default implementation of that
- * overload throws NotImplementedError for a real driver connection, so it has to be overridden here.
- * The SupportSQLiteDatabase overload is kept for builders that run without a driver.
+ * This used to add `sync_queue.retry_count` (already in version 1, so SQLite would have refused) and
+ * `last_attempt_at` (in neither schema), and never created `version_history`: a real version 1 database could not
+ * have upgraded. Fixed 2026-11-12; no known install is at version 1 (the real phone and the perf copy are at 4).
+ * Workspace and area seeding was never part of a migration: `OS11DatabaseCallback` does it.
+ *
+ * Built with [migration] like every later migration, so it overrides both `migrate` overloads (a real driver calls the
+ * `SQLiteConnection` one) and drops the partial indexes first.
  */
-val MIGRATION_1_2 = object : Migration(1, 2) {
-    override fun migrate(connection: SQLiteConnection) {
-        connection.execSQL("ALTER TABLE sync_queue ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0")
-        connection.execSQL("ALTER TABLE sync_queue ADD COLUMN last_attempt_at TEXT")
-    }
-
-    override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("ALTER TABLE sync_queue ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("ALTER TABLE sync_queue ADD COLUMN last_attempt_at TEXT")
-    }
+val MIGRATION_1_2: Migration = migration(1, 2) {
+    listOf(
+        "CREATE TABLE IF NOT EXISTS `version_history` (`id` TEXT NOT NULL, `entity_type` TEXT NOT NULL, " +
+            "`entity_id` TEXT NOT NULL, `version_number` INTEGER NOT NULL, `snapshot_data` TEXT NOT NULL, " +
+            "`created_at` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "CREATE INDEX IF NOT EXISTS `idx_version_history_entity` ON `version_history` (`entity_type`, `entity_id`)",
+        "CREATE INDEX IF NOT EXISTS `idx_version_history_created` ON `version_history` (`created_at`)",
+    ).asSteps()
 }
 
 /** The default workspace id that versions 1 and 2 generated with UUIDv5 ("workspace:default"). Frozen history. */

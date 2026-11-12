@@ -236,6 +236,7 @@ fun TagPickerSheet(
                             OSCheckbox(
                                 checked = isSelected,
                                 onCheckedChange = { onTagToggled(tag.id) },
+                                contentDescription = (if (isSelected) "Remove tag " else "Add tag ") + tag.name,
                             )
                         }
                     }

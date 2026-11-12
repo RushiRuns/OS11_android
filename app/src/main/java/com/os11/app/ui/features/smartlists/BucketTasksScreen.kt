@@ -3,18 +3,12 @@ package com.os11.app.ui.features.smartlists
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,8 +26,10 @@ import com.os11.app.service.project.ProjectService
 import com.os11.app.service.task.TaskSchedulingService
 import com.os11.app.service.task.TaskService
 import com.os11.app.ui.components.OSEmptyState
-import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSInlineAddRow
+import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.components.OSTextField
+import com.os11.app.ui.components.countText
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.TaskTreeFlattener
@@ -158,61 +154,22 @@ fun BucketTasksScreen(
             .fillMaxSize()
             .background(colors.surfaceBase),
     ) {
-        // App bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.s2, vertical = spacing.s3),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OSIconButton(
-                onClick = onNavigateBack,
-                contentDescription = "Back",
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                )
-            }
-            Text(
-                text = screenTitle,
-                style = type.viewTitle.copy(color = colors.textPrimary),
-                modifier = Modifier.padding(start = spacing.s2),
-            )
-        }
+        OSListHeader(title = screenTitle, subtitle = countText(tasks.size, "task"), onBack = onNavigateBack)
 
         // Quick add row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.s4, vertical = spacing.s2),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OSTextField(
-                value = newTaskTitle,
-                onValueChange = { newTaskTitle = it },
-                placeholder = "Add a task to $screenTitle...",
-                modifier = Modifier.weight(1f),
-            )
-            OSIconButton(
-                onClick = {
-                    if (newTaskTitle.isNotBlank()) {
-                        viewModel.addTask(newTaskTitle, waitingOnName)
-                        newTaskTitle = ""
-                        waitingOnName = ""
-                    }
-                },
-                contentDescription = "Add task",
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    tint = colors.accent,
-                )
-            }
-        }
-
+        OSInlineAddRow(
+            value = newTaskTitle,
+            onValueChange = { newTaskTitle = it },
+            placeholder = "Add a task to $screenTitle",
+            addDescription = "Add task",
+            onAdd = {
+                if (newTaskTitle.isNotBlank()) {
+                    viewModel.addTask(newTaskTitle, waitingOnName)
+                    newTaskTitle = ""
+                    waitingOnName = ""
+                }
+            },
+        )
         if (bucketType == "waiting") {
             OSTextField(
                 value = waitingOnName,

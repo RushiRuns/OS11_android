@@ -9,6 +9,7 @@ import com.os11.app.data.repository.SettingsRepository
 import com.os11.app.di.IoDispatcher
 import com.os11.app.ui.theme.OS11Density
 import com.os11.app.ui.theme.OS11FontStep
+import com.os11.app.ui.theme.OS11ThemeMode
 import com.os11.domain.id.DefaultIdGenerator
 import com.os11.domain.result.AppError
 import com.os11.domain.result.AppResult
@@ -85,6 +86,7 @@ class SettingsService @Inject constructor(
         val haptics = map["haptics_enabled"]?.toBooleanStrictOrNull() ?: true
 
         AppearanceSettings(
+            themeMode = OS11ThemeMode.fromDbValue(map["appearance_mode"]),
             accentColorHex = accent,
             fontStep = fontStep,
             density = density,
@@ -215,6 +217,10 @@ class SettingsService @Inject constructor(
             AppResult.err(AppError.Unexpected(e))
         }
     }
+
+    /** Light / dark / system. Device-local on purpose: never in the sync allowlist, never the desktop's `theme` key. */
+    suspend fun setThemeMode(mode: OS11ThemeMode): AppResult<Unit> =
+        setSetting("appearance_mode", "\"${mode.dbValue}\"")
 
     suspend fun setAccentColor(colorHex: String): AppResult<Unit> = setSetting("accent_color", "\"$colorHex\"")
 

@@ -19,9 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -48,11 +46,14 @@ import com.os11.app.ui.components.OSButtonVariant
 import com.os11.app.ui.components.OSChip
 import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.components.OSSheet
 import com.os11.app.ui.components.OSTagDot
 import com.os11.app.ui.components.OSTagDotVariant
 import com.os11.app.ui.components.OSTagShape
 import com.os11.app.ui.components.OSTextField
+import com.os11.app.ui.components.countText
+import com.os11.app.ui.features.browse.HeadingAction
 import com.os11.app.ui.theme.OS11Theme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,47 +74,12 @@ fun TagManagerScreen(
             .fillMaxSize()
             .background(colors.surfaceBase),
     ) {
-        // Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.s4, vertical = spacing.s2),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OSIconButton(
-                    onClick = onNavigateBack,
-                    contentDescription = "Back",
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = null,
-                        tint = colors.textPrimary,
-                    )
-                }
-                Spacer(modifier = Modifier.width(spacing.s2))
-                Text(
-                    text = "Tag Manager",
-                    style = type.viewTitle.copy(color = colors.textPrimary),
-                )
-            }
-
-            OSButton(
-                onClick = viewModel::openCreateTagDialog,
-                variant = OSButtonVariant.Primary,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(spacing.s1))
-                Text("New Tag")
-            }
-        }
-
-        Spacer(modifier = Modifier.height(spacing.s2))
+        OSListHeader(
+            title = "Tag Manager",
+            subtitle = countText(state.tags.size, "tag"),
+            onBack = onNavigateBack,
+            trailing = { HeadingAction(label = "+ New tag", onClick = viewModel::openCreateTagDialog) },
+        )
 
         // Tag List or Empty State
         if (state.tags.isEmpty() && !state.isLoading) {

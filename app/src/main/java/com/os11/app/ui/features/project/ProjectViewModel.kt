@@ -73,15 +73,14 @@ class ProjectViewModel @Inject constructor(
             UiControls(view, date, refDate, zoom, error)
         },
     ) { (project, tasks, sections), (milestones, dependencies, areas), controls ->
-        val projectMap = if (project != null) mapOf(project.id to project.name) else emptyMap()
-        val areaMap = areas.associate { it.id to it.name }
-
+        // Rows in a project do not repeat the project's or area's name; the header card says it once.
         val flattened = TaskTreeFlattener.flatten(
             tasks = tasks,
             todayIso = clock.today(),
-            projectNames = projectMap,
-            areaNames = areaMap,
+            projectNames = emptyMap(),
+            areaNames = emptyMap(),
         )
+        val areaIndex = areas.indexOfFirst { it.id == project?.areaId }.takeIf { it >= 0 }
 
         val completed = flattened.count { it.isCompleted }
         val total = flattened.size
@@ -91,6 +90,8 @@ class ProjectViewModel @Inject constructor(
 
         ProjectUiState(
             project = project,
+            areaName = areaIndex?.let { areas[it].name },
+            areaColorIndex = areaIndex,
             tasks = flattened.toImmutableList(),
             sections = sections.toImmutableList(),
             milestones = milestones.toImmutableList(),

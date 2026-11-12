@@ -146,21 +146,21 @@ class TaskInteractionContentTest {
         )
         show(TaskInteractionState(detail = detail))
 
-        composeTestRule.onNodeWithText("Repeat: Every day").assertExists()
+        composeTestRule.onNodeWithText("Every day").assertExists()
     }
 
     @Test
     fun `detail sheet says a plain dated task does not repeat`() {
         show(TaskInteractionState(detail = plainTask(dueDate = "2026-11-10")))
 
-        composeTestRule.onNodeWithText("Repeat: Does not repeat").assertExists()
+        composeTestRule.onNodeWithText("Does not repeat").assertExists()
     }
 
     @Test
     fun `a task with no date says a date is needed before it can repeat`() {
         show(TaskInteractionState(detail = plainTask(dueDate = null)))
 
-        composeTestRule.onNodeWithText("Repeat: set a date first").assertExists()
+        composeTestRule.onNodeWithText("Set a date first").assertExists()
     }
 
     @Test
@@ -173,7 +173,7 @@ class TaskInteractionContentTest {
         }
         show(TaskInteractionState(detail = plainTask(dueDate = "2026-11-10")), callbacks)
 
-        composeTestRule.onNodeWithText("Repeat: Does not repeat").performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.onNodeWithText("Does not repeat").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("Every week").performSemanticsAction(SemanticsActions.OnClick)
 
         assertEquals(listOf("task-4" to "FREQ=WEEKLY"), chosen)
@@ -189,7 +189,7 @@ class TaskInteractionContentTest {
         }
         show(TaskInteractionState(detail = plainTask(dueDate = "2026-11-10")), callbacks)
 
-        composeTestRule.onNodeWithText("Repeat: Does not repeat").performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.onNodeWithText("Does not repeat").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithContentDescription("More").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("weeks").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("Repeat every 3 weeks").performSemanticsAction(SemanticsActions.OnClick)
@@ -219,7 +219,7 @@ class TaskInteractionContentTest {
             callbacks,
         )
 
-        composeTestRule.onNodeWithText("Reminders (1)").assertExists()
+        composeTestRule.onNodeWithText("Reminder").assertExists()
         composeTestRule.onNodeWithText("Thu 12 Nov, 3:15 PM").assertExists()
         composeTestRule.onNodeWithContentDescription("Delete reminder").performSemanticsAction(SemanticsActions.OnClick)
 
@@ -236,7 +236,6 @@ class TaskInteractionContentTest {
         }
         show(TaskInteractionState(detail = plainTask(dueDate = "2026-11-10")), callbacks)
 
-        composeTestRule.onNodeWithText("Reminders (0)").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("+ In 1 hour").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("+ Tomorrow 9 AM").performSemanticsAction(SemanticsActions.OnClick)
 

@@ -3,7 +3,6 @@
 package com.os11.app.ui.features.goals
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,11 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,19 +34,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.os11.app.service.goal.KeyResultItem
 import com.os11.app.service.goal.LinkedWorkItem
 import com.os11.app.service.goal.ObjectiveItem
+import com.os11.app.ui.components.OSActionButton
+import com.os11.app.ui.components.OSBackBar
 import com.os11.app.ui.components.OSButton
 import com.os11.app.ui.components.OSButtonVariant
 import com.os11.app.ui.components.OSCheckbox
 import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSIcons
+import com.os11.app.ui.components.OSMoreButton
 import com.os11.app.ui.components.OSProgressRing
 import com.os11.app.ui.components.OSTextField
+import com.os11.app.ui.features.browse.HeadingAction
 import com.os11.app.ui.theme.OS11Theme
 import com.os11.domain.logic.okr.KeyResultKind
 import com.os11.domain.logic.okr.ObjectiveStatus
@@ -67,29 +72,18 @@ fun GoalDetailScreen(
     val type = OS11Theme.type
     val goal = state.goal
 
-    Column(modifier = modifier.fillMaxSize().background(colors.surfaceBase)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.s2, vertical = spacing.s1),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OSIconButton(onClick = onNavigateBack, contentDescription = "Back to goals") {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = colors.textPrimary)
-            }
-            Text(
-                text = goal?.title ?: "Goal",
-                style = type.subViewTitle.copy(color = colors.textPrimary),
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-            if (goal != null) {
-                OSIconButton(onClick = { viewModel.show(GoalDialog.EditGoal) }, contentDescription = "Edit goal") {
-                    Icon(Icons.Default.Edit, contentDescription = null, tint = colors.textSecondary)
+    Column(modifier = modifier.fillMaxSize().background(colors.surfaceGroup)) {
+        OSBackBar(
+            onBack = onNavigateBack,
+            more = {
+                if (goal != null) {
+                    Row {
+                        OSActionButton(OSIcons.Edit, "Edit goal") { viewModel.show(GoalDialog.EditGoal) }
+                        OSMoreButton("Goal options") { viewModel.show(GoalDialog.Actions) }
+                    }
                 }
-                OSIconButton(onClick = { viewModel.show(GoalDialog.Actions) }, contentDescription = "Goal options") {
-                    Icon(Icons.Default.MoreVert, contentDescription = null, tint = colors.textSecondary)
-                }
-            }
-        }
+            },
+        )
 
         when {
             state.isLoading -> Unit
@@ -112,53 +106,38 @@ private fun GoalContent(goal: ObjectiveItem, state: GoalDetailUiState, viewModel
     val type = OS11Theme.type
     val areaName = state.areas.firstOrNull { it.id == goal.areaId }?.name
     val inactive = goal.status == ObjectiveStatus.ARCHIVED
+    val palette = colors.areaColors
+    val areaIndex = state.areas.indexOfFirst { it.id == goal.areaId }
+    val ringColor = if (areaIndex >= 0) palette[areaIndex % palette.size] else colors.accent
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = spacing.s4),
         verticalArrangement = Arrangement.spacedBy(spacing.s3),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-                ) {
-                    OSProgressRing(progress = goal.progress / PERCENT, size = spacing.s12, strokeWidth = spacing.s1)
-                    Column {
-                        Text("${goal.progress}%", style = type.statNumber.copy(color = colors.textPrimary))
-                        Text(progressLine(goal), style = type.meta.copy(color = healthColor(goal.health)))
-                    }
-                }
-                Text(
-                    listOfNotNull(periodText(goal), cadenceText(goal.cadence), areaName).joinToString(" · "),
-                    style = type.meta.copy(color = colors.textSecondary),
-                )
-                stateText(goal)?.let { Text(it, style = type.meta.copy(color = stateColor(goal.state))) }
-                if (!goal.notes.isNullOrBlank()) {
-                    Text(goal.notes, style = type.body.copy(color = colors.textSecondary))
-                }
-                if (goal.status == ObjectiveStatus.ACTIVE && goal.keyResults.isNotEmpty()) {
-                    OSButton(
-                        onClick = { viewModel.show(GoalDialog.CheckIn) },
-                        variant = if (goal.due.isDue) OSButtonVariant.Primary else OSButtonVariant.Secondary,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Check in") }
-                }
-            }
+            GoalHeader(
+                goal = goal,
+                areaName = areaName,
+                ringColor = ringColor,
+                onCheckIn = { viewModel.show(GoalDialog.CheckIn) },
+            )
         }
         item {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    "KEY RESULTS",
-                    style = type.sectionLabel.copy(color = colors.textSecondary),
+                    "Key results",
+                    style = type.label.copy(color = colors.textSecondary, fontWeight = FontWeight.Medium),
                     modifier = Modifier.weight(1f),
                 )
                 if (!inactive) {
-                    OSButton(
+                    HeadingAction(
+                        label = "+ Add",
                         onClick = { viewModel.show(GoalDialog.KeyResult(null)) },
-                        variant = OSButtonVariant.Secondary,
-                        leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    ) { Text("Add") }
+                        description = "Add key result",
+                    )
                 }
             }
         }
@@ -179,19 +158,6 @@ private fun GoalContent(goal: ObjectiveItem, state: GoalDetailUiState, viewModel
 
 private const val PERCENT = 100f
 
-private fun progressLine(goal: ObjectiveItem): String {
-    if (goal.keyResults.isEmpty()) return "No key results yet"
-    val count = goal.keyResults.size
-    val noun = if (count == 1) "key result" else "key results"
-    val health = statusText(goal.health)
-    val due = when {
-        goal.due.isOverdue -> " · Check-in overdue"
-        goal.due.isDue -> " · Check-in due"
-        else -> ""
-    }
-    return "of $count $noun · $health$due"
-}
-
 @Composable
 private fun KeyResultCard(kr: KeyResultItem, goal: ObjectiveItem, viewModel: GoalDetailViewModel) {
     val colors = OS11Theme.colors
@@ -204,8 +170,8 @@ private fun KeyResultCard(kr: KeyResultItem, goal: ObjectiveItem, viewModel: Goa
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surfaceRaised, RoundedCornerShape(radius.md))
-            .border(spacing.px, colors.borderSubtle, RoundedCornerShape(radius.md))
+            .clip(RoundedCornerShape(18.dp))
+            .background(colors.surfaceCard)
             .padding(spacing.s3),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
@@ -226,13 +192,21 @@ private fun KeyResultCard(kr: KeyResultItem, goal: ObjectiveItem, viewModel: Goa
                     contentDescription = if (tickedToday) "Un-tick today" else "Tick today",
                 )
             } else {
-                OSProgressRing(progress = kr.progress / PERCENT, size = spacing.s6, strokeWidth = spacing.s0_5)
+                OSProgressRing(
+                    progress = kr.progress / PERCENT,
+                    size = 28.dp,
+                    strokeWidth = 3.5.dp,
+                    trackColor = colors.progressTrack,
+                )
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(kr.title, style = type.body.copy(color = colors.textPrimary))
-                Text(subtitle(kr), style = type.meta.copy(color = colors.textSecondary))
+                Text(kr.title, style = type.bodyLarge.copy(color = colors.textPrimary, fontWeight = FontWeight.Medium))
+                Text(subtitle(kr), style = type.label.copy(color = colors.textSecondary))
             }
-            Text("${kr.progress}%", style = type.body.copy(color = healthColor(kr.status)))
+            Text(
+                "${kr.progress}%",
+                style = type.bodyLarge.copy(color = healthColor(kr.status), fontWeight = FontWeight.SemiBold),
+            )
         }
         if (expanded) KeyResultDetails(kr, goal, editable, viewModel)
     }
@@ -267,17 +241,34 @@ private fun KeyResultDetails(
     History(kr)
     if (editable) {
         Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2), modifier = Modifier.fillMaxWidth()) {
-            OSButton(
-                onClick = { viewModel.show(GoalDialog.KeyResult(kr.id)) },
-                variant = OSButtonVariant.Secondary,
-                modifier = Modifier.weight(1f),
-            ) { Text("Edit") }
-            OSButton(
-                onClick = { viewModel.deleteKeyResult(kr.id) },
-                variant = OSButtonVariant.Secondary,
-                modifier = Modifier.weight(1f),
-            ) { Text("Delete") }
+            KeyResultTextAction("Edit", OS11Theme.colors.accentText, "Edit key result") {
+                viewModel.show(GoalDialog.KeyResult(kr.id))
+            }
+            KeyResultTextAction("Delete", OS11Theme.colors.textOverdue, "Delete key result") {
+                viewModel.deleteKeyResult(kr.id)
+            }
         }
+    }
+}
+
+/** "Edit" and "Delete" under an opened key result: plain coloured words, as on the Goal details board. */
+@Composable
+private fun KeyResultTextAction(
+    label: String,
+    color: androidx.compose.ui.graphics.Color,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minHeight = OS11Theme.layout.minTouchTarget)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = OS11Theme.type.panelTitle.copy(color = color, fontWeight = FontWeight.Medium))
     }
 }
 
@@ -305,8 +296,8 @@ private fun LinkedWork(kr: KeyResultItem, editable: Boolean, viewModel: GoalDeta
     val colors = OS11Theme.colors
     val type = OS11Theme.type
     Text(
-        if (kr.kind == KeyResultKind.WORK) "WORK" else "SUPPORTING WORK",
-        style = type.sectionLabel.copy(color = colors.textSecondary),
+        if (kr.kind == KeyResultKind.WORK) "Work" else "Supporting work",
+        style = type.label.copy(color = colors.textSecondary, fontWeight = FontWeight.Medium),
     )
     if (kr.linkedTasks.isEmpty() && kr.linkedProjects.isEmpty()) {
         Text("No linked tasks or projects yet.", style = type.meta.copy(color = colors.textSecondary))
@@ -327,7 +318,7 @@ private fun LinkedWork(kr: KeyResultItem, editable: Boolean, viewModel: GoalDeta
 private fun History(kr: KeyResultItem) {
     val colors = OS11Theme.colors
     val type = OS11Theme.type
-    Text("HISTORY", style = type.sectionLabel.copy(color = colors.textSecondary))
+    Text("History", style = type.label.copy(color = colors.textSecondary, fontWeight = FontWeight.Medium))
     if (kr.recentCheckIns.isEmpty()) {
         Text("No check-ins yet.", style = type.meta.copy(color = colors.textSecondary))
     }

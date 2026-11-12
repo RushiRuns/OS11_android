@@ -21,8 +21,8 @@ import com.os11.app.ui.theme.OS11Theme
 /**
  * OS11 Bottom Sheet container.
  *
- * Restyled modal bottom sheet with OS11 tokens, top corner radius (12dp),
- * custom minimal drag handle, dark surface token, and IME insets.
+ * Restyled modal bottom sheet with OS11 tokens, rounded top corners (radius.sheet), a quiet drag handle,
+ * the page surface token (as on the design boards), and IME insets.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,31 +34,32 @@ fun OSSheet(
 ) {
     val colors = OS11Theme.colors
     val radius = OS11Theme.radius
-    val spacing = OS11Theme.spacing
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         sheetState = sheetState,
         shape = RoundedCornerShape(
-            topStart = radius.lg,
-            topEnd = radius.lg,
+            topStart = radius.sheet,
+            topEnd = radius.sheet,
             bottomStart = 0.dp,
             bottomEnd = 0.dp,
         ),
-        containerColor = colors.surfaceSidebar,
+        containerColor = colors.surfaceBase,
         contentColor = colors.textPrimary,
         scrimColor = colors.scrim,
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(vertical = spacing.s3)
+                    .padding(top = SHEET_HANDLE_TOP)
                     .size(width = 36.dp, height = 4.dp)
                     .clip(RoundedCornerShape(radius.full))
-                    .background(colors.borderStrong),
+                    .background(colors.checkboxBorder.copy(alpha = 0.5f)),
             )
         },
         contentWindowInsets = { WindowInsets.navigationBars },
         content = content,
     )
 }
+
+private val SHEET_HANDLE_TOP = 8.dp

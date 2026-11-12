@@ -42,7 +42,7 @@ fun OSEmptyState(
 
         Text(
             text = title,
-            style = type.panelTitle.copy(color = colors.textPrimary),
+            style = type.subViewTitle.copy(color = colors.textPrimary),
             textAlign = TextAlign.Center,
         )
 
@@ -50,7 +50,7 @@ fun OSEmptyState(
             Spacer(modifier = Modifier.height(spacing.s2))
             Text(
                 text = description,
-                style = type.meta.copy(color = colors.textSecondary),
+                style = type.body.copy(color = colors.textSecondary),
                 textAlign = TextAlign.Center,
             )
         }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,14 +15,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DateRange
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SwipeToDismissBox
@@ -31,33 +28,58 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.os11.app.ui.components.OSCheckbox
 import com.os11.app.ui.components.OSIconButton
-import com.os11.app.ui.components.OSPriorityBar
+import com.os11.app.ui.components.OSIcons
+import com.os11.app.ui.components.OSPriority
 import com.os11.app.ui.components.OSTagDot
+import com.os11.app.ui.components.OSTagDotVariant
+import com.os11.app.ui.components.doneDescription
+import com.os11.app.ui.components.osPriorityMark
+import com.os11.app.ui.components.osPriorityMarkColor
+import com.os11.app.ui.components.selectDescription
 import com.os11.app.ui.theme.OS11Theme
 
+private const val MAX_TAGS_ON_ROW = 2
+private const val TITLE_MAX_LINES = 2
+private val INDENT_PER_LEVEL = 16.dp
+private val ROW_ICON = 20.dp
+
 /**
- * Single task row component satisfying Phase 8 specifications:
- * - Density-aware height: 44dp (Compact), 52dp (Comfortable), 60dp (Cozy)
- * - Swipe right: Complete; Swipe left: When sheet; visible alternative for each
- * - TalkBack custom actions for swipe actions
- * - Multi-select mode support with left selection checkbox
- * - Drag handle support for reordering
- * - Checkbox (20dp visual, 48dp target, spring, strikethrough, haptic)
- * - Left priority bar
- * - Second line rendered ONLY when there is something to show
- * - Tag dots and project/area metadata
- * - Tree indent padding for subtasks
+ * Single task row (ADR-A16: calm, the title first, the circle on the left).
+ *
+ * - Density-aware minimum height: 44dp (Compact), 52dp (Comfortable), 60dp (Cozy)
+ * - Swipe right: Complete; swipe left: When sheet; a visible alternative for each
+ * - TalkBack custom actions for the swipe gestures
+ * - Multi-select mode with a selection checkbox
+ * - Circle checkbox (24dp, 48dp target, draws its own tick)
+ * - Priority is a mark in front of the title (`!`, `!!`, `!!!`) and only when set; there is no priority bar
+ * - A star shows only on starred tasks (stars are set from the actions sheet)
+ * - The second line is drawn ONLY when there is something to show: date, project or area, subtasks, notes, tags
+ *   as their shape plus name
+ * - A hairline starts under the title, not at the screen edge
+ * - [showAreaColor] (Planned): the project or area name has a small square in its area's colour
+ * - Tree indent for subtasks, optional drag handle
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +96,7 @@ fun TaskRow(
     isSelected: Boolean = false,
     onSelectionChange: ((Boolean) -> Unit)? = null,
     dragHandleModifier: Modifier = Modifier,
+    showAreaColor: Boolean = false,
 ) {
     val colors = OS11Theme.colors
     val spacing = OS11Theme.spacing
@@ -124,12 +147,12 @@ fun TaskRow(
                             Icon(
                                 imageVector = Icons.Outlined.CheckCircle,
                                 contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(20.dp),
+                                tint = colors.accentText,
+                                modifier = Modifier.size(ROW_ICON),
                             )
                             Text(
                                 text = if (task.isCompleted) "Uncomplete" else "Complete",
-                                style = type.meta.copy(color = colors.accent),
+                                style = type.meta.copy(color = colors.accentText),
                             )
                         }
                     } else if (direction == SwipeToDismissBoxValue.EndToStart) {
@@ -139,13 +162,13 @@ fun TaskRow(
                         ) {
                             Text(
                                 text = "When",
-                                style = type.meta.copy(color = colors.accent),
+                                style = type.meta.copy(color = colors.accentText),
                             )
                             Icon(
                                 imageVector = Icons.Outlined.DateRange,
                                 contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(20.dp),
+                                tint = colors.accentText,
+                                modifier = Modifier.size(ROW_ICON),
                             )
                         }
                     }
@@ -164,6 +187,7 @@ fun TaskRow(
                 isSelected = false,
                 onSelectionChange = null,
                 dragHandleModifier = dragHandleModifier,
+                showAreaColor = showAreaColor,
             )
         }
     } else {
@@ -184,6 +208,7 @@ fun TaskRow(
             isSelected = isSelected,
             onSelectionChange = onSelectionChange,
             dragHandleModifier = dragHandleModifier,
+            showAreaColor = showAreaColor,
             modifier = modifier,
         )
     }
@@ -202,15 +227,22 @@ private fun TaskRowContent(
     isSelected: Boolean,
     onSelectionChange: ((Boolean) -> Unit)?,
     dragHandleModifier: Modifier,
+    showAreaColor: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = OS11Theme.colors
     val spacing = OS11Theme.spacing
     val type = OS11Theme.type
-    val density = OS11Theme.density
-    val rowMinHeight = OS11Theme.layout.taskHeight(density)
+    val layout = OS11Theme.layout
+    val rowMinHeight = layout.taskHeight(OS11Theme.density)
 
-    val indentPadding = (task.indentDepth * 16).dp
+    val indentPadding = INDENT_PER_LEVEL * task.indentDepth
+    val gutter = spacing.s2
+    // The hairline starts under the title: indent, gutter, the checkbox's touch target and the gap after it.
+    val dividerInset = indentPadding + gutter + layout.minTouchTarget + spacing.s0_5
+    val dividerColor = colors.hairline
+    // A comfortable row is 52dp; denser or roomier densities move the content by half the difference.
+    val densityShift = ((rowMinHeight - COMFORTABLE_ROW) / 2).coerceAtLeast(0.dp)
 
     Row(
         modifier = modifier
@@ -222,7 +254,15 @@ private fun TaskRowContent(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(start = indentPadding)
+            .drawBehind {
+                drawLine(
+                    color = dividerColor,
+                    start = Offset(dividerInset.toPx(), size.height),
+                    end = Offset(size.width, size.height),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+            .padding(start = indentPadding + gutter, top = densityShift)
             .semantics {
                 // TalkBack Custom Accessibility Actions for every swipe gesture
                 customActions = listOfNotNull(
@@ -246,87 +286,93 @@ private fun TaskRowContent(
                     },
                 )
             },
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        // 1. Left priority bar indicator
-        OSPriorityBar(
-            priority = task.priority.toOSPriority(),
-            modifier = Modifier
-                .width(OS11Theme.layout.priorityBorderWidth)
-                .fillMaxHeight(),
-        )
-
-        Spacer(modifier = Modifier.width(spacing.s2))
-
-        // 2. Selection Checkbox OR Task Completion Checkbox
+        // 1. Selection checkbox or completion checkbox
         if (isSelectionMode) {
             OSCheckbox(
                 checked = isSelected,
                 onCheckedChange = { onSelectionChange?.invoke(it) },
-                modifier = Modifier.padding(horizontal = spacing.s1),
+                contentDescription = selectDescription(task.title, isSelected),
             )
         } else {
             OSCheckbox(
                 checked = task.isCompleted,
                 onCheckedChange = onCompletedChange,
-                modifier = Modifier.padding(horizontal = spacing.s1),
+                contentDescription = doneDescription(task.title, task.isCompleted),
             )
         }
 
-        Spacer(modifier = Modifier.width(spacing.s2))
+        Spacer(modifier = Modifier.width(spacing.s0_5))
 
-        // 3. Main content (Title + optional Second line)
+        // 2. Title (with the priority mark when set) and the optional second line
+        val priority = OSPriority.fromInt(task.priority)
+        val mark = osPriorityMark(priority)
+        val markColor = osPriorityMarkColor(priority)
+        val title = remember(task.title, mark, markColor, task.isCompleted) {
+            buildAnnotatedString {
+                if (mark != null && !task.isCompleted) {
+                    withStyle(SpanStyle(color = markColor, fontWeight = FontWeight.SemiBold)) { append("$mark ") }
+                }
+                append(task.title)
+            }
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(vertical = spacing.s2),
-            verticalArrangement = Arrangement.Center,
+                .padding(top = TITLE_TOP_PADDING, bottom = TITLE_BOTTOM_PADDING),
         ) {
             Text(
-                text = task.title,
-                style = type.body.copy(
-                    color = if (task.isCompleted) colors.textTertiary else colors.textPrimary,
+                text = title,
+                style = type.taskTitle.copy(
+                    color = if (task.isCompleted) colors.textSecondary else colors.textPrimary,
                     textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
                 ),
-                maxLines = 1,
+                maxLines = TITLE_MAX_LINES,
                 overflow = TextOverflow.Ellipsis,
             )
 
-            // Second line: Rendered ONLY when there is something to show
+            // Second line: drawn ONLY when there is something to show
             if (task.hasSecondLine) {
-                Spacer(modifier = Modifier.height(2.dp))
-                TaskMetadataRow(task = task)
+                Spacer(modifier = Modifier.height(spacing.s0_5))
+                TaskMetadataRow(task = task, showAreaColor = showAreaColor)
+            }
+            if (!task.waitingOn.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                WaitingPill(name = task.waitingOn)
             }
         }
 
-        // 4. Star toggle action (hidden in selection mode)
-        if (!isSelectionMode) {
+        // 3. A star only on starred tasks; tapping it unstars (starring is in the actions sheet)
+        if (task.isStarred && !isSelectionMode) {
             OSIconButton(
                 onClick = onStarClick,
-                contentDescription = if (task.isStarred) "Unstar task" else "Star task",
+                contentDescription = "Unstar task",
                 modifier = Modifier.padding(end = spacing.s1),
             ) {
                 Icon(
-                    imageVector = if (task.isStarred) Icons.Filled.Star else Icons.Outlined.Star,
+                    imageVector = Icons.Filled.Star,
                     contentDescription = null,
-                    tint = if (task.isStarred) colors.priorityMedium else colors.textTertiary,
-                    modifier = Modifier.size(20.dp),
+                    tint = colors.star,
+                    modifier = Modifier.size(ROW_ICON),
                 )
             }
+        } else {
+            Spacer(modifier = Modifier.width(ROW_END_GUTTER))
         }
 
-        // 5. Optional Reorder Drag Handle
+        // 4. Optional reorder drag handle
         if (dragHandleModifier != Modifier) {
             Box(
                 modifier = dragHandleModifier
-                    .size(40.dp)
+                    .size(layout.minTouchTarget)
                     .padding(end = spacing.s2),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Filled.Menu,
                     contentDescription = "Reorder task",
-                    tint = colors.textTertiary,
+                    tint = colors.textSecondary,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -335,100 +381,147 @@ private fun TaskRowContent(
 }
 
 @Composable
-private fun TaskMetadataRow(task: TaskUiModel) {
+private fun TaskMetadataRow(task: TaskUiModel, showAreaColor: Boolean) {
     val colors = OS11Theme.colors
-    val spacing = OS11Theme.spacing
     val type = OS11Theme.type
+    val containerLabel = task.projectName ?: task.areaName
+    // On Planned the place gets its area colour as a small square instead of joining the dotted text.
+    val areaSquare = if (showAreaColor && containerLabel != null) task.areaColorIndex else null
+    val line = metadataLine(task, includeContainer = areaSquare == null, containerLabel = containerLabel)
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
-        // Due date chip / text
-        if (task.formattedDueDate != null) {
-            val dateColor = if (task.isOverdue) colors.priorityCritical else colors.textSecondary
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.DateRange,
-                    contentDescription = null,
-                    tint = dateColor,
-                    modifier = Modifier.size(12.dp),
-                )
-                Text(
-                    text = task.formattedDueDate,
-                    style = type.meta.copy(color = dateColor),
-                )
-            }
-        }
-
-        // Project / Area label
-        val containerLabel = task.projectName ?: task.areaName
-        if (containerLabel != null) {
+        // The text gives way first when the row is narrow
+        if (line.isNotEmpty()) {
             Text(
-                text = containerLabel,
-                style = type.meta.copy(color = colors.textSecondary),
+                text = line,
+                style = type.label.copy(color = colors.textSecondary),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
         }
-
-        // Subtasks progress "2/5"
-        if (task.subtaskProgress != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.List,
-                    contentDescription = null,
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(12.dp),
-                )
-                Text(
-                    text = task.subtaskProgress,
-                    style = type.meta.copy(color = colors.textSecondary),
-                )
-            }
+        if (areaSquare != null && containerLabel != null) {
+            AreaLabel(label = containerLabel, colorIndex = areaSquare, startGap = if (line.isEmpty()) 0.dp else TAG_GAP)
         }
-
-        // Notes indicator
-        if (task.hasNotes) {
-            Icon(
-                imageVector = Icons.Outlined.Edit,
-                contentDescription = "Has notes",
-                tint = colors.textTertiary,
-                modifier = Modifier.size(12.dp),
-            )
-        }
-
-        // Tag dots
-        if (task.tagDots.isNotEmpty()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s1),
-            ) {
-                task.tagDots.take(3).forEach { tagDot ->
-                    val tagColor = colors.tags.fromNameOrHex(tagDot.colorHex)
-                    OSTagDot(
-                        color = tagColor,
-                        shape = tagDot.shape,
-                        variant = com.os11.app.ui.components.OSTagDotVariant.PillDot,
-                        contentDescriptionText = "Tag ${tagDot.name} (${tagDot.shape.label})",
-                    )
-                }
-            }
-        }
+        RowTags(task)
     }
 }
 
-private fun Int.toOSPriority(): com.os11.app.ui.components.OSPriority = when (this) {
-    1 -> com.os11.app.ui.components.OSPriority.Low
-    2 -> com.os11.app.ui.components.OSPriority.Medium
-    3 -> com.os11.app.ui.components.OSPriority.High
-    4 -> com.os11.app.ui.components.OSPriority.Critical
-    else -> com.os11.app.ui.components.OSPriority.None
+/** "Yesterday · 2/5 · Work": the date (red when overdue), subtasks done, where the task lives, and the note flag. */
+@Composable
+private fun metadataLine(task: TaskUiModel, includeContainer: Boolean, containerLabel: String?): AnnotatedString {
+    val colors = OS11Theme.colors
+    return buildAnnotatedString {
+        var first = true
+        fun part(text: String, color: Color = Color.Unspecified) {
+            if (!first) append(" \u00B7 ")
+            first = false
+            withStyle(SpanStyle(color = color)) { append(text) }
+        }
+        task.formattedDueDate?.let { part(it, if (task.isOverdue) colors.textOverdue else Color.Unspecified) }
+        task.subtaskProgress?.let { part(it) }
+        if (includeContainer) containerLabel?.let { part(it) }
+        if (task.hasNotes) part("Note attached")
+    }
+}
+
+/** A project or area name with a small square in its area's colour (Planned). */
+@Composable
+private fun AreaLabel(label: String, colorIndex: Int, startGap: Dp) {
+    val colors = OS11Theme.colors
+    val palette = colors.areaColors
+    Row(
+        modifier = Modifier.padding(start = startGap),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AREA_SQUARE_GAP),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(AREA_SQUARE)
+                .clip(RoundedCornerShape(2.dp))
+                .background(palette[colorIndex % palette.size]),
+        )
+        Text(
+            text = label,
+            style = OS11Theme.type.label.copy(color = colors.textSecondary),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Tags: the shape in the tag's color, then its name (the first two, then "+n"). */
+@Composable
+private fun RowTags(task: TaskUiModel) {
+    val colors = OS11Theme.colors
+    val type = OS11Theme.type
+
+    task.tagDots.take(MAX_TAGS_ON_ROW).forEach { tag ->
+        Row(
+            modifier = Modifier.padding(start = TAG_GAP),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TAG_SHAPE_GAP),
+        ) {
+            OSTagDot(
+                color = colors.tags.fromNameOrHex(tag.colorHex),
+                shape = tag.shape,
+                variant = OSTagDotVariant.ProjectTree,
+                contentDescriptionText = "Tag ${tag.name}, ${tag.shape.label}",
+            )
+            Text(
+                text = tag.name,
+                style = type.label.copy(color = colors.textSecondary),
+                maxLines = 1,
+            )
+        }
+    }
+    val extraTags = task.tagDots.size - MAX_TAGS_ON_ROW
+    if (extraTags > 0) {
+        Text(
+            text = "+$extraTags",
+            style = type.label.copy(color = colors.textSecondary),
+            maxLines = 1,
+            modifier = Modifier.padding(start = TAG_GAP),
+        )
+    }
+}
+
+private val COMFORTABLE_ROW = 52.dp
+private val TITLE_TOP_PADDING = 12.dp
+private val TITLE_BOTTOM_PADDING = 10.dp
+private val ROW_END_GUTTER = 20.dp
+private val TAG_GAP = 8.dp
+private val TAG_SHAPE_GAP = 4.dp
+private val AREA_SQUARE = 8.dp
+private val AREA_SQUARE_GAP = 5.dp
+
+/** "Waiting on Sam": a small pill with a clock, under the title (the board's Project rows). */
+@Composable
+private fun WaitingPill(name: String) {
+    val colors = OS11Theme.colors
+    Row(
+        modifier = Modifier
+            .heightIn(min = 22.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(colors.surfaceChip)
+            .padding(horizontal = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(
+            imageVector = OSIcons.Clock,
+            contentDescription = null,
+            tint = colors.textPrimary,
+            modifier = Modifier.size(13.dp),
+        )
+        Text(
+            text = "Waiting on $name",
+            style = OS11Theme.type.tab.copy(color = colors.textPrimary),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }

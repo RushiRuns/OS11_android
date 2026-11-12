@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import com.os11.app.ui.theme.OS11Theme
 
 /**
@@ -40,25 +41,26 @@ fun OSChip(
     val layout = OS11Theme.layout
     val type = OS11Theme.type
 
-    val shape = RoundedCornerShape(radius.xs)
+    // A quiet pill (ADR-A16). Plain chips have no outline; selected and tinted chips carry theirs.
+    val shape = RoundedCornerShape(radius.full)
     val interactionSource = remember { MutableInteractionSource() }
 
     val bgColor = when {
         selected -> colors.surfaceSelected
         tintColor != null -> tintColor.copy(alpha = 0.12f)
-        else -> colors.surfaceRaised
+        else -> colors.surfaceChip
     }
 
     val borderColor = when {
         selected -> colors.accent
         tintColor != null -> tintColor.copy(alpha = 0.30f)
-        else -> colors.borderDefault
+        else -> Color.Transparent
     }
 
     val textColor = when {
-        selected -> colors.accent
+        selected -> colors.accentText
         tintColor != null -> tintColor
-        else -> colors.textSecondary
+        else -> colors.textPrimary
     }
 
     val clickableModifier = if (onClick != null) {
@@ -80,7 +82,7 @@ fun OSChip(
             .clip(shape)
             .border(spacing.px, borderColor, shape)
             .background(bgColor)
-            .padding(horizontal = spacing.s2, vertical = spacing.s1),
+            .padding(horizontal = spacing.s3, vertical = spacing.s2),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -91,9 +93,13 @@ fun OSChip(
                 leadingContent()
             }
 
+            // A chip is one word group: at large font sizes it moves to the next line whole, never breaks inside.
             Text(
                 text = label,
                 style = type.chip.copy(color = textColor),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
 
             if (trailingContent != null) {
@@ -101,4 +107,31 @@ fun OSChip(
             }
         }
     }
+}
+
+/**
+ * A tag as a chip: its shape (circle, square, triangle or diamond) in its color, then its name. The shape carries the
+ * identity as well as the color, so color is never the only signal.
+ */
+@Composable
+fun OSTagChip(
+    label: String,
+    color: Color,
+    shape: OSTagShape,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    OSChip(
+        label = label,
+        modifier = modifier,
+        onClick = onClick,
+        leadingContent = {
+            OSTagDot(
+                color = color,
+                shape = shape,
+                variant = OSTagDotVariant.ProjectTree,
+                contentDescriptionText = "Tag ${shape.label}",
+            )
+        },
+    )
 }
