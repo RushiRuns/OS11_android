@@ -33,6 +33,9 @@ object Merge {
     }
 
     /**
+     * Superseded by [RemoteApply] for the engine (see its KDoc: a delete that physically drops the row cannot
+     * converge). Kept because the shared vectors and `MergeTest` still describe the rule as first written.
+     *
      * Determine whether an incoming DELETE operation should be applied over local field clocks.
      * Deletes win only if there is NO local clock strictly newer than deleteHlc.
      */

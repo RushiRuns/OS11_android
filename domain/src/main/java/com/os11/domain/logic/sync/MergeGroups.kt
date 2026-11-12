@@ -5,6 +5,9 @@ package com.os11.domain.logic.sync
  *
  * Dependent fields merge together as a single group under the same HLC.
  * Fields not defined in a group merge independently as 1-field groups.
+ *
+ * Goals (objectives and key results) are device-local in v1.1 (ADR-A15, ADR-A17), so they have no groups here. This
+ * table used to carry a `goals` group for the pre-OKR goals table; it was removed 2026-11-12 to match SYNC.md.
  */
 object MergeGroups {
     private val GROUPS: Map<String, Map<String, Set<String>>> = mapOf(
@@ -44,9 +47,6 @@ object MergeGroups {
         ),
         "projects" to mapOf(
             "status" to setOf("status", "due_date"),
-        ),
-        "goals" to mapOf(
-            "progress" to setOf("current_value", "last_progress_at"),
         ),
     )
 

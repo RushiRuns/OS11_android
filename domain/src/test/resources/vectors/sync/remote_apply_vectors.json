@@ -1,0 +1,449 @@
+{
+  "description": "Shared sync conformance vectors for RemoteApply (SYNC.md sections 5 and 6, ADR-A18). HLCs are raw strings. Both apps must produce the same plan and the same visibility.",
+  "cases": [
+    {
+      "id": "new_row_is_written_whole",
+      "description": "A row the device has never seen: every field is written.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {},
+        "tombstone": null
+      },
+      "change": {
+        "operation": "upsert",
+        "fields": {
+          "title": {
+            "hlc": "0000000000010-0000-aaaa0001"
+          },
+          "notes": {
+            "hlc": "0000000000010-0000-aaaa0001"
+          }
+        },
+        "deleteHlc": null
+      },
+      "expect": {
+        "plan": "write",
+        "writtenFields": [
+          "notes",
+          "title"
+        ],
+        "tombstone": null
+      },
+      "visibleAfter": true
+    },
+    {
+      "id": "equal_clock_keeps_local",
+      "description": "Applying the same change twice changes nothing.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {
+          "title": "0000000000010-0000-aaaa0001"
+        },
+        "tombstone": null
+      },
+      "change": {
+        "operation": "upsert",
+        "fields": {
+          "title": {
+            "hlc": "0000000000010-0000-aaaa0001"
+          }
+        },
+        "deleteHlc": null
+      },
+      "expect": {
+        "plan": "ignore",
+        "writtenFields": [],
+        "tombstone": null
+      },
+      "visibleAfter": true
+    },
+    {
+      "id": "older_clock_keeps_local",
+      "description": "An older write never undoes a newer one.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {
+          "title": "0000000000010-0000-aaaa0001"
+        },
+        "tombstone": null
+      },
+      "change": {
+        "operation": "upsert",
+        "fields": {
+          "title": {
+            "hlc": "0000000000009-0000-aaaa0001"
+          }
+        },
+        "deleteHlc": null
+      },
+      "expect": {
+        "plan": "ignore",
+        "writtenFields": [],
+        "tombstone": null
+      },
+      "visibleAfter": true
+    },
+    {
+      "id": "newer_clock_wins",
+      "description": "The newer clock wins the field.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {
+          "title": "0000000000010-0000-aaaa0001"
+        },
+        "tombstone": null
+      },
+      "change": {
+        "operation": "upsert",
+        "fields": {
+          "title": {
+            "hlc": "0000000000011-0000-aaaa0001"
+          }
+        },
+        "deleteHlc": null
+      },
+      "expect": {
+        "plan": "write",
+        "writtenFields": [
+          "title"
+        ],
+        "tombstone": null
+      },
+      "visibleAfter": true
+    },
+    {
+      "id": "counter_breaks_a_wall_tie",
+      "description": "Same wall time: the higher counter is newer.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {
+          "title": "0000000000010-0000-aaaa0001"
+        },
+        "tombstone": null
+      },
+      "change": {
+        "operation": "upsert",
+        "fields": {
+          "title": {
+            "hlc": "0000000000010-0001-aaaa0001"
+          }
+        },
+        "deleteHlc": null
+      },
+      "expect": {
+        "plan": "write",
+        "writtenFields": [
+          "title"
+        ],
+        "tombstone": null
+      },
+      "visibleAfter": true
+    },
+    {
+      "id": "device_suffix_breaks_a_full_tie",
+      "description": "Same wall time and counter: the device suffix decides, the same way on both devices.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {
+          "title": "0000000000010-0000-aaaa0001"
+        },
+        "tombstone": null
+      },
+      "change": {
+        "operation": "upsert",
+        "fields": {
+          "title": {
+            "hlc": "0000000000010-0000-bbbb0002"
+          }
+        },
+        "deleteHlc": null
+      },
+      "expect": {
+        "plan": "write",
+        "writtenFields": [
+          "title"
+        ],
+        "tombstone": null
+      },
+      "visibleAfter": true
+    },
+    {
+      "id": "group_wins_whole",
+      "description": "bucket and due_date are the tasks when group: one clock, they win together.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {
+          "when": "0000000000005-0000-aaaa0001"
+        },
+        "tombstone": null
+      },
+      "change": {
+        "operation": "upsert",
+        "fields": {
+          "bucket": {
+            "hlc": "0000000000010-0000-aaaa0001"
+          },
+          "due_date": {
+            "hlc": "0000000000010-0000-aaaa0001"
+          }
+        },
+        "deleteHlc": null
+      },
+      "expect": {
+        "plan": "write",
+        "writtenFields": [
+          "bucket",
+          "due_date"
+        ],
+        "tombstone": null
+      },
+      "visibleAfter": true
+    },
+    {
+      "id": "group_loses_whole",
+      "description": "A newer local when group keeps both fields local.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {
+          "when": "0000000000020-0000-aaaa0001"
+        },
+        "tombstone": null
+      },
+      "change": {
+        "operation": "upsert",
+        "fields": {
+          "bucket": {
+            "hlc": "0000000000010-0000-aaaa0001"
+          },
+          "due_date": {
+            "hlc": "0000000000010-0000-aaaa0001"
+          }
+        },
+        "deleteHlc": null
+      },
+      "expect": {
+        "plan": "ignore",
+        "writtenFields": [],
+        "tombstone": null
+      },
+      "visibleAfter": true
+    },
+    {
+      "id": "only_winning_groups_are_written",
+      "description": "title is newer locally, notes is older: only notes is written.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {
+          "title": "0000000000020-0000-aaaa0001",
+          "notes": "0000000000001-0000-aaaa0001"
+        },
+        "tombstone": null
+      },
+      "change": {
+        "operation": "upsert",
+        "fields": {
+          "title": {
+            "hlc": "0000000000010-0000-aaaa0001"
+          },
+          "notes": {
+            "hlc": "0000000000010-0000-aaaa0001"
+          }
+        },
+        "deleteHlc": null
+      },
+      "expect": {
+        "plan": "write",
+        "writtenFields": [
+          "notes"
+        ],
+        "tombstone": null
+      },
+      "visibleAfter": true
+    },
+    {
+      "id": "delete_raises_the_tombstone",
+      "description": "A delete over a row with only older writes hides the row.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {
+          "title": "0000000000005-0000-aaaa0001"
+        },
+        "tombstone": null
+      },
+      "change": {
+        "operation": "delete",
+        "fields": {},
+        "deleteHlc": "0000000000010-0000-aaaa0001"
+      },
+      "expect": {
+        "plan": "tombstone",
+        "writtenFields": [],
+        "tombstone": "0000000000010-0000-aaaa0001"
+      },
+      "visibleAfter": false
+    },
+    {
+      "id": "delete_older_than_a_local_edit_leaves_the_row_showing",
+      "description": "The tombstone is recorded, but a group newer than it keeps the row visible.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {
+          "title": "0000000000015-0000-aaaa0001"
+        },
+        "tombstone": null
+      },
+      "change": {
+        "operation": "delete",
+        "fields": {},
+        "deleteHlc": "0000000000010-0000-aaaa0001"
+      },
+      "expect": {
+        "plan": "tombstone",
+        "writtenFields": [],
+        "tombstone": "0000000000010-0000-aaaa0001"
+      },
+      "visibleAfter": true
+    },
+    {
+      "id": "older_tombstone_is_ignored",
+      "description": "A delete older than the tombstone changes nothing.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {
+          "title": "0000000000005-0000-aaaa0001"
+        },
+        "tombstone": "0000000000010-0000-aaaa0001"
+      },
+      "change": {
+        "operation": "delete",
+        "fields": {},
+        "deleteHlc": "0000000000007-0000-aaaa0001"
+      },
+      "expect": {
+        "plan": "ignore",
+        "writtenFields": [],
+        "tombstone": null
+      },
+      "visibleAfter": false
+    },
+    {
+      "id": "equal_tombstone_is_ignored",
+      "description": "The same delete twice changes nothing.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {
+          "title": "0000000000005-0000-aaaa0001"
+        },
+        "tombstone": "0000000000010-0000-aaaa0001"
+      },
+      "change": {
+        "operation": "delete",
+        "fields": {},
+        "deleteHlc": "0000000000010-0000-aaaa0001"
+      },
+      "expect": {
+        "plan": "ignore",
+        "writtenFields": [],
+        "tombstone": null
+      },
+      "visibleAfter": false
+    },
+    {
+      "id": "newer_tombstone_raises_it",
+      "description": "The tombstone keeps the newest delete clock.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {
+          "title": "0000000000005-0000-aaaa0001"
+        },
+        "tombstone": "0000000000010-0000-aaaa0001"
+      },
+      "change": {
+        "operation": "delete",
+        "fields": {},
+        "deleteHlc": "0000000000012-0000-aaaa0001"
+      },
+      "expect": {
+        "plan": "tombstone",
+        "writtenFields": [],
+        "tombstone": "0000000000012-0000-aaaa0001"
+      },
+      "visibleAfter": false
+    },
+    {
+      "id": "delete_before_the_row_is_known",
+      "description": "A delete can arrive before the row: the tombstone is kept and the row stays hidden when it arrives.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {},
+        "tombstone": null
+      },
+      "change": {
+        "operation": "delete",
+        "fields": {},
+        "deleteHlc": "0000000000010-0000-aaaa0001"
+      },
+      "expect": {
+        "plan": "tombstone",
+        "writtenFields": [],
+        "tombstone": "0000000000010-0000-aaaa0001"
+      },
+      "visibleAfter": false
+    },
+    {
+      "id": "edit_after_a_delete_brings_the_row_back",
+      "description": "The row kept its data under the tombstone: a newer edit shows it again with the old notes (ADR-A18).",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {
+          "title": "0000000000005-0000-aaaa0001",
+          "notes": "0000000000001-0000-aaaa0001"
+        },
+        "tombstone": "0000000000010-0000-aaaa0001"
+      },
+      "change": {
+        "operation": "upsert",
+        "fields": {
+          "title": {
+            "hlc": "0000000000012-0000-aaaa0001"
+          }
+        },
+        "deleteHlc": null
+      },
+      "expect": {
+        "plan": "write",
+        "writtenFields": [
+          "title"
+        ],
+        "tombstone": null
+      },
+      "visibleAfter": true
+    },
+    {
+      "id": "write_older_than_the_tombstone_stays_hidden",
+      "description": "The write is kept (the row's data) but does not bring the row back.",
+      "entity": "tasks",
+      "local": {
+        "groupClocks": {},
+        "tombstone": "0000000000010-0000-aaaa0001"
+      },
+      "change": {
+        "operation": "upsert",
+        "fields": {
+          "title": {
+            "hlc": "0000000000005-0000-aaaa0001"
+          }
+        },
+        "deleteHlc": null
+      },
+      "expect": {
+        "plan": "write",
+        "writtenFields": [
+          "title"
+        ],
+        "tombstone": null
+      },
+      "visibleAfter": false
+    }
+  ]
+}

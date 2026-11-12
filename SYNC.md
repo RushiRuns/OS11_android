@@ -182,6 +182,22 @@ Fields that are `local` or `derived` (see SCHEMA.md) are written in the same tra
 
 **Resurrection rule:** an incoming upsert for an entity with a local tombstone is applied only if **its field HLCs beat the tombstone HLC**. Otherwise it is ignored. A newer edit after a delete on another device deliberately brings the row back.
 
+> **Decided 2026-11-12 (ADR-A18; the owner approved "keep the data"; the desktop still needs its own ADR).** Found by the
+> two-device simulator (`ConvergenceTest`). The resurrection rule above cannot converge when a delete is a *physical* delete. Example: both devices
+> hold task T with a title and notes. Device B deletes T. Before it hears of that, device A edits the title. A keeps the
+> whole row (its edit is newer than the delete, so the delete is ignored). B, on receiving the edit, can only rebuild a row
+> from the one field the edit carried: the notes are gone on B and kept on A, and they never reconcile. About one random
+> sequence in six diverges this way.
+>
+> The fix is that **a deleted row keeps its field values and clocks next to the tombstone** until the tombstone is purged
+> (retention below). Then every piece of a row is a register that only moves forward (each merge group by its clock, the
+> tombstone as the newest delete clock), so merging is commutative, associative and idempotent, and the row *shows* when it
+> has no tombstone or some group is newer than the tombstone. `RemoteApply` and `RowState.isVisible` in `:domain` implement
+> exactly this and the simulator converges on 3,000 random sequences. What it costs on Android: a permanent delete keeps
+> the row's data (in `sync_tombstone`, as a snapshot, or by hiding the row) for 90 days instead of dropping it at once;
+> cascades keep each child the same way. The desktop must do the same (item 16 in section 12). Where the Android app keeps
+> that data (a `snapshot` column on `sync_tombstone`) is a database change that is not built yet; see ADR-A18.
+
 **Tombstone retention:** 90 days **and** acknowledged by every trusted peer. A peer unseen for more than 90 days must do a full resync (section 8) on return, because it may still hold rows whose tombstones are gone.
 
 ---
@@ -197,17 +213,16 @@ for each field group G in the incoming change:
     elif incoming.hlc > local.hlc:       apply   (log a conflict if concurrent, see below)
     else:                                keep local (log a conflict if concurrent)
 
-DELETE:
-    if there is no local clock newer than deleteHlc for any group of that entity row:
-        delete row, write tombstone
-    else:
-        ignore (a local edit is newer than the delete)
+DELETE (ADR-A18):
+    tombstone = max(tombstone, deleteHlc)      // never drops the row's data
+    the row SHOWS if it has no tombstone or some group clock is newer than the tombstone
 ```
 
 Properties the tests assert:
 - **Idempotent:** applying the same change twice equals applying it once.
 - **Commutative:** applying A then B equals B then A.
-- **Convergent:** any two devices that have seen the same set of changes hold identical data.
+- **Convergent:** any two devices that have seen the same set of changes hold identical data (`ConvergenceTest`, 3,000
+  random sequences with creates, edits and permanent deletes, plus the shared vectors in `vectors/sync/`).
 
 ### Conflict log
 
@@ -404,6 +419,8 @@ None of these exist in the desktop docs I was given. Each needs a desktop ADR. S
 13. **Attachment blob transfer** (frames in section 9) and id-derived file paths.
 14. **Recurring completion** uses the deterministic occurrence ID.
 15. **React Native plan removed.** The desktop phases doc Phase 20 plans a React Native Android app sharing TypeScript types. This design replaces that with native Kotlin. Types and the NLP/recurrence/scheduling logic are shared by **test vectors**, not by code.
+16. **Deleted rows keep their field values and clocks next to the tombstone** until it is purged, so that a newer edit
+    after a delete brings the whole row back on every device (see section 5, ADR-A18). Decided on the Android side 2026-11-12.
 
 ---
 
