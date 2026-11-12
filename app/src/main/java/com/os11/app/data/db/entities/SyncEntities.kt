@@ -63,6 +63,13 @@ data class SyncTombstoneEntity(
     val hlc: String,
     @ColumnInfo(name = "deleted_at")
     val deletedAt: String,
+    /**
+     * The row's synced fields as JSON at the moment of the delete (ADR-A18): a deleted row keeps its data until the
+     * tombstone is purged, so a newer edit from another device brings the whole row back. Null for tombstones written
+     * before database version 5, whose data is already gone.
+     */
+    @ColumnInfo(name = "snapshot")
+    val snapshot: String? = null,
 )
 
 @Entity(tableName = "sync_local_state")

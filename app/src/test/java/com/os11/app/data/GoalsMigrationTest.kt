@@ -245,7 +245,7 @@ class GoalsMigrationTest {
     }
 
     @Test
-    fun opening_through_room_upgrades_a_version_3_database_to_version_4() {
+    fun opening_through_room_upgrades_a_version_3_database_to_the_current_version() {
         createVersion3 { populate(it) }
         val built = Room.databaseBuilder(context, OS11Database::class.java, DB)
             .addCallback(OS11DatabaseCallback())
@@ -255,7 +255,7 @@ class GoalsMigrationTest {
         room = built
         val db = built.openHelper.writableDatabase
 
-        assertEquals("4", db.one("PRAGMA user_version"))
+        assertEquals("5", db.one("PRAGMA user_version"))
         assertEquals("4", db.one("SELECT COUNT(*) FROM objectives"))
         // the DAO reads what the migration wrote
         assertEquals(4, kotlinx.coroutines.runBlocking { built.okrDao().getObjectives().size })

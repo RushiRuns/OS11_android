@@ -115,7 +115,7 @@ import com.os11.app.data.db.migrations.ALL_MIGRATIONS
         SyncConflictLogEntity::class,
         VersionHistoryEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @Suppress("TooManyFunctions")

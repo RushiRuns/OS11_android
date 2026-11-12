@@ -198,5 +198,14 @@ val MIGRATION_2_3: Migration = migration(2, 3) { defaultIdMigrationStatements().
  */
 val MIGRATION_3_4: Migration = migration(3, 4) { goalsMigrationSteps() }
 
+/**
+ * Migration 4 -> 5: a tombstone can carry the deleted row's data (ADR-A18). One nullable column; existing tombstones
+ * keep a null snapshot, because the rows they stand for are already gone. `AddColumn` skips a column that is already
+ * there, so an interrupted run can simply run again.
+ */
+val MIGRATION_4_5: Migration = migration(4, 5) {
+    listOf(MigrationStep.AddColumn("sync_tombstone", "snapshot", "TEXT"))
+}
+
 /** Every migration, in one place so the two database builders (and tests) cannot drift apart. */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)

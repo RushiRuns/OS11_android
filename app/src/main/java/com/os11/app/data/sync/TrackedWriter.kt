@@ -29,6 +29,7 @@ import com.os11.app.data.db.entities.WorkspaceEntity
 import com.os11.domain.id.DefaultIdGenerator
 import com.os11.domain.id.IdGenerator
 import com.os11.domain.logic.sync.FieldWrite
+import com.os11.domain.logic.sync.Hlc
 import com.os11.domain.logic.sync.HlcClock
 import com.os11.domain.logic.sync.MergeGroups
 import com.os11.domain.logic.sync.Operation
@@ -38,6 +39,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -85,13 +87,6 @@ class TrackedWriter(
 
     companion object {
         const val MAX_OUTBOX_CAP = 5000
-        private val TASK_SYNCED_FIELDS = listOf(
-            "title", "notes", "workspace_id", "area_id", "project_id", "section_id", "parent_task_id",
-            "due_date", "due_time", "all_day", "recurrence_rule", "recurrence_basis", "priority",
-            "is_starred", "is_completed", "completed_at", "estimated_minutes", "sort_order", "my_day_date",
-            "scheduled_start_min", "scheduled_duration_min", "bucket", "waiting_on", "waiting_since",
-            "follow_up_date", "reviewed_at", "is_trashed", "trashed_at",
-        )
 
         val SYNCED_SETTINGS_ALLOWLIST: Set<String> = setOf(
             "day_starts_at",
@@ -101,6 +96,31 @@ class TrackedWriter(
             "pomodoro_sessions_before_long_break",
             "waiting_stale_days",
             "follow_up_notify_time",
+        )
+    }
+
+    /**
+     * Records a permanent delete. [kept] is the row's synced fields at this moment: a deleted row keeps its data
+     * next to the tombstone until the tombstone is purged (ADR-A18). An empty map is a row that has no fields (a
+     * link between two rows); null means the row was not found.
+     */
+    private suspend fun writeTombstone(
+        entity: String,
+        id: String,
+        hlc: Hlc,
+        nowIso: String,
+        kept: Map<String, JsonElement>?,
+    ) {
+        db.syncTombstoneDao().upsert(
+            SyncTombstoneEntity(
+                entity,
+                id,
+                hlc.raw,
+                nowIso,
+                kept?.let {
+                    JsonObject(it).toString()
+                },
+            ),
         )
     }
 
@@ -119,7 +139,7 @@ class TrackedWriter(
             val clocks = mutableListOf<SyncFieldClockEntity>()
 
             for (field in changedFields) {
-                val value = extractTaskFieldValue(task, field)
+                val value = SyncedFields.taskValue(task, field)
                 payload[field] = FieldWrite(value, tickHlc.raw)
                 clocks.add(SyncFieldClockEntity("tasks", task.id, field, tickHlc.raw))
             }
@@ -135,8 +155,8 @@ class TrackedWriter(
                 val diffJson = json.encodeToString(
                     changedFields.associateWith { field ->
                         mapOf(
-                            "from" to extractTaskFieldValue(existing, field).toString(),
-                            "to" to extractTaskFieldValue(task, field).toString(),
+                            "from" to SyncedFields.taskValue(existing, field).toString(),
+                            "to" to SyncedFields.taskValue(task, field).toString(),
                         )
                     },
                 )
@@ -165,7 +185,7 @@ class TrackedWriter(
             // Cascade reminders
             val reminders = db.reminderDao().getByTask(taskId)
             for (reminder in reminders) {
-                db.syncTombstoneDao().upsert(SyncTombstoneEntity("reminders", reminder.id, tickHlc.raw, nowIso))
+                writeTombstone("reminders", reminder.id, tickHlc, nowIso, SyncedFields.reminder(reminder))
                 enqueueOutbox("reminders", reminder.id, Operation.DELETE, "{}")
                 db.reminderDao().deleteById(reminder.id)
             }
@@ -173,13 +193,13 @@ class TrackedWriter(
             // Cascade attachments
             val attachments = db.attachmentDao().getByTask(taskId)
             for (att in attachments) {
-                db.syncTombstoneDao().upsert(SyncTombstoneEntity("attachments", att.id, tickHlc.raw, nowIso))
+                writeTombstone("attachments", att.id, tickHlc, nowIso, SyncedFields.attachment(att))
                 enqueueOutbox("attachments", att.id, Operation.DELETE, "{}")
                 db.attachmentDao().deleteById(att.id)
             }
 
-            // Task tombstone
-            db.syncTombstoneDao().upsert(SyncTombstoneEntity("tasks", taskId, tickHlc.raw, nowIso))
+            // Task tombstone, with the task's data (ADR-A18)
+            writeTombstone("tasks", taskId, tickHlc, nowIso, db.taskDao().getById(taskId)?.let(SyncedFields::task))
             enqueueOutbox("tasks", taskId, Operation.DELETE, "{}")
             db.taskDao().deleteById(taskId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
@@ -210,11 +230,7 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             db.areaDao().upsert(area)
-            val payload = mapOf(
-                "name" to FieldWrite(JsonPrimitive(area.name), tickHlc.raw),
-                "workspace_id" to FieldWrite(JsonPrimitive(area.workspaceId), tickHlc.raw),
-                "sort_order" to FieldWrite(JsonPrimitive(area.sortOrder), tickHlc.raw),
-            )
+            val payload = SyncedFields.area(area).mapValues { FieldWrite(it.value, tickHlc.raw) }
             val clocks = payload.keys.map { field ->
                 SyncFieldClockEntity("areas", area.id, field, tickHlc.raw)
             }
@@ -231,7 +247,7 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             val nowIso = clock.nowIso()
-            db.syncTombstoneDao().upsert(SyncTombstoneEntity("areas", areaId, tickHlc.raw, nowIso))
+            writeTombstone("areas", areaId, tickHlc, nowIso, db.areaDao().getById(areaId)?.let(SyncedFields::area))
             enqueueOutbox("areas", areaId, Operation.DELETE, "{}")
             db.areaDao().deleteById(areaId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
@@ -244,13 +260,7 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             db.projectDao().upsert(project)
-            val payload = mapOf(
-                "name" to FieldWrite(JsonPrimitive(project.name), tickHlc.raw),
-                "workspace_id" to FieldWrite(JsonPrimitive(project.workspaceId), tickHlc.raw),
-                "status" to FieldWrite(JsonPrimitive(project.status), tickHlc.raw),
-                "sort_order" to FieldWrite(JsonPrimitive(project.sortOrder), tickHlc.raw),
-                "default_view" to FieldWrite(JsonPrimitive(project.defaultView), tickHlc.raw),
-            )
+            val payload = SyncedFields.project(project).mapValues { FieldWrite(it.value, tickHlc.raw) }
             val clocks = payload.keys.map { field ->
                 SyncFieldClockEntity("projects", project.id, field, tickHlc.raw)
             }
@@ -267,7 +277,13 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             val nowIso = clock.nowIso()
-            db.syncTombstoneDao().upsert(SyncTombstoneEntity("projects", projectId, tickHlc.raw, nowIso))
+            writeTombstone(
+                "projects",
+                projectId,
+                tickHlc,
+                nowIso,
+                db.projectDao().getById(projectId)?.let(SyncedFields::project),
+            )
             enqueueOutbox("projects", projectId, Operation.DELETE, "{}")
             db.projectDao().deleteById(projectId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
@@ -280,11 +296,7 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             db.sectionDao().upsert(section)
-            val payload = mapOf(
-                "name" to FieldWrite(JsonPrimitive(section.name), tickHlc.raw),
-                "project_id" to FieldWrite(JsonPrimitive(section.projectId), tickHlc.raw),
-                "sort_order" to FieldWrite(JsonPrimitive(section.sortOrder), tickHlc.raw),
-            )
+            val payload = SyncedFields.section(section).mapValues { FieldWrite(it.value, tickHlc.raw) }
             val clocks = payload.keys.map { field ->
                 SyncFieldClockEntity("sections", section.id, field, tickHlc.raw)
             }
@@ -301,7 +313,13 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             val nowIso = clock.nowIso()
-            db.syncTombstoneDao().upsert(SyncTombstoneEntity("sections", sectionId, tickHlc.raw, nowIso))
+            writeTombstone(
+                "sections",
+                sectionId,
+                tickHlc,
+                nowIso,
+                db.sectionDao().getById(sectionId)?.let(SyncedFields::section),
+            )
             enqueueOutbox("sections", sectionId, Operation.DELETE, "{}")
             db.sectionDao().deleteById(sectionId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
@@ -316,10 +334,7 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             db.tagDao().upsert(tag)
-            val payload = mapOf(
-                "name" to FieldWrite(JsonPrimitive(tag.name), tickHlc.raw),
-                "sort_order" to FieldWrite(JsonPrimitive(tag.sortOrder), tickHlc.raw),
-            )
+            val payload = SyncedFields.tag(tag).mapValues { FieldWrite(it.value, tickHlc.raw) }
             val clocks = payload.keys.map { field ->
                 SyncFieldClockEntity("tags", tag.id, field, tickHlc.raw)
             }
@@ -336,7 +351,7 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             val nowIso = clock.nowIso()
-            db.syncTombstoneDao().upsert(SyncTombstoneEntity("tags", tagId, tickHlc.raw, nowIso))
+            writeTombstone("tags", tagId, tickHlc, nowIso, db.tagDao().getById(tagId)?.let(SyncedFields::tag))
             enqueueOutbox("tags", tagId, Operation.DELETE, "{}")
             db.tagDao().deleteById(tagId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
@@ -362,7 +377,7 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             val nowIso = clock.nowIso()
-            db.syncTombstoneDao().upsert(SyncTombstoneEntity("task_tags", compositeKey, tickHlc.raw, nowIso))
+            writeTombstone("task_tags", compositeKey, tickHlc, nowIso, emptyMap())
             enqueueOutbox("task_tags", compositeKey, Operation.DELETE, "{}")
             db.taskTagDao().delete(taskId, tagId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
@@ -388,7 +403,7 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             val nowIso = clock.nowIso()
-            db.syncTombstoneDao().upsert(SyncTombstoneEntity("task_dependencies", compositeKey, tickHlc.raw, nowIso))
+            writeTombstone("task_dependencies", compositeKey, tickHlc, nowIso, emptyMap())
             enqueueOutbox("task_dependencies", compositeKey, Operation.DELETE, "{}")
             db.taskDependencyDao().delete(taskId, dependsOnId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
@@ -401,11 +416,7 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             db.milestoneDao().upsert(milestone)
-            val payload = mapOf(
-                "title" to FieldWrite(JsonPrimitive(milestone.title), tickHlc.raw),
-                "due_date" to FieldWrite(JsonPrimitive(milestone.dueDate), tickHlc.raw),
-                "is_completed" to FieldWrite(JsonPrimitive(milestone.isCompleted), tickHlc.raw),
-            )
+            val payload = SyncedFields.milestone(milestone).mapValues { FieldWrite(it.value, tickHlc.raw) }
             val clocks = payload.keys.map { field ->
                 SyncFieldClockEntity("milestones", milestone.id, field, tickHlc.raw)
             }
@@ -422,7 +433,13 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             val nowIso = clock.nowIso()
-            db.syncTombstoneDao().upsert(SyncTombstoneEntity("milestones", milestoneId, tickHlc.raw, nowIso))
+            writeTombstone(
+                "milestones",
+                milestoneId,
+                tickHlc,
+                nowIso,
+                db.milestoneDao().getById(milestoneId)?.let(SyncedFields::milestone),
+            )
             enqueueOutbox("milestones", milestoneId, Operation.DELETE, "{}")
             db.milestoneDao().deleteById(milestoneId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
@@ -437,10 +454,7 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             db.reminderDao().upsert(reminder)
-            val payload = mapOf(
-                "task_id" to FieldWrite(JsonPrimitive(reminder.taskId), tickHlc.raw),
-                "remind_at" to FieldWrite(JsonPrimitive(reminder.remindAt), tickHlc.raw),
-            )
+            val payload = SyncedFields.reminder(reminder).mapValues { FieldWrite(it.value, tickHlc.raw) }
             val clocks = payload.keys.map { field ->
                 SyncFieldClockEntity("reminders", reminder.id, field, tickHlc.raw)
             }
@@ -457,7 +471,13 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             val nowIso = clock.nowIso()
-            db.syncTombstoneDao().upsert(SyncTombstoneEntity("reminders", reminderId, tickHlc.raw, nowIso))
+            writeTombstone(
+                "reminders",
+                reminderId,
+                tickHlc,
+                nowIso,
+                db.reminderDao().getById(reminderId)?.let(SyncedFields::reminder),
+            )
             enqueueOutbox("reminders", reminderId, Operation.DELETE, "{}")
             db.reminderDao().deleteById(reminderId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
@@ -472,15 +492,7 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             db.attachmentDao().upsert(attachment)
-            val payload = buildMap {
-                put("task_id", FieldWrite(JsonPrimitive(attachment.taskId), tickHlc.raw))
-                put("filename", FieldWrite(JsonPrimitive(attachment.filename), tickHlc.raw))
-                put("original_name", FieldWrite(JsonPrimitive(attachment.originalName), tickHlc.raw))
-                put("mime_type", FieldWrite(JsonPrimitive(attachment.mimeType), tickHlc.raw))
-                put("size_bytes", FieldWrite(JsonPrimitive(attachment.sizeBytes), tickHlc.raw))
-                put("is_link", FieldWrite(JsonPrimitive(attachment.isLink), tickHlc.raw))
-                attachment.linkUrl?.let { put("link_url", FieldWrite(JsonPrimitive(it), tickHlc.raw)) }
-            }
+            val payload = SyncedFields.attachment(attachment).mapValues { FieldWrite(it.value, tickHlc.raw) }
             val clocks = payload.keys.map { field ->
                 SyncFieldClockEntity("attachments", attachment.id, field, tickHlc.raw)
             }
@@ -497,7 +509,13 @@ class TrackedWriter(
         inTransaction {
             val tickHlc = hlcClock.tick()
             val nowIso = clock.nowIso()
-            db.syncTombstoneDao().upsert(SyncTombstoneEntity("attachments", attachmentId, tickHlc.raw, nowIso))
+            writeTombstone(
+                "attachments",
+                attachmentId,
+                tickHlc,
+                nowIso,
+                db.attachmentDao().getById(attachmentId)?.let(SyncedFields::attachment),
+            )
             enqueueOutbox("attachments", attachmentId, Operation.DELETE, "{}")
             db.attachmentDao().deleteById(attachmentId)
             db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
@@ -666,8 +684,8 @@ class TrackedWriter(
         if (old == null) {
             // New task: all defined fields are changed
             val allFields = mutableSetOf<String>()
-            for (f in TASK_SYNCED_FIELDS) {
-                if (extractTaskFieldValue(new, f) !is JsonNull) {
+            for (f in SyncedFields.TASK_FIELDS) {
+                if (SyncedFields.taskValue(new, f) !is JsonNull) {
                     allFields.addAll(MergeGroups.getGroupFields("tasks", f))
                 }
             }
@@ -675,46 +693,13 @@ class TrackedWriter(
         }
 
         val changed = mutableSetOf<String>()
-        for (f in TASK_SYNCED_FIELDS) {
-            val oldVal = extractTaskFieldValue(old, f)
-            val newVal = extractTaskFieldValue(new, f)
+        for (f in SyncedFields.TASK_FIELDS) {
+            val oldVal = SyncedFields.taskValue(old, f)
+            val newVal = SyncedFields.taskValue(new, f)
             if (oldVal != newVal) {
                 changed.addAll(MergeGroups.getGroupFields("tasks", f))
             }
         }
         return changed
-    }
-
-    @Suppress("CyclomaticComplexMethod")
-    private fun extractTaskFieldValue(task: TaskEntity, field: String): JsonElement = when (field) {
-        "title" -> JsonPrimitive(task.title)
-        "notes" -> task.notes?.let { JsonPrimitive(it) } ?: JsonNull
-        "workspace_id" -> JsonPrimitive(task.workspaceId)
-        "area_id" -> task.areaId?.let { JsonPrimitive(it) } ?: JsonNull
-        "project_id" -> task.projectId?.let { JsonPrimitive(it) } ?: JsonNull
-        "section_id" -> task.sectionId?.let { JsonPrimitive(it) } ?: JsonNull
-        "parent_task_id" -> task.parentTaskId?.let { JsonPrimitive(it) } ?: JsonNull
-        "due_date" -> task.dueDate?.let { JsonPrimitive(it) } ?: JsonNull
-        "due_time" -> task.dueTime?.let { JsonPrimitive(it) } ?: JsonNull
-        "all_day" -> JsonPrimitive(task.allDay)
-        "recurrence_rule" -> task.recurrenceRule?.let { JsonPrimitive(it) } ?: JsonNull
-        "recurrence_basis" -> task.recurrenceBasis?.let { JsonPrimitive(it) } ?: JsonNull
-        "priority" -> JsonPrimitive(task.priority)
-        "is_starred" -> JsonPrimitive(task.isStarred)
-        "is_completed" -> JsonPrimitive(task.isCompleted)
-        "completed_at" -> task.completedAt?.let { JsonPrimitive(it) } ?: JsonNull
-        "estimated_minutes" -> task.estimatedMinutes?.let { JsonPrimitive(it) } ?: JsonNull
-        "sort_order" -> JsonPrimitive(task.sortOrder)
-        "my_day_date" -> task.myDayDate?.let { JsonPrimitive(it) } ?: JsonNull
-        "scheduled_start_min" -> task.scheduledStartMin?.let { JsonPrimitive(it) } ?: JsonNull
-        "scheduled_duration_min" -> task.scheduledDurationMin?.let { JsonPrimitive(it) } ?: JsonNull
-        "bucket" -> task.bucket?.let { JsonPrimitive(it) } ?: JsonNull
-        "waiting_on" -> task.waitingOn?.let { JsonPrimitive(it) } ?: JsonNull
-        "waiting_since" -> task.waitingSince?.let { JsonPrimitive(it) } ?: JsonNull
-        "follow_up_date" -> task.followUpDate?.let { JsonPrimitive(it) } ?: JsonNull
-        "reviewed_at" -> task.reviewedAt?.let { JsonPrimitive(it) } ?: JsonNull
-        "is_trashed" -> JsonPrimitive(task.isTrashed)
-        "trashed_at" -> task.trashedAt?.let { JsonPrimitive(it) } ?: JsonNull
-        else -> JsonNull
     }
 }

@@ -88,7 +88,7 @@ class DefaultIdMigrationTest {
 
         assertEquals(listOf(listOf(NEW_WS)), db.rows("SELECT id FROM workspaces"))
         assertEquals(listOf(listOf(NEW_AREA)), db.rows("SELECT id FROM areas"))
-        assertEquals(listOf(listOf("4")), db.rows("PRAGMA user_version"))
+        assertEquals(listOf(listOf("5")), db.rows("PRAGMA user_version"))
         assertNoLegacyIds(db.asQuery())
         // A new database must end up exactly like a migrated one, partial indexes included.
         val expected =
@@ -107,7 +107,7 @@ class DefaultIdMigrationTest {
         val db = openThroughRoom()
         val after = dumpAll(db.asQuery(), roomTables())
 
-        assertEquals(listOf(listOf("4")), db.rows("PRAGMA user_version"))
+        assertEquals(listOf(listOf("5")), db.rows("PRAGMA user_version"))
         assertNoLegacyIds(db.asQuery())
         assertNoForeignKeyViolations(db.asQuery())
         // The strong claim: every table, every cell is the old value with the two ids swapped. Nothing else moved.
