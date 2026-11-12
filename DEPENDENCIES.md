@@ -145,7 +145,7 @@ Android Gradle Plugin, Kotlin Gradle plugin, KSP, Gradle version catalog.
 
 | Tool | Purpose |
 |---|---|
-| Node.js 20+ with `ws` 8.18.0 and `qrcode` 1.5.4 | `tools/mock-desktop/`: a mock desktop sync server for building and testing the transport before the real one exists. `ws` is the WebSocket server, `qrcode` draws the pairing code. Exact versions, locked with hashes in `package-lock.json`, installed with `npm install --ignore-scripts` (30 packages with `qrcode`'s helpers: `yargs`, `pngjs`, `dijkstrajs`). Its own tests use only Node's built-in runner |
+| Node.js 20+ with `ws` 8.18.0, `qrcode` 1.5.4 and `bonjour-service` 1.4.4 | `tools/mock-desktop/`: a mock desktop sync server for building and testing the transport before the real one exists. `ws` is the WebSocket server, `qrcode` draws the pairing code. Exact versions, locked with hashes in `package-lock.json`, installed with `npm install --ignore-scripts` (30 packages with `qrcode`'s helpers: `yargs`, `pngjs`, `dijkstrajs`). `bonjour-service` (MIT; with `multicast-dns`, `dns-packet`, `fast-deep-equal`, `thunky`, `@leichtgewicht/ip-codec`, 6 packages) announces the mock as `_os11-sync._tcp` when started with `--advertise`, the same package the real desktop uses, so the phone's discovery is tested against the real thing. Its own tests use only Node's built-in runner |
 | OpenSSL | Generates the self-signed certificate for the mock server |
 
 ---

@@ -1232,6 +1232,20 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       choice, installed only on request). Tests: `DiscoveryPolicyTest` (8, domain), `DiscoveryMappingTest` (8),
       `DesktopLocatorTest` (6, virtual time), store (3 more), view model (4 more). **Not verified on a device:** `NsdManager`
       itself (it needs a real advertisement on a real network); the mock was prepared for that.
+      **On the phone, 2026-11-12 23:54 (perf copy on the A142, mock desktop advertising with `bonjour-service` 1.4.4):**
+      the first run CRASHED the app, and the 560 unit tests had not seen it. The system hands back the TXT attributes as a map
+      over an `ArrayMap`, whose entry set throws `UnsupportedOperationException` when copied (`entries.take(n)`, `toList()`);
+      that happened on a system callback thread, so the whole process died. Fixed: the attributes are read by iterating, a
+      malformed record is now caught and skipped (it can never end the app), and `DiscoveryMappingTest` has a map that
+      refuses to be copied; the test was checked to fail on the old code with the same exception. After the fix, on the
+      phone: with the mock advertising, the Sync screen showed "Found on the network at 192.168.1.5:7411" within 1.5 s
+      (the real advertisement carries four addresses, one IPv4 and three IPv6 including a link-local one, and the phone
+      chose the IPv4 one; Android 14's service-info callback path); with the mock stopped it showed "Looking for it on the
+      network..." and, after the 4 s window, "Not found on the network. Will try 192.168.1.5:7411". No crash either way.
+      **Lesson for later device code:** anything Android hands back (maps, lists, `Bundle`s) can be a view that a plain JVM
+      collection test does not reproduce; test such inputs with a collection that behaves like the Android one, and run
+      the screen on the perf copy before calling it done. Not tried: Android before 14 (the one-at-a-time resolve path; the
+      phone is on 14 or later), several desktops at once, the phone changing Wi-Fi while searching.
       **Next in S2, in order:** S2e Settings status line, Sync now, unpair (the store already has `remove`); S2f
       WorkManager (15 minutes, unmetered, no foreground service), which is also what finally makes data move; S2g network
       edge cases.

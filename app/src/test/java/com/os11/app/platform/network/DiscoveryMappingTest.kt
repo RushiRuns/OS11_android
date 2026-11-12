@@ -6,6 +6,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetAddress
 
+/**
+ * Behaves like the map `NsdServiceInfo.getAttributes()` returns on Android, a view over an `ArrayMap`: it can be
+ * iterated but its entry set cannot be copied (`toArray()` throws). Found on a real phone: the first version copied it
+ * and the app died.
+ */
+private class UncopyableMap(private val inner: Map<String, ByteArray?>) : java.util.AbstractMap<String, ByteArray?>() {
+    override val entries: MutableSet<MutableMap.MutableEntry<String, ByteArray?>>
+        get() = object : java.util.AbstractSet<MutableMap.MutableEntry<String, ByteArray?>>() {
+            override val size: Int get() = inner.size
+
+            override fun iterator(): MutableIterator<MutableMap.MutableEntry<String, ByteArray?>> =
+                inner.toMutableMap().entries.iterator()
+
+            override fun toArray(): Array<Any?> =
+                throw UnsupportedOperationException("like Android's ArrayMap entry set")
+        }
+}
+
 class DiscoveryMappingTest {
     private fun ip(vararg octets: Int): InetAddress =
         InetAddress.getByAddress(ByteArray(octets.size) { octets[it].toByte() })
@@ -79,6 +97,22 @@ class DiscoveryMappingTest {
     @Test
     fun `the same address twice is offered once`() {
         assertEquals(listOf("192.168.1.5"), hosts(listOf(ip(192, 168, 1, 5), ip(192, 168, 1, 5))))
+    }
+
+    @Test
+    fun `attributes in a map that cannot be copied, like Android's, are still read`() {
+        val android = UncopyableMap(mapOf("dev" to text("desk-1"), "v" to text("1"), "extra" to text("x")))
+
+        val service = toDiscoveredServices("OS11", listOf(ip(192, 168, 1, 5)), 7411, android).single()
+
+        assertEquals(mapOf("dev" to "desk-1", "v" to "1", "extra" to "x"), service.attributes)
+        assertEquals("desk-1", service.claimedDeviceId)
+    }
+
+    @Test
+    fun `the cap on attributes also holds for a map that cannot be copied`() {
+        val many = UncopyableMap((1..40).associate { "k$it" to text("v") })
+        assertEquals(16, toDiscoveredServices("x", listOf(ip(192, 168, 1, 5)), 1, many).single().attributes.size)
     }
 
     @Test

@@ -39,7 +39,13 @@ class NsdDesktopDiscovery @Inject constructor(@param:ApplicationContext private 
             override fun onDiscoveryStarted(serviceType: String) = Unit
 
             override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                if (serviceInfo.serviceType.contains(SERVICE_NAME, ignoreCase = true)) resolver.resolve(serviceInfo)
+                if (serviceInfo.serviceType.orEmpty().contains(
+                        SERVICE_NAME,
+                        ignoreCase = true,
+                    )
+                ) {
+                    resolver.resolve(serviceInfo)
+                }
             }
 
             override fun onServiceLost(serviceInfo: NsdServiceInfo) = Unit
@@ -139,14 +145,20 @@ private class ServiceResolver(
         }
     }
 
-    @Suppress("DEPRECATION") // `host` is the single-address form for Android before 14
-    private fun toServices(info: NsdServiceInfo): List<DiscoveredService> {
+    /**
+     * Reads what the network sent. These callbacks run on a system thread, so an exception thrown here would end the
+     * whole app. A record that cannot be read is simply not a candidate: the saved address is still tried.
+     */
+    @Suppress("DEPRECATION", "TooGenericExceptionCaught") // `host` is the single-address form before Android 14
+    private fun toServices(info: NsdServiceInfo): List<DiscoveredService> = try {
         val addresses = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             info.hostAddresses
         } else {
             listOfNotNull(info.host)
         }
-        return toDiscoveredServices(info.serviceName.orEmpty(), addresses, info.port, info.attributes, ownNetworks())
+        toDiscoveredServices(info.serviceName.orEmpty(), addresses, info.port, info.attributes, ownNetworks())
+    } catch (_: RuntimeException) {
+        emptyList()
     }
 
     private companion object {

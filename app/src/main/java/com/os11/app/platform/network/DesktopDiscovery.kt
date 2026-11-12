@@ -39,6 +39,21 @@ internal data class IpNetwork(val address: InetAddress, val prefixLength: Int) {
     }
 }
 
+/**
+ * Reads the TXT entries one by one. It must not copy the map's entry set (`entries.take(n)`, `toList()`): on Android
+ * the map that `NsdServiceInfo` returns is a view over an `ArrayMap`, whose entry set throws
+ * `UnsupportedOperationException` when copied, which on a system callback thread kills the app. A plain JVM map does
+ * not show this, so a test uses one that refuses to be copied.
+ */
+private fun readAttributes(attributes: Map<String, ByteArray?>): Map<String, String> {
+    val text = LinkedHashMap<String, String>()
+    for ((key, value) in attributes) {
+        if (text.size >= MAX_ATTRIBUTES) break
+        text[key] = String(value ?: ByteArray(0), Charsets.UTF_8).take(MAX_ATTRIBUTE_LENGTH)
+    }
+    return text
+}
+
 private const val MAX_ATTRIBUTES = 16
 private const val MAX_ATTRIBUTE_LENGTH = 255
 
@@ -57,9 +72,7 @@ internal fun toDiscoveredServices(
     attributes: Map<String, ByteArray?>,
     ownNetworks: List<IpNetwork> = emptyList(),
 ): List<DiscoveredService> {
-    val text = attributes.entries.take(MAX_ATTRIBUTES).associate { (key, value) ->
-        key to String(value ?: ByteArray(0), Charsets.UTF_8).take(MAX_ATTRIBUTE_LENGTH)
-    }
+    val text = readAttributes(attributes)
     fun rank(address: Inet4Address) = when {
         ownNetworks.any { it.contains(address) } -> 0
         address.isSiteLocalAddress -> 1
