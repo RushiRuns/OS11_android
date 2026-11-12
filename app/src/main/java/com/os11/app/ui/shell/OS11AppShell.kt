@@ -235,12 +235,15 @@ fun OS11AppShell(
             OS11BottomNavBar(
                 currentRoute = currentRoute,
                 onNavigate = { route ->
+                    // From a tab's own list the tabs keep their place; from anywhere else (Goals, Trash, a project, a
+                    // settings page) a tab tap shows that tab's list, not the screen last left on it.
+                    val keepPlace = showsTab(currentRoute)
                     navController.navigate(route) {
                         popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
+                            saveState = keepPlace
                         }
                         launchSingleTop = true
-                        restoreState = true
+                        restoreState = keepPlace
                     }
                 },
             )
@@ -418,6 +421,9 @@ private fun OS11BottomNavBar(currentRoute: String?, onNavigate: (OS11Route) -> U
         }
     }
 }
+
+/** True on one of the four tab lists (My Day, Inbox, Planned, Browse); false on a screen opened from one of them. */
+internal fun showsTab(route: String?): Boolean = route == null || OS11Tab.entries.any { route.contains(it.name) }
 
 private val HEADER_OWNERS = listOf(
     "Browse",

@@ -115,7 +115,8 @@ fun OSTimeList(selectedTime: String?, onTimeSelected: (String) -> Unit, modifier
 /**
  * Full Date Picker Sheet satisfying Phase 8 specifications:
  * - Natural-language input field powered by domain NlpParser
- * - Quick options (Today, Tomorrow, Next Week, Someday, Clear)
+ * - Quick options (Today, Tomorrow, Next Week, Someday, Clear): each sets its date and closes in one tap;
+ *   a day picked in the calendar can first be given a time, then confirmed with Done
  * - Interactive calendar grid with month navigation and today highlight
  * - 15-minute time list with quick time presets
  * - Non-gesture accessible TalkBack paths
@@ -227,8 +228,9 @@ fun OSDatePickerSheet(
                 today = today,
                 selectedDate = selectedDate,
                 onSelectDate = { date ->
-                    selectedDate = date
-                    displayedMonth = YearMonth.from(date)
+                    // One tap: the quick days set the date (keeping a time already chosen) and close the sheet.
+                    onDateSelected(date.format(DateTimeFormatter.ISO_LOCAL_DATE), selectedTime)
+                    onDismissRequest()
                 },
                 onSelectSomeday = {
                     selectedDate = null

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +74,10 @@ fun SearchScreen(
     val spacing = OS11Theme.spacing
 
     var showQuickAddSheet by remember { mutableStateOf(false) }
+    val searchFocus = remember { FocusRequester() }
+
+    // Opening Search puts the cursor in the field, so typing starts at once (one tap fewer).
+    LaunchedEffect(Unit) { searchFocus.requestFocus() }
     val interactions = rememberTaskInteractions()
 
     Column(
@@ -105,7 +112,7 @@ fun SearchScreen(
                 onQueryChange = { viewModel.onQueryChanged(it) },
                 onSearch = { /* Instant debounced search */ },
                 placeholder = "Search tasks, notes, actions...",
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).focusRequester(searchFocus),
             )
         }
 

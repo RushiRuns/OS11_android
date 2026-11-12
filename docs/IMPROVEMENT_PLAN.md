@@ -674,7 +674,7 @@ dark only), and any measure of how many taps an operation takes.
         and the Inbox routing chips are behaviour changes, so they go to D6 (operation efficiency); area colours need area
         data, the Browse grid, the top and bottom bars and the task details field list belong to D5 (screens).
       - [x] The owner approved the gallery (2026-11-12).
-- [ ] **D5 Layout, screen by screen.** In the owner's priority order: spacing, hierarchy, what is shown on a task row,
+- [x] **D5 Layout, screen by screen.** In the owner's priority order: spacing, hierarchy, what is shown on a task row,
       sheet layouts, empty and loading states, landscape and small screens. Before and after screenshots for each.
       *Done when:* every screen has been looked at and the owner has signed off each batch.
       Owner rule (2026-11-11): every screen must look like its board on the design canvas, light and dark. Boards:
@@ -917,11 +917,71 @@ dark only), and any measure of how many taps an operation takes.
             on the perf copy), Search and Goal details in dark, a key result expanded, a Check-in due state.
       - [x] The owner approved the built screens (2026-11-12). Not drawn: the other settings pages, the Pomodoro
             timer settings sheet, the Day Plan start-time and duration sheet, Onboarding, Focus mode.
-- [ ] **D6 Operation efficiency.** First count the taps for the everyday operations as they are now (add a task, complete,
+      Batch 11, the rest of D5 (the owner said "complete whatever is remaining in the D5"), 2026-11-12 on `feat/look-and-feel`,
+      uncommitted:
+      - [x] The old "add a task" field and plus button under the headers of Someday, Anytime, Waiting For, Important, All Tasks,
+            an area and a tag are now the quiet inline add row (`OSInlineAddRow`) used on My Day; what they add is unchanged.
+      - [x] Day Plan blocks take their area's colour (tint and a 4dp bar), with the priority mark in front of the title, as on the
+            board; `DayPlanViewModel` now also reads areas and projects (`DayPlanBlock.areaColorIndex`, via
+            `PlannedLogic.areaIndex`).
+      - [x] Dashboard: the priority bar and legend use the board colours (critical red, high orange, medium amber, low accent)
+            and the legend wraps; Onboarding cards and the Focus mode ring track use the card and track tokens.
+      - [x] The bodies of the settings pages keep their controls: they have the new header, the grouped background and cards
+            without outlines, which is the Appearance pattern. The small sheets (Pomodoro settings, Day Plan block sheet,
+            goal sheets) already use the shared rounded sheet and display-face titles, so no separate boards were drawn.
+      - [x] Focus mode: Skip had a refresh icon, Pause a cross and Reset the same refresh icon; they now use the outline Skip,
+            Pause, Play, Reset and Check icons, as on Pomodoro, with reset on the left and skip on the right.
+      - [x] Phone (perf copy, dark): the add row on Waiting For, an area and Important; the Dashboard's wrapping legend and
+            colours; Day Plan with three scheduled tasks (blocks in the area colours, "3 scheduled"); Onboarding; Focus mode.
+            All look right. Not seen: these in light, the add rows adding a task (unchanged code), Onboarding's other two steps.
+      - [x] The owner approved everything done in D5 so far, batch 11 included (2026-11-12).
+      - [x] Last D5 checks on the phone (perf copy, 2026-11-12): batch 11 in light (Important, area, Waiting For, Dashboard, Day
+            Plan, Focus mode); Search with results and with a query that matches nothing, in dark; Goal details with a key result
+            opened, in dark; Onboarding steps 2 and 3; the empty Notification Center; My Day, a task's sheet and Add Task in
+            landscape; My Day, Settings and Appearance at 320dp wide (display size 880x1958, then reset); My Day, Settings and
+            Appearance at the Extra font size (then back to Medium). Everything fit; nothing was cut off.
+      - [x] Found and fixed in that pass: the large title took a third of the height in landscape (it is now 28sp when the screen
+            is under 480dp high, `OSLargeTitle`); the opened key result's "WORK" and "HISTORY" labels were upper case (now
+            "Work", "Supporting work", "History"); Edit and Delete under a key result are plain coloured words, not buttons;
+            Onboarding's unselected cards have no outline.
+      - [x] Not seen: a goal that is due for a check-in (it appears only after the check-in period has passed, so it cannot be made
+            today). The "Waiting on" field on Waiting For stays a bordered text field on purpose (a form field, not a list row).
+      - [x] D5 is complete.
+      - D5 is complete as far as screens go; what remains of Phase 4B is D6 and D7.
+- [x] **D6 Operation efficiency.** (The owner signed it off on 2026-11-12.) First count the taps for the everyday operations as they are now (add a task, complete,
       set a date, move to a project, set a repeat, add a reminder, start a Pomodoro, find a task); then remove steps
       where it is cheap (fewer taps, better defaults, a shortcut on the row) without removing any path.
       *Done when:* the table of tap counts exists with before and after, and each reduced operation was tried on the
       phone. Every gesture still has a button path (SYSTEM.md).
+      D6 started 2026-11-12 on `feat/look-and-feel` (the owner said "now lets move D6"), uncommitted. Counting rule: a tap, swipe
+      or key press is one; typing and the keyboard opening are not; every count starts on the open My Day screen. Counts read
+      from the code first; the Verified column is filled when each was tried on the phone.
+      | Operation | Before | After | Verified on phone |
+      |---|---|---|---|
+      | Add a task (title only), inline row on My Day: tap the field, Done key | 2 (when the row is on screen; it is the last row, so a long list also needs scrolling: one swipe on the perf list) | 2 | yes: on Waiting For (row visible) 2 taps; on My Day one swipe then 2 taps, the count went up by one |
+      | Add a task, round add button: button, save button or Done key (one more to close the panel when leaving) | 2 | 2 | yes: "Added" shown after 2 |
+      | Complete a task: tap the circle | 1 | 1 | yes: "40 left" became "39 left" |
+      | Set a task's date to today from its row: swipe left, Today, Done | 3 | 2 | yes: before 3 (the sheet stayed open after Today), after 2 |
+      | Same from the task sheet: tap the row, When, Today, Done | 4 | 3 | yes: after 3 |
+      | Move to a project: long-press, Move to, pick | 3 | 3 | yes |
+      | Set a repeat (task has a date): tap the row, Repeat, "Every day" | 3 | 3 | yes |
+      | Add a reminder: tap the row, "+ In 1 hour" (visible without scrolling) | 2 | 2 | yes: "Thu 12 Nov, 12:59 pm" added |
+      | Start a Pomodoro on a task (the timer starts): long-press, Start Pomodoro focus | 2 | 2 | yes: "Focusing 24:52" |
+      | Add a task to My Day from another list: long-press, Add to My Day | 2 | 2 | yes: count went 39 to 40 |
+      | Find a task: Search icon, tap the field, tap the result | 3 | 2 | yes: keyboard up after the first tap, typing worked |
+      | Go to a tab's list from Goals, Trash, a project or a settings page (opened on that tab) | 2 to 5: the tab tap left you on the screen, then back presses | 1 | yes: before the Browse tab stayed on Goals, after it showed the list |
+      Reductions made (no path removed):
+      - [x] Date picker ("Set When"): Today, Tomorrow and Next Week set that date and close in one tap, keeping a time already
+            chosen; the calendar still lets you pick a day, give it a time, then confirm with Done; Someday and Clear Date are
+            unchanged. The same sheet is used by the task sheet, the row swipe, Inbox bulk date, Add Task and goal dates.
+      - [x] Search: opening it puts the cursor in the field and brings up the keyboard (the field was not focused).
+      - [x] Tabs: from a screen that is not a tab list, a tab tap shows that tab's list (`showsTab`, tested in `ShellTabsTest`);
+            from a tab's own list the tabs still keep their place.
+      - Left as they are because they already take the fewest steps: complete, add, repeat, reminder, Pomodoro, My Day. "Move to"
+        is three taps and needs the list of places; a shortcut would add a way, not remove steps.
+      - [x] Checks: 438 app tests, only the known `MigrationTest` fails; Detekt 12 (old).
+      - [x] Phone (perf copy): each reduced operation tried before (build d5f) and after (build d6); the unchanged ones tried once.
+            The inline add row was tried again afterwards, on Waiting For and on My Day.
 - [ ] **D7 Close the phase.** Re-measure with `tools/perf/measure.sh` against the Phase 3 numbers; update
       `ANDROID_VS_DESKTOP.md`; walk `DONE.md` for each changed component.
       *Done when:* the numbers are not worse, accessibility checks (contrast, touch targets 48 dp, screen reader labels)
