@@ -50,11 +50,9 @@ class PairingService @Inject constructor(
     private val transports: TransportFactory,
 ) : QrPairing {
 
-    override suspend fun pair(qrText: String): PairingResult {
-        return when (val parsed = PairingPayloads.parse(qrText)) {
-            is PairingPayloadResult.Invalid -> PairingResult.BadCode(parsed.reason)
-            is PairingPayloadResult.Valid -> pairWith(parsed.payload)
-        }
+    override suspend fun pair(qrText: String): PairingResult = when (val parsed = PairingPayloads.parse(qrText)) {
+        is PairingPayloadResult.Invalid -> PairingResult.BadCode(parsed.reason)
+        is PairingPayloadResult.Valid -> pairWith(parsed.payload)
     }
 
     private suspend fun pairWith(payload: PairingPayload): PairingResult {

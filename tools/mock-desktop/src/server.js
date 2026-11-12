@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+'use strict';
+// A stand-in for the OS11 desktop's sync server, for developing and testing the phone before the real one exists
+// (SYNC.md section 11). It speaks the protocol of SYNC.md sections 8 and 9 over wss with a self-signed certificate,
+// shows a pairing QR code, and offers a few sample tasks to every paired phone. Development tooling only.
+//
+//   node src/server.js [--port 7411] [--host <ip in the QR>] [--name "Mock desktop"] [--outbox 3]
+//                      [--state <folder>] [--fresh] [--json]
+const https = require('node:https');
+const os = require('node:os');
+const path = require('node:path');
+const { ensureCertificate } = require('./cert');
+const { Connection, PairingToken } = require('./session');
+const { open } = require('./state');
+
+function parseArgs(argv) {
+  const options = { port: 7411, host: null, name: 'Mock desktop', outbox: 3, state: path.join(__dirname, '..', '.state'), fresh: false, json: false };
+  for (let i = 0; i < argv.length; i += 1) {
+    const flag = argv[i];
+    const next = () => argv[++i];
+    if (flag === '--port') options.port = Number(next());
+    else if (flag === '--host') options.host = next();
+    else if (flag === '--name') options.name = next();
+    else if (flag === '--outbox') options.outbox = Number(next());
+    else if (flag === '--state') options.state = path.resolve(next());
+    else if (flag === '--fresh') options.fresh = true;
+    else if (flag === '--json') options.json = true;
+    else throw new Error(`Unknown option ${flag}`);
+  }
+  return options;
+}
+
+/** The address the phone should use: the first private IPv4 address of this computer. */
+function lanAddress() {
+  const all = Object.values(os.networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal);
+  const isPrivate = (a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address);
+  return (all.find(isPrivate) || all[0] || { address: '127.0.0.1' }).address;
+}
+
+async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  const state = open(options.state, { fresh: options.fresh, outboxSize: options.outbox, name: options.name });
+  const { key, cert, fingerprint } = ensureCertificate(options.state);
+  const log = (event) => {
+    if (options.json) console.log(JSON.stringify(event));
+    else if (event.event !== 'pairing') console.log(`[mock-desktop] ${JSON.stringify(event)}`);
+  };
+
+  const token = new PairingToken({ onRotate: () => showPairing().catch(() => {}) });
+  let host = options.host;
+  let port = options.port;
+
+  async function showPairing() {
+    const payload = { v: 1, host, port, fp: fingerprint, otp: token.value, dev: state.data.deviceId, name: state.data.name };
+    log({ event: 'pairing', payload });
+    if (options.json) return;
+    const QRCode = require('qrcode');
+    const text = JSON.stringify(payload);
+    const png = path.join(__dirname, '..', 'pairing-qr.png');
+    await QRCode.toFile(png, text, { width: 520, margin: 4 });
+    console.log(await QRCode.toString(text, { type: 'terminal', small: true }));
+    console.log(`Pairing code for ${host}:${port}, valid for 5 minutes, works once.`);
+    console.log(`The same code as a picture: ${png}`);
+  }
+
+  const server = https.createServer({ key, cert, minVersion: 'TLSv1.2' });
+  // The WebSocket library is loaded here and not at the top so that the tests of the protocol need no packages.
+  const { WebSocketServer } = require('ws');
+  const wss = new WebSocketServer({ server, maxPayload: 2 * 1024 * 1024 });
+
+  wss.on('connection', (ws) => {
+    const connection = new Connection({
+      state,
+      token,
+      log,
+      send: (frame) => {
+        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(frame));
+      },
+      close: () => ws.close(1000, 'done'),
+    });
+    const timer = setInterval(() => connection.tick(), 5000);
+    ws.on('message', (data, isBinary) => {
+      if (isBinary) return;
+      let frame;
+      try {
+        frame = JSON.parse(data.toString('utf8'));
+      } catch {
+        connection.protocolError();
+        return;
+      }
+      connection.receive(frame);
+    });
+    ws.on('close', () => {
+      clearInterval(timer);
+      connection.closed();
+    });
+    ws.on('error', () => {});
+  });
+
+  await new Promise((resolve) => server.listen(options.port, '0.0.0.0', resolve));
+  port = server.address().port;
+  host = host || lanAddress();
+  log({ event: 'listening', host, port, fingerprint, deviceId: state.data.deviceId, name: state.data.name });
+  if (!options.json) console.log(`Mock desktop "${state.data.name}" listening on wss://${host}:${port}`);
+  await showPairing();
+
+  // A token that nobody used is replaced when its five minutes are up.
+  setInterval(() => {
+    if (Date.now() > token.expiresAt) token.rotate();
+  }, 10_000).unref();
+
+  const stop = () => server.close(() => process.exit(0));
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+}
+
+main().catch((error) => {
+  console.error(`mock-desktop: ${error.message}`);
+  process.exit(1);
+});

@@ -418,7 +418,7 @@ The sync status shows one line in Settings and a small indicator in the Browse h
 - **Convergence test:** two in-memory devices, one `FakeTransport`. Generate random sequences of: create, edit, move, reorder, nest, complete (including recurring), trash, restore, permanent delete, tag create. Interleave offline periods and syncs. Assert both databases end identical, every time, across thousands of seeds.
 - **Fault injection:** drop, duplicate, delay, reorder frames; kill the connection mid-batch; replay old batches.
 - **Migration test with sync data:** field clocks and tombstones survive every migration.
-- **Mock desktop server:** `tools/mock-desktop/` is a small Node script using the `ws` package that speaks this protocol (including the pinned certificate and QR payload). It lets the Android transport, pairing, and discovery be built and tested before the real desktop server exists. It is dev tooling only and never ships in the app.
+- **Mock desktop server:** `tools/mock-desktop/` is a small Node script using the `ws` package that speaks this protocol (including the pinned certificate and QR payload). It lets the Android transport, pairing, and discovery be built and tested before the real desktop server exists. It is dev tooling only and never ships in the app. Built (S2c-3): see `tools/mock-desktop/README.md`; it is a second implementation written from this document, and an Android integration test runs the phone's real code against it.
 - **Real device test** before go-live: phone and desktop on the same Wi-Fi, airplane-mode edits on both, reconnect, verify.
 
 ---

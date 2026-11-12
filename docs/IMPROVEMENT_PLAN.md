@@ -1181,11 +1181,27 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       it was not run. Whole app suite 532 tests green, domain 121, app Detekt still the 12 old findings. Note:
       `TrackedWriteBenchmarkTest` (P95 limit 50 ms) failed once at 89 ms while the R8 build ran in parallel and passed
       on its own, so do not run it next to a release build.
-      **Not done yet in S2c:** `tools/mock-desktop/` (Node), so there is still nothing to scan on a real phone until the
-      desktop shows a code; it needs the `ws` npm package, a certificate generator and a QR renderer.
-      **Next in S2, in order:** S2c-3 the mock desktop (or wait for the real desktop's sync server); S2d `NsdManager`
-      discovery; S2e Settings status line, Sync now, unpair (the store already has `remove`); S2f WorkManager (15
-      minutes, unmetered, no foreground service) which is also what finally makes data move; S2g network edge cases.
+- [x] **S2c-3, the mock desktop, 2026-11-12 (owner: "Yes, build it"):** `tools/mock-desktop/` (Node, `ws` 8.18.0 and
+      `qrcode` 1.5.4 pinned and locked, installed with `--ignore-scripts`; DEPENDENCIES.md updated). `wss` with a
+      self-signed certificate made once by OpenSSL; a one-time token (single use, 5 minutes, a new one shown after each
+      use) as a QR code in the terminal and as `pairing-qr.png`; pairing; challenge-response; `hello_ack` with the cursor;
+      batches (200 items / 256 KB, one in flight, resent every 5 s); applying and acknowledging the phone's batches (a
+      repeat is acknowledged and applied once); sample tasks with every synced task field; every refusal code of
+      SYNC.md. It is a second implementation written from SYNC.md, not from the Kotlin code. Tests: 22 in Node's built-in
+      runner (the shared `auth_vectors.json`, and the session state machine through batching, duplicates, lost frames
+      and refusals), and `MockDesktopIntegrationTest` (7) which starts the Node process and runs the phone's real
+      pairing, pinned-TLS transport, auth gate and session runner against it: pairing, a session in both directions, a
+      second session that moves nothing, token reuse, wrong secret, never-paired phone, wrong certificate. They skip when
+      Node or the packages are missing. **Finding:** none, the two implementations agreed on the first run; the Node
+      tests did catch a wrong expectation of mine about the 256 KB batch limit (sample tasks are about 2 KB each, so a
+      batch ends at about 130 of them). README in the folder.
+      **To try it on the phone:** `npm install --ignore-scripts` and `npm start` in `tools/mock-desktop`, allow Node
+      through the Windows firewall when asked (the phone connects from outside the computer), put the app with the S2c
+      screens on the phone (an install, which needs the owner's yes), then Settings, Sync (preview), Scan pairing code.
+      After pairing nothing moves yet: that is S2f.
+      **Next in S2, in order:** S2d `NsdManager` discovery (the mock does not advertise `_os11-sync._tcp` yet); S2e
+      Settings status line, Sync now, unpair (the store already has `remove`); S2f WorkManager (15 minutes, unmetered,
+      no foreground service), which is also what finally makes data move; S2g network edge cases.
 - [ ] Still to do in S1, in order: `sync_pending` age-out (14 days) and cycle checks on dependencies and sub-tasks; the
       24-hour skew quarantine; conflict log and its debug viewer; tag-name collision merge; full resync
       (`resync_request`); post-apply side effects (reminders re-armed, widgets, search index); the tombstone purge rule

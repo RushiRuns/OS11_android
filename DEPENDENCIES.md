@@ -145,7 +145,7 @@ Android Gradle Plugin, Kotlin Gradle plugin, KSP, Gradle version catalog.
 
 | Tool | Purpose |
 |---|---|
-| Node.js + `ws` | `tools/mock-desktop/`: a mock desktop sync server for building and testing the transport before the real one exists |
+| Node.js 20+ with `ws` 8.18.0 and `qrcode` 1.5.4 | `tools/mock-desktop/`: a mock desktop sync server for building and testing the transport before the real one exists. `ws` is the WebSocket server, `qrcode` draws the pairing code. Exact versions, locked with hashes in `package-lock.json`, installed with `npm install --ignore-scripts` (30 packages with `qrcode`'s helpers: `yargs`, `pngjs`, `dijkstrajs`). Its own tests use only Node's built-in runner |
 | OpenSSL | Generates the self-signed certificate for the mock server |
 
 ---
