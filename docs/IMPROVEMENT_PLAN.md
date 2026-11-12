@@ -1069,8 +1069,9 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
 
 - [ ] Gates 1-4 met and both schemas frozen except through a `sync_schema_version` bump. (Phase 4B, look and feel, is
       recommended first but is not a prerequisite: it does not touch the schema and can follow sync if it runs long.)
-- [ ] Desktop ADR-0011 written (the desktop repo's `docs/decisions` stops at ADR-0010) and the 16 desktop-side changes in
-      `SYNC.md` section 12 agreed (the 16th, deleted rows keep their data, was found by the simulator on 2026-11-12).
+- [ ] Desktop ADR-0011 **drafted 2026-11-12** (`C:\Dev\OS11\docs\decisions\ADR-0011-lan-sync-with-android-companion.md`, status
+      Proposed, uncommitted in the desktop repo; the owner must accept it; no desktop code changed) and the 16 desktop-side
+      changes in `SYNC.md` section 12 agreed (the 16th, deleted rows keep their data, was found by the simulator on 2026-11-12).
 - [ ] `sync_queue` has a drain (it is never drained today) and the shared sync test vectors exist.
 - [ ] Re-run the SCHEMA.md parity checklist against the desktop repo as it is then.
 
