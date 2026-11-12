@@ -2,9 +2,13 @@ package com.os11.app.ui.features.dayplan
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.os11.app.service.area.AreaService
+import com.os11.app.service.project.ProjectService
 import com.os11.app.service.settings.SettingsService
 import com.os11.app.service.task.TaskItem
 import com.os11.app.service.task.TaskService
+import com.os11.app.ui.features.planned.PlannedLogic
+import com.os11.domain.id.DeterministicIds
 import com.os11.domain.time.Clock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,6 +33,8 @@ private const val SUBSCRIPTION_TIMEOUT_MS = 5000L
 @Suppress("TooManyFunctions")
 class DayPlanViewModel @Inject constructor(
     private val taskService: TaskService,
+    private val areaService: AreaService,
+    private val projectService: ProjectService,
     private val settingsService: SettingsService,
     private val clock: Clock,
 ) : ViewModel() {
@@ -53,10 +59,27 @@ class DayPlanViewModel @Inject constructor(
             taskService.observeMyDayTasks(today),
             dayStartMin,
             settingsService.observeModuleEnabled("agenda"),
-        ) { tasks, startMin, isAgendaOn ->
-            Triple(tasks, startMin, isAgendaOn)
+            areaService.observeAreaItems(DeterministicIds.defaultWorkspaceId()),
+            projectService.observeProjectItems(DeterministicIds.defaultWorkspaceId()),
+        ) { tasks, startMin, isAgendaOn, areas, projects ->
+            PlanData(
+                tasks = tasks,
+                startMin = startMin,
+                isAgendaOn = isAgendaOn,
+                areaOrder = areas.withIndex().associate { it.value.id to it.index },
+                projectAreaIds = projects.associate { it.id to it.areaId },
+            )
         }
     }
+
+    /** What the plan is drawn from: today's tasks, the day start, the agenda switch and where each area sits. */
+    private data class PlanData(
+        val tasks: List<TaskItem>,
+        val startMin: Int,
+        val isAgendaOn: Boolean,
+        val areaOrder: Map<String, Int>,
+        val projectAreaIds: Map<String, String?>,
+    )
 
     private val controlFlow = combine(
         selectedUnscheduledIds,
@@ -69,15 +92,13 @@ class DayPlanViewModel @Inject constructor(
     val uiState: StateFlow<DayPlanUiState> = combine(
         dataFlow,
         controlFlow,
-    ) { (tasks, startMin, isAgendaOn), (selectedIds, actionBlock, sheetExpanded) ->
+    ) { data, (selectedIds, actionBlock, sheetExpanded) ->
         buildUiState(
             today = logicalToday.value,
-            startMin = startMin,
-            tasks = tasks,
+            data = data,
             selectedIds = selectedIds,
             actionBlock = actionBlock,
             sheetExpanded = sheetExpanded,
-            isAgendaOn = isAgendaOn,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -87,19 +108,26 @@ class DayPlanViewModel @Inject constructor(
 
     private fun buildUiState(
         today: String,
-        startMin: Int,
-        tasks: List<TaskItem>,
+        data: PlanData,
         selectedIds: Set<String>,
         actionBlock: DayPlanBlock?,
         sheetExpanded: Boolean,
-        isAgendaOn: Boolean,
     ): DayPlanUiState {
+        val tasks = data.tasks
+        val startMin = data.startMin
+        val isAgendaOn = data.isAgendaOn
         val scheduledRaw = tasks.filter { it.scheduledStartMin != null && it.scheduledDurationMin != null }
             .map { task ->
                 DayPlanBlock(
                     task = task,
                     startMin = task.scheduledStartMin ?: 0,
                     durationMin = task.scheduledDurationMin ?: SNAP_MINUTES,
+                    areaColorIndex = PlannedLogic.areaIndex(
+                        task.areaId,
+                        task.projectId,
+                        data.areaOrder,
+                        data.projectAreaIds,
+                    ),
                 )
             }
         val layoutBlocks = DayPlanLaneCalculator.computeLanes(scheduledRaw)

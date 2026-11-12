@@ -21,11 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.os11.app.ui.theme.OS11Theme
 
+private const val SHORT_SCREEN_DP = 480
 private val ActionsRowHeight = 44.dp
 private val ActionWidth = 48.dp
 
@@ -115,7 +118,10 @@ fun OSLargeTitle(
             .fillMaxWidth()
             .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp),
     ) {
-        Text(text = title, style = type.largeTitle.copy(color = colors.textPrimary))
+        // On a wide, short screen (landscape) the title would take a third of the height, so it is set smaller.
+        val short = LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP
+        val titleStyle = if (short) type.largeTitle.copy(fontSize = 28.sp, lineHeight = 30.sp) else type.largeTitle
+        Text(text = title, style = titleStyle.copy(color = colors.textPrimary))
         if (subtitle != null) {
             Spacer(modifier = Modifier.height(4.dp))
             Row(

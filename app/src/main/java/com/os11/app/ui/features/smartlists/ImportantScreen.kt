@@ -3,16 +3,11 @@ package com.os11.app.ui.features.smartlists
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,9 +23,8 @@ import com.os11.app.service.area.AreaService
 import com.os11.app.service.project.ProjectService
 import com.os11.app.service.task.TaskService
 import com.os11.app.ui.components.OSEmptyState
-import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSInlineAddRow
 import com.os11.app.ui.components.OSListHeader
-import com.os11.app.ui.components.OSTextField
 import com.os11.app.ui.components.countText
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
@@ -121,35 +115,18 @@ fun ImportantScreen(
         OSListHeader(title = "Important", subtitle = countText(tasks.size, "task"), onBack = onNavigateBack)
 
         // Inline Quick Add
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.s4, vertical = spacing.s2),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OSTextField(
-                value = quickAddText,
-                onValueChange = { quickAddText = it },
-                modifier = Modifier.weight(1f),
-                placeholder = "Add important task...",
-            )
-            OSIconButton(
-                onClick = {
-                    if (quickAddText.isNotBlank()) {
-                        viewModel.addTask(quickAddText.trim())
-                        quickAddText = ""
-                    }
-                },
-                contentDescription = "Add task",
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    tint = colors.accent,
-                )
-            }
-        }
-
+        OSInlineAddRow(
+            value = quickAddText,
+            onValueChange = { quickAddText = it },
+            placeholder = "Add important task",
+            addDescription = "Add task",
+            onAdd = {
+                if (quickAddText.isNotBlank()) {
+                    viewModel.addTask(quickAddText.trim())
+                    quickAddText = ""
+                }
+            },
+        )
         if (tasks.isEmpty()) {
             Box(
                 modifier = Modifier

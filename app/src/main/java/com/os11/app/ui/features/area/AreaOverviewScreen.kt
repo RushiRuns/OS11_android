@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,12 +16,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,10 +36,9 @@ import com.os11.app.service.project.ProjectItem
 import com.os11.app.ui.components.OSConfirmDialog
 import com.os11.app.ui.components.OSEditEntityDialog
 import com.os11.app.ui.components.OSEmptyState
-import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSInlineAddRow
 import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.components.OSMoreButton
-import com.os11.app.ui.components.OSTextField
 import com.os11.app.ui.components.countText
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
@@ -134,35 +129,18 @@ fun AreaOverviewScreen(
         }
 
         // 3. Loose Tasks Header & Inline Add
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.s4, vertical = spacing.s2),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OSTextField(
-                value = quickAddText,
-                onValueChange = { quickAddText = it },
-                modifier = Modifier.weight(1f),
-                placeholder = "Add loose task in this area...",
-            )
-            OSIconButton(
-                onClick = {
-                    if (quickAddText.isNotBlank()) {
-                        viewModel.addLooseTask(quickAddText.trim())
-                        quickAddText = ""
-                    }
-                },
-                contentDescription = "Add loose task",
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    tint = colors.accent,
-                )
-            }
-        }
-
+        OSInlineAddRow(
+            value = quickAddText,
+            onValueChange = { quickAddText = it },
+            placeholder = "Add loose task in this area",
+            addDescription = "Add task",
+            onAdd = {
+                if (quickAddText.isNotBlank()) {
+                    viewModel.addLooseTask(quickAddText.trim())
+                    quickAddText = ""
+                }
+            },
+        )
         // 4. Loose Tasks List
         if (state.looseTasks.isEmpty()) {
             Box(

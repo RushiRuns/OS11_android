@@ -12,6 +12,8 @@ data class DayPlanBlock(
     val durationMin: Int,
     val laneIndex: Int = 0,
     val totalLanes: Int = 1,
+    /** Where the block's area sits in the area list (it picks the block's colour); null when it has no area. */
+    val areaColorIndex: Int? = null,
 ) {
     val endMin: Int get() = startMin + durationMin
 

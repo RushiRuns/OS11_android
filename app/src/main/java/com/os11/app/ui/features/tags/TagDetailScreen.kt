@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,10 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,12 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.os11.app.ui.components.OSEmptyState
-import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSInlineAddRow
 import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.components.OSTagDot
 import com.os11.app.ui.components.OSTagDotVariant
 import com.os11.app.ui.components.OSTagShape
-import com.os11.app.ui.components.OSTextField
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.rememberTaskInteractions
@@ -73,36 +68,18 @@ fun TagDetailScreen(
         )
 
         // 2. Inline Quick Add
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.s4),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-        ) {
-            OSTextField(
-                value = quickAddText,
-                onValueChange = { quickAddText = it },
-                placeholder = "Add a task with this tag...",
-                modifier = Modifier.weight(1f),
-            )
-            OSIconButton(
-                onClick = {
-                    if (quickAddText.isNotBlank()) {
-                        viewModel.addTask(quickAddText)
-                        quickAddText = ""
-                    }
-                },
-                contentDescription = "Add task",
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    tint = colors.accent,
-                )
-            }
-        }
-
+        OSInlineAddRow(
+            value = quickAddText,
+            onValueChange = { quickAddText = it },
+            placeholder = "Add a task with this tag",
+            addDescription = "Add task",
+            onAdd = {
+                if (quickAddText.isNotBlank()) {
+                    viewModel.addTask(quickAddText)
+                    quickAddText = ""
+                }
+            },
+        )
         Spacer(modifier = Modifier.height(spacing.s3))
 
         // 3. Task List or Empty State

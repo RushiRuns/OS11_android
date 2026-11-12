@@ -24,11 +24,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +55,7 @@ import com.os11.app.service.pomodoro.PomodoroStatus
 import com.os11.app.ui.components.OSButton
 import com.os11.app.ui.components.OSButtonVariant
 import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSIcons
 import com.os11.app.ui.components.OSSwitch
 import com.os11.app.ui.theme.OS11Theme
 import com.os11.app.ui.util.rememberReducedMotion
@@ -123,7 +121,7 @@ fun FocusModeScreen(
                 contentDescription = "Exit focus mode",
             ) {
                 Icon(
-                    imageVector = Icons.Default.Close,
+                    imageVector = OSIcons.Close,
                     contentDescription = null,
                     tint = colors.textPrimary,
                 )
@@ -214,14 +212,14 @@ fun FocusModeScreen(
                 horizontalArrangement = Arrangement.spacedBy(spacing.s4),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Skip / Reset
+                // Reset timer, as on Pomodoro
                 OSIconButton(
-                    onClick = { viewModel.skipToNext() },
-                    contentDescription = "Skip to next phase",
+                    onClick = { viewModel.resetTimer() },
+                    contentDescription = "Reset timer",
                     modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Refresh,
+                        imageVector = OSIcons.Reset,
                         contentDescription = null,
                         tint = colors.textSecondary,
                         modifier = Modifier.size(24.dp),
@@ -242,21 +240,21 @@ fun FocusModeScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (isRunning) Icons.Default.Close else Icons.Default.PlayArrow,
+                        imageVector = if (isRunning) OSIcons.Pause else OSIcons.Play,
                         contentDescription = null,
                         tint = colors.textOnAccent,
                         modifier = Modifier.size(32.dp),
                     )
                 }
 
-                // Reset timer
+                // Skip to the next phase
                 OSIconButton(
-                    onClick = { viewModel.resetTimer() },
-                    contentDescription = "Reset timer",
+                    onClick = { viewModel.skipToNext() },
+                    contentDescription = "Skip to next phase",
                     modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Refresh,
+                        imageVector = OSIcons.Skip,
                         contentDescription = null,
                         tint = colors.textSecondary,
                         modifier = Modifier.size(24.dp),
@@ -271,7 +269,7 @@ fun FocusModeScreen(
                     variant = OSButtonVariant.Primary,
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Outlined.Check,
+                            imageVector = OSIcons.Check,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -308,7 +306,7 @@ private fun FocusTimerGauge(remainingSeconds: Int, progress: Float, status: Pomo
     val seconds = remainingSeconds % SECONDS_PER_MINUTE
     val timeFormatted = "%02d:%02d".format(minutes, seconds)
 
-    val ringTrackColor = colors.surfaceRaised
+    val ringTrackColor = colors.progressTrack
     val ringFillColor = colors.accent
 
     Box(

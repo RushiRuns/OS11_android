@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,8 +61,8 @@ import com.os11.app.ui.components.OSCheckbox
 import com.os11.app.ui.components.OSChip
 import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.components.OSPriority
-import com.os11.app.ui.components.OSPriorityBar
 import com.os11.app.ui.components.OSSheet
+import com.os11.app.ui.components.osPriorityMark
 import com.os11.app.ui.features.myday.MyDayFormat
 import com.os11.app.ui.theme.OS11Theme
 import java.time.LocalTime
@@ -279,6 +280,12 @@ private fun CurrentTimeLine(hourHeightPx: Float, timeColumnWidth: Dp) {
     }
 }
 
+private const val BLOCK_TINT = 0.14f
+
+/** The task title with its priority mark in front (`!!` and so on), as on the task rows. */
+private fun blockTitle(block: DayPlanBlock): String =
+    osPriorityMark(OSPriority.fromInt(block.task.priority))?.let { "$it " }.orEmpty() + block.task.title
+
 @Composable
 private fun TimelineBlockItem(
     block: DayPlanBlock,
@@ -291,6 +298,8 @@ private fun TimelineBlockItem(
     val spacing = OS11Theme.spacing
     val type = OS11Theme.type
 
+    val palette = colors.areaColors
+    val blockColor = block.areaColorIndex?.let { palette[it % palette.size] } ?: colors.accent
     val topOffset = (block.startMin * HOUR_HEIGHT_NUM / MINUTES_PER_HOUR).dp
     val blockHeight = (block.durationMin * HOUR_HEIGHT_NUM / MINUTES_PER_HOUR).dp.coerceAtLeast(24.dp)
 
@@ -305,7 +314,7 @@ private fun TimelineBlockItem(
             .width(laneWidth - TIMELINE_GAP_NUM.dp)
             .height(blockHeight)
             .clip(RoundedCornerShape(OS11Theme.radius.md))
-            .background(colors.accentMuted)
+            .background(blockColor.copy(alpha = BLOCK_TINT))
             .clickable(
                 role = Role.Button,
                 onClick = { onSelectBlock(block) },
@@ -327,7 +336,7 @@ private fun TimelineBlockItem(
             },
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
-            OSPriorityBar(priority = OSPriority.fromInt(block.task.priority))
+            Box(modifier = Modifier.width(4.dp).fillMaxHeight().background(blockColor))
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -335,7 +344,7 @@ private fun TimelineBlockItem(
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    text = block.task.title,
+                    text = blockTitle(block),
                     style = type.body.copy(color = colors.textPrimary, fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                 )

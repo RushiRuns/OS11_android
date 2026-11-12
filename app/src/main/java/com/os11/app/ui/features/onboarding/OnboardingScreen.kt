@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -177,7 +178,7 @@ private fun StepProgressIndicator(currentStep: Int, totalSteps: Int) {
                 modifier = Modifier
                     .size(width = if (i == currentStep) 24.dp else 12.dp, height = 4.dp)
                     .clip(RoundedCornerShape(radius.full))
-                    .background(if (isActive) colors.accent else colors.borderSubtle),
+                    .background(if (isActive) colors.accent else colors.progressTrack),
             )
         }
     }
@@ -240,8 +241,8 @@ private fun PresetCard(preset: ProfilePreset, isSelected: Boolean, onClick: () -
     val radius = OS11Theme.radius
     val type = OS11Theme.type
 
-    val borderColor = if (isSelected) colors.accent else colors.borderSubtle
-    val bgColor = if (isSelected) colors.surfaceRaised else colors.surfaceSidebar
+    val borderColor = if (isSelected) colors.accent else Color.Transparent
+    val bgColor = if (isSelected) colors.accentMuted else colors.surfaceCard
 
     Box(
         modifier = Modifier
@@ -413,10 +414,10 @@ private fun EmojiChip(emoji: String, isSelected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .size(48.dp)
             .clip(RoundedCornerShape(radius.md))
-            .background(if (isSelected) colors.surfaceRaised else colors.surfaceSidebar)
+            .background(if (isSelected) colors.accentMuted else colors.surfaceCard)
             .border(
                 width = if (isSelected) 2.dp else 1.dp,
-                color = if (isSelected) colors.accent else colors.borderSubtle,
+                color = if (isSelected) colors.accent else Color.Transparent,
                 shape = RoundedCornerShape(radius.md),
             )
             .clickable(role = Role.Button) { onClick() },
@@ -498,8 +499,7 @@ private fun QuickAddStepContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(radius.lg))
-                .background(colors.surfaceRaised)
-                .border(1.dp, colors.borderSubtle, RoundedCornerShape(radius.lg))
+                .background(colors.surfaceCard)
                 .padding(spacing.s3),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {

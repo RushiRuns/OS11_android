@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -239,17 +241,34 @@ private fun KeyResultDetails(
     History(kr)
     if (editable) {
         Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2), modifier = Modifier.fillMaxWidth()) {
-            OSButton(
-                onClick = { viewModel.show(GoalDialog.KeyResult(kr.id)) },
-                variant = OSButtonVariant.Secondary,
-                modifier = Modifier.weight(1f),
-            ) { Text("Edit") }
-            OSButton(
-                onClick = { viewModel.deleteKeyResult(kr.id) },
-                variant = OSButtonVariant.Secondary,
-                modifier = Modifier.weight(1f),
-            ) { Text("Delete") }
+            KeyResultTextAction("Edit", OS11Theme.colors.accentText, "Edit key result") {
+                viewModel.show(GoalDialog.KeyResult(kr.id))
+            }
+            KeyResultTextAction("Delete", OS11Theme.colors.textOverdue, "Delete key result") {
+                viewModel.deleteKeyResult(kr.id)
+            }
         }
+    }
+}
+
+/** "Edit" and "Delete" under an opened key result: plain coloured words, as on the Goal details board. */
+@Composable
+private fun KeyResultTextAction(
+    label: String,
+    color: androidx.compose.ui.graphics.Color,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minHeight = OS11Theme.layout.minTouchTarget)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = OS11Theme.type.panelTitle.copy(color = color, fontWeight = FontWeight.Medium))
     }
 }
 
@@ -277,8 +296,8 @@ private fun LinkedWork(kr: KeyResultItem, editable: Boolean, viewModel: GoalDeta
     val colors = OS11Theme.colors
     val type = OS11Theme.type
     Text(
-        if (kr.kind == KeyResultKind.WORK) "WORK" else "SUPPORTING WORK",
-        style = type.sectionLabel.copy(color = colors.textSecondary),
+        if (kr.kind == KeyResultKind.WORK) "Work" else "Supporting work",
+        style = type.label.copy(color = colors.textSecondary, fontWeight = FontWeight.Medium),
     )
     if (kr.linkedTasks.isEmpty() && kr.linkedProjects.isEmpty()) {
         Text("No linked tasks or projects yet.", style = type.meta.copy(color = colors.textSecondary))
@@ -299,7 +318,7 @@ private fun LinkedWork(kr: KeyResultItem, editable: Boolean, viewModel: GoalDeta
 private fun History(kr: KeyResultItem) {
     val colors = OS11Theme.colors
     val type = OS11Theme.type
-    Text("HISTORY", style = type.sectionLabel.copy(color = colors.textSecondary))
+    Text("History", style = type.label.copy(color = colors.textSecondary, fontWeight = FontWeight.Medium))
     if (kr.recentCheckIns.isEmpty()) {
         Text("No check-ins yet.", style = type.meta.copy(color = colors.textSecondary))
     }

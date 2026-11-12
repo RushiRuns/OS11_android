@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -288,6 +290,7 @@ private fun CompletionProgressBar(stats: DashboardOverviewStats) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PriorityDistributionCard(priorities: List<PriorityDistributionItem>, totalTasks: Int) {
     val colors = OS11Theme.colors
@@ -339,9 +342,10 @@ private fun PriorityDistributionCard(priorities: List<PriorityDistributionItem>,
         Spacer(modifier = Modifier.height(spacing.s3))
 
         // Priority Legend Items
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             for (item in priorities) {
                 val dotColor = getPriorityColor(item.priority, colors)
@@ -354,7 +358,7 @@ private fun PriorityDistributionCard(priorities: List<PriorityDistributionItem>,
                     Spacer(modifier = Modifier.width(spacing.s1))
                     Text(
                         text = "${item.label} (${item.count})",
-                        style = type.meta.copy(color = colors.textSecondary, fontSize = 11.sp),
+                        style = type.label.copy(color = colors.textSecondary),
                     )
                 }
             }
@@ -638,8 +642,8 @@ private fun ActivityHeatmapCard(heatmapDays: List<HeatmapDay>) {
 
 private fun getPriorityColor(priority: Int, colors: com.os11.app.ui.theme.OS11Colors): Color = when (priority) {
     4 -> colors.priorityCritical
-    3 -> colors.priorityHigh
-    2 -> colors.priorityMedium
-    1 -> colors.priorityLow
-    else -> colors.priorityNone
+    3 -> colors.priorityMarkHigh
+    2 -> colors.sun
+    1 -> colors.accent
+    else -> colors.textTertiary
 }
