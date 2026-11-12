@@ -1137,12 +1137,35 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       lost challenge, lost answer and lost hello ack all recover by retry; an old answer fails on a new connection).
       `vectors/sync/auth_vectors.json` was made with Node `crypto`, not with the Kotlin code, so the two
       implementations agree; the desktop must pass the same file. `AuthPairingTest` (14) green, domain Detekt green.
-      **Next in S2, in order:** S2b `LanWebSocketTransport` on OkHttp with the pinned fingerprint (OkHttp and ZXing
-      are already approved in DEPENDENCIES.md), a runner that drives a `SyncEndpoint` over it with backoff, and
-      `tools/mock-desktop/` (Node, `ws`) so it can be tested; S2c pairing store (paired desktop in `devices`, secret in
-      `SecretStore`) and the QR scan screen (CameraX + ZXing, camera permission asked only then); S2d `NsdManager`
-      discovery; S2e Settings status line, Sync now, unpair; S2f WorkManager (15 minutes, unmetered, no foreground
-      service); S2g network edge cases.
+- [x] **S2b, transport and runner, 2026-11-12 (first Android networking; owner: "Yes, start S2b"):** OkHttp 4.12.0 added
+      (the version Coil already pulls in, so no APK growth; `mockwebserver` and `okhttp-tls` test-only; all three in
+      DEPENDENCIES.md). In `app/data/sync/lan/`: `PinnedTls` (a client that trusts exactly the certificate whose SHA-256 is
+      the QR fingerprint, TLS 1.2+ only, no proxy, no redirects, no retries, per-desktop, system trust store untouched;
+      expiry is deliberately not checked, the pin is the identity), `LanWebSocketTransport` (`wss://` only, JSON text
+      frames, frames over 1 MB or that do not parse fail the connection, binary frames ignored until S3),
+      `SyncSessionRunner` (drives any `SyncEndpoint`: retry every 5 s while unanswered, push 2 s after a local write, a
+      short session says bye once idle and the peer has been quiet for 1.5 s, outcomes Ended / Refused(code) /
+      Disconnected(cause)), `PairingRunner` (QR to `PairedPeer` over the pinned connection, never throws for network
+      problems). `ReconnectBackoff` in `:domain` (2 s doubling to 5 min, reset on success, up to 20 % jitter). No cleartext
+      path exists and a test checks the manifest. Tests: `LanTransportTest` (9, real TLS and WebSocket through
+      MockWebServer: pair then sync both ways, token works once, wrong certificate refused before any frame, wrong secret
+      refused with nothing applied, nothing listening, cleartext server, silent server, unparsable frame, open connection
+      survives the setup timeout), `PinnedTlsTest` (8), `SyncSessionRunnerTest` (11, virtual time),
+      `ReconnectBackoffTest` (4). **The tests found two real bugs, both fixed:** (1) a server that accepts the TCP
+      connection and then says nothing (or a cleartext server) hung `connect()` forever, because the WebSocket read
+      timeout of 0 also applies to the TLS handshake; now a 15 s call timeout covers only the setup, and a stalled setup
+      is reported as `TIMEOUT`; (2) the runner sent `bye` before recording that the session ended, so a fast peer's close
+      could be reported as a disconnect (seen once in the full suite, regression test added).
+      **Moved out of S2b:** `tools/mock-desktop/` (Node). It needs a certificate generator and the `ws` package, and
+      nothing on the phone can use it until the pairing screen exists, while `LanTransportTest` already covers the same
+      stack over real TLS. It comes with S2c.
+      **Known limit:** the short-session stop is a timing rule (idle plus 1.5 s of quiet). On a very slow peer it can end
+      early; nothing is lost (the next session resumes from the cursors). A `head_seq` in `hello` would make it exact;
+      that is a protocol change for the desktop contract, so it is a decision for later, not done here.
+      **Next in S2, in order:** S2c pairing store (the paired desktop in `devices`, its secret in `SecretStore`), the QR scan
+      screen (CameraX + ZXing, camera permission asked only then) and `tools/mock-desktop/`; S2d `NsdManager` discovery;
+      S2e Settings status line, Sync now, unpair; S2f WorkManager (15 minutes, unmetered, no foreground service); S2g
+      network edge cases (Wi-Fi change, desktop asleep).
 - [ ] Still to do in S1, in order: `sync_pending` age-out (14 days) and cycle checks on dependencies and sub-tasks; the
       24-hour skew quarantine; conflict log and its debug viewer; tag-name collision merge; full resync
       (`resync_request`); post-apply side effects (reminders re-armed, widgets, search index); the tombstone purge rule

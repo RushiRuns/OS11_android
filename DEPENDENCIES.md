@@ -39,7 +39,8 @@
 | androidx.glance (appwidget) | Home-screen widgets in Compose style | Apache-2.0 | First-party |
 | androidx.camera (core, camera2, lifecycle, view) | Camera preview for QR pairing | Apache-2.0 | First-party, no Play Services |
 | ZXing core | Decode QR codes from camera frames | Apache-2.0 | Pure Java, on-device. Chosen over ML Kit to avoid a Google SDK (ADR-A08) |
-| OkHttp | WebSocket client for LAN sync | Apache-2.0 | The only HTTP-family client in the app. Used by `LanWebSocketTransport` only |
+| OkHttp 4.12.0 | WebSocket client for LAN sync | Apache-2.0 | The only HTTP-family client in the app. Used by `LanWebSocketTransport` only. Pinned to 4.12.0, the version Coil 2.7.0 already pulls in, so the APK gains nothing and two versions never meet |
+| OkHttp `mockwebserver` and `okhttp-tls` 4.12.0 (test only) | A real TLS WebSocket server with a self-signed certificate in unit tests | Apache-2.0 | Same project and version as OkHttp. Not in the APK. Lets the pinned-fingerprint transport be tested over real TLS |
 | Coil (compose) | Attachment thumbnails | Apache-2.0 | Kotlin-first, small |
 | Jsoup | Sanitize note HTML | MIT | The Android-side equivalent of DOMPurify. Notes are stored as sanitized HTML for parity with desktop |
 | lib-recur (dmfs) | RFC 5545 RRULE parsing and expansion | Apache-2.0 | Pure Java, no Android dependency, usable from `:domain`. Parity with desktop's `rrule` is checked by shared vectors |

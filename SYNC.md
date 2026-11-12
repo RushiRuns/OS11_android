@@ -387,6 +387,11 @@ if it repeats (the `hello_ack` was lost) and answered again; a wrong `auth` gets
 closed; a `pair` token works once and expires after 5 minutes; the secret is compared in constant time. The server is
 authenticated by the pinned certificate, not by the HMAC.
 
+Liveness and timeouts as built: OkHttp sends WebSocket ping frames every 20 s and fails the socket when no pong comes back
+(the JSON `ping` / `pong` frames are still answered but not needed for this); connecting, the TLS handshake and the upgrade
+share a 15 s limit, after which the attempt is reported as a timeout; the limit does not apply once the socket is open.
+A text frame over 1 MB or one that does not parse closes the connection with a protocol error.
+
 Reconnect uses exponential backoff from 2 s to 5 min, reset on success. Failures never show an error dialog. The sync status line shows the last successful time.
 
 ---
