@@ -55,14 +55,12 @@ class DriverTransactionTest {
         deleteDbFiles(dbName)
     }
 
-    private fun createDb(name: String): OS11Database {
-        return Room.databaseBuilder(context, OS11Database::class.java, name)
-            .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-            .setDriver(BundledSQLiteDriver())
-            .addCallback(OS11DatabaseCallback())
-            .addMigrations(MIGRATION_1_2)
-            .build()
-    }
+    private fun createDb(name: String): OS11Database = Room.databaseBuilder(context, OS11Database::class.java, name)
+        .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+        .setDriver(BundledSQLiteDriver())
+        .addCallback(OS11DatabaseCallback())
+        .addMigrations(MIGRATION_1_2)
+        .build()
 
     private fun deleteDbFiles(name: String) {
         context.deleteDatabase(name)
@@ -86,15 +84,13 @@ class DriverTransactionTest {
         id: String,
         workspaceId: String = DeterministicIds.defaultWorkspaceId(),
         title: String = "Test Task",
-    ): TaskEntity {
-        return TaskEntity(
-            id = id,
-            title = title,
-            workspaceId = workspaceId,
-            createdAt = "2026-10-13T00:00:00.000Z",
-            updatedAt = "2026-10-13T00:00:00.000Z",
-        )
-    }
+    ): TaskEntity = TaskEntity(
+        id = id,
+        title = title,
+        workspaceId = workspaceId,
+        createdAt = "2026-10-13T00:00:00.000Z",
+        updatedAt = "2026-10-13T00:00:00.000Z",
+    )
 
     @Test
     fun fkPragmaWriter() = runBlocking {
@@ -340,11 +336,10 @@ class DriverTransactionTest {
         assertTrue("Expected FTS MATCH on title '$uniqueTitle' to return task", matchFound)
     }
 
-    private suspend fun getRowCount(database: OS11Database, tableName: String): Long {
-        return database.useWriterConnection { transactor ->
+    private suspend fun getRowCount(database: OS11Database, tableName: String): Long =
+        database.useWriterConnection { transactor ->
             transactor.usePrepared("SELECT COUNT(*) FROM $tableName;") { stmt ->
                 if (stmt.step()) stmt.getLong(0) else 0L
             }
         }
-    }
 }
