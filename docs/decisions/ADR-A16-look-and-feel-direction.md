@@ -79,6 +79,24 @@ projects drawn as a fill-level rounded square so they never look like the task c
 - **No timeline on My Day.** The "day rail" (a time-of-day line with a sun marker and task dots) was removed at the
   owner's request. Do not add timeline or chart-like components to My Day.
 
+## Applied in D4 (components, 2026-11-11)
+Circle checkbox that draws its own tick; task rows without the priority bar and the always-on star, priority as `!`,
+`!!`, `!!!` (medium, high, critical; low shows no mark), 16sp titles, tag shapes with names, hairlines under the title;
+pill chips and buttons on a chip surface; 28dp sheet and dialog corners; the project glyph component. Still ahead: the
+screens (D5) and the behaviour changes (D6: quick-add row, routing chips). Four priority levels map to three marks, so
+Low is visible only in the task sheet.
+
+## Applied in D5 (screens, batch 1, 2026-11-11)
+Rule from the owner: every screen must look like its board on the design canvas. Done so far: the bottom bar and add
+button on every screen, Browse and the task details sheet. Where the boards leave out something the app needs, it is
+kept below or beside the board's layout, never dropped: Browse keeps "+ Area", Tags and a More card; the task sheet keeps
+every field control (priority is changed by tapping its row, a tag is removed in the tag picker). My Day is matched in batch 2 (the Day Plan icon
+moved to Browse > More; the inline add field and Suggestions sit at the end of the list). Inbox (the top task on a card with four routing
+chips; Select and Sort stay as quiet buttons; the drag handle stays) and Planned (week strip, labelled sections, area
+colours on rows) follow in batches 3 and 4. Project (the card, label pills; the views moved into the
+"more" menu and the status chip onto the card) is batch 5. Adding a task (batch 6) replaces the Quick Add sheet with a panel docked above the keyboard, with
+coloured words, pills and one chip bar. The Fresh start sheet (batch 9) follows the board: sun and date, large title, the open tasks, three buttons.
+
 ## Consequences
 - D2 is the largest change: every colour in `Tokens.kt` needs a light twin, the Material colour scheme is built for
   both, and the Konsist token rules must still pass. Contrast (WCAG AA) is checked for both palettes, including the

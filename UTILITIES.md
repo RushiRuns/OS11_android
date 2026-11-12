@@ -141,12 +141,27 @@ Record query methods here as they are written, grouped by repository, so a new q
 
 | Name | Purpose | Phase | Status |
 |---|---|---|---|
-| `OSButton`, `OSIconButton` | Buttons with 48dp hit area | 2 | Built |
-| `OSCheckbox` | 20dp visual, 48dp target, spring, strikethrough, haptic | 2 | Built |
+| `OSButton`, `OSIconButton` | Pill buttons with 48dp hit area, no outline; Primary, Secondary (chip surface), Danger, Ghost | 2, restyled 4B D4 | Built |
+| `OSCheckbox` | Circle, 24dp visual, 48dp target; the tick draws itself, spring fill, one ring pulse; reduced motion shows the end state | 2, restyled 4B D4 | Built |
 | `OSTextField`, `OSSearchField` | Text input | 2 | Built |
 | `OSSheet` | Modal bottom sheet container | 2 | Built |
 | `OSGlassMenu` | Translucent menu surface | 2 | Built |
-| `OSChip`, `OSTagDot`, `OSPriorityBar` | Tags and priority | 2 | Built |
+| `OSChip`, `OSTagChip`, `OSTagDot`, `OSPriorityBar` | Pill chips; a tag as its shape plus its name; the priority bar is kept for Day Plan, board cards and the picker | 2, restyled 4B D4 | Built |
+| `osPriorityMark`, `osPriorityMarkColor` | The `!`, `!!`, `!!!` mark in front of a task title (medium, high, critical; low shows none) | 4B D4 | Built (`OSPriorityBar.kt`, tested by `PriorityMarkTest`) |
+| `OSProjectGlyph` | A project's progress as a rounded square that fills from the bottom (never a circle, so it cannot be mistaken for a task) | 4B D4 | Built; used on Browse (D5) |
+| `OSIcons` | The boards' outline icons (sun, tray, calendar, bullets, search, person, plus, star, layers, archive, clock, grid, check circle, chevron), 24dp, 1.8 stroke, tint with `Icon(tint)` | 4B D5 | Built |
+| `WeekDayStrip`, `DayMarker` | The week as seven day columns (short weekday, day circle, up to three marks); the board's Planned strip. The older `WeekStrip` (month header and arrows) is still used by the Project calendar view | 4B D5 | Built; Planned |
+| `QuickAddSheet` (Add Task panel), `AddTaskChipBar`, `PreviewPills`, `TokenHighlight`, `QuickAddFormat` | The keyboard-docked Add Task panel: coloured parsed words, pills for what was found, one bar of @ / # / date / priority / mic chips | 4B D5/D6 | Built; `QuickAddFormat` tested |
+| `OSBackBar`, `OSMoreButton` | The strip above a pushed screen's card: a back chevron on the left and a "more" button on the right | 4B D5 | Built; Project |
+| `ProjectHeaderCard`, `ProjectCompactTitle`, `ProjectActionsMenu` | The Project screen's area-tinted card with progress, its slim title for the other views, and the menu with the views and actions | 4B D5 | Built |
+| `OSScreenActions`, `OSLargeTitle` | The strip above a screen's title (search and profile, optional back chevron and extra control) and the large title with one quiet line under it, as on the boards | 4B D5 | Built; My Day, Inbox, Planned |
+| `OSActionButton`, new `OSIcons` (Bell, Palette, Database, Lock, Info, Tag, Battery, Trash, Edit, Check, Target, Gear, Link, Reset, Skip, Pause, Play, ArrowRight), `GoalHeader`, `highlighted` | A round header button, the extra outline icons, the top of the goal page, and the Search match highlight | 4B D5 | Built; `highlighted` tested |
+| `FreshStartSheet`, `FreshStartActions` | The midnight prompt about yesterday's open tasks: sun and date, large title, the tasks, three buttons | 4B D5 | Built; text in `MyDayFormat` tested |
+| `GoalCard`, `goalsSubtitle`, `goalMeta`, `stateTone` | One goal on the Goals list: area-colour ring with percent, state pill, a bar per key result, Check in button; the text helpers under it | 4B D5 | Built; helpers tested |
+| `OSListHeader`, `countText` | `OSScreenActions` plus `OSLargeTitle` in one call for a list screen that is not a tab (Someday, Important, All Tasks, Completed, area, tag, Trash); `countText` makes "No tasks", "1 task", "12 tasks" | 4B D5 | Built; `countText` tested |
+| `InboxTriageCard`, `InboxRouting`, `InboxFormat` | The Inbox's top task on a card with four routing chips, and the "Captured 2h ago" / "n to sort" text | 4B D5 | Built; tested by `InboxFormatTest` |
+| `OSInlineAddRow` | The quiet add row at the end of a list: a plus in the ring's place, then a field; Done on the keyboard adds | 4B D5 | Built; My Day and task-sheet subtasks |
+| `TaskDetailFormat`, `SheetBreadcrumb` | Pure text helpers for the task sheet: "Today / Tomorrow / Mon 16 Nov" with time, goal label split, area and project line | 4B D5 | Built, tested by `TaskDetailFormatTest` |
 | `OSTagShape` | Color-blind safe geometric shape silhouette mapping | 9 | Built |
 | `OSPriorityPicker`, `OSPriorityPickerSheet` | Priority picker inline row and bottom sheet with critical pulse | 9 | Built |
 | `TagPickerSheet` | Nested tag search, selection, and inline tag creation sheet | 9 | Built |
