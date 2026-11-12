@@ -1211,9 +1211,30 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       **Not tried on the phone:** an expired or reused code, denying the camera permission, pairing the same computer
       again. **The real phone is still on version 5**: the 5 to 6 upgrade needs the owner's yes and a fresh look at the
       first launch afterwards.
-      **Next in S2, in order:** S2d `NsdManager` discovery (the mock does not advertise `_os11-sync._tcp` yet); S2e
-      Settings status line, Sync now, unpair (the store already has `remove`); S2f WorkManager (15 minutes, unmetered,
-      no foreground service), which is also what finally makes data move; S2g network edge cases.
+- [x] **S2d, discovery, 2026-11-12 (owner: "Yes, start S2d"):** the phone finds a paired desktop on the network itself
+      (SYNC.md section 9, Discovery), with the saved address as the fallback. Pure part in `:domain`: `DiscoveryPolicy`
+      ranks what the network showed (an advertisement naming this desktop, then ones naming none, then the address saved
+      at pairing; one naming a different desktop, or with an unusable address, is dropped; each address once). App:
+      `NsdDesktopDiscovery` (`NsdManager` browsing `_os11-sync._tcp.`; the Android 14 service-info callback, and before that
+      one `resolveService` at a time on one thread, because a second concurrent resolve fails), `toDiscoveredServices`
+      (one service per usable IPv4 address, those on the phone's own subnet first, then other private ranges; TXT read as
+      UTF-8 and capped), `DesktopLocator` (looks up to 4 s, stops at the first advertisement naming this desktop, quietly
+      falls back to the saved address when discovery cannot run), `PairedDesktopStore.updateAddress` (for the connection
+      step to call once the pinned certificate has proved an address), and a line per paired computer on the Sync screen
+      ("Found on the network at ...", "Not found on the network. Will try ..."), plus "Look for it again". No new
+      permission and no new dependency in the app. **Design decisions:** discovery only supplies addresses and is never
+      trusted (anyone on the Wi-Fi can advertise any name; the pinned fingerprint decides); the TXT record `dev` (the
+      desktop's device id) and `v` are a hint for ranking, not an identity, and the phone works without them; the desktop's
+      advertisement carrying them is a small addition to desktop change 4 (SYNC.md section 12), for the owner to take to the
+      desktop. **Found while building:** a computer with several network adapters advertises all their addresses and only
+      one is reachable, so choosing the "first private-looking" one could cost a 10 s connect timeout; the phone now ranks
+      by its own subnet. The mock desktop advertises with `--advertise` (the `bonjour-service` package, the desktop's own
+      choice, installed only on request). Tests: `DiscoveryPolicyTest` (8, domain), `DiscoveryMappingTest` (8),
+      `DesktopLocatorTest` (6, virtual time), store (3 more), view model (4 more). **Not verified on a device:** `NsdManager`
+      itself (it needs a real advertisement on a real network); the mock was prepared for that.
+      **Next in S2, in order:** S2e Settings status line, Sync now, unpair (the store already has `remove`); S2f
+      WorkManager (15 minutes, unmetered, no foreground service), which is also what finally makes data move; S2g network
+      edge cases.
 - [ ] Still to do in S1, in order: `sync_pending` age-out (14 days) and cycle checks on dependencies and sub-tasks; the
       24-hour skew quarantine; conflict log and its debug viewer; tag-name collision merge; full resync
       (`resync_request`); post-apply side effects (reminders re-armed, widgets, search index); the tombstone purge rule

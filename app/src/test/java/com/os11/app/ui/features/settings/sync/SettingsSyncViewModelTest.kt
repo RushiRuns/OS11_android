@@ -1,10 +1,14 @@
 package com.os11.app.ui.features.settings.sync
 
+import com.os11.app.data.sync.pairing.Located
 import com.os11.app.data.sync.pairing.PairedDesktop
 import com.os11.app.data.sync.pairing.PairedDesktopStore
 import com.os11.app.data.sync.pairing.PairingMessages
 import com.os11.app.data.sync.pairing.PairingResult
 import com.os11.app.data.sync.pairing.QrPairing
+import com.os11.domain.logic.sync.AddressSource
+import com.os11.domain.logic.sync.CandidateAddress
+import com.os11.domain.logic.sync.DesktopAddress
 import com.os11.domain.logic.sync.PairedPeer
 import com.os11.domain.result.AppResult
 import kotlinx.coroutines.CompletableDeferred
@@ -37,6 +41,8 @@ private class FakeStore(initial: List<PairedDesktop> = emptyList()) : PairedDesk
     override suspend fun remove(deviceId: String) = Unit
 
     override suspend fun markConnected(deviceId: String) = Unit
+
+    override suspend fun updateAddress(deviceId: String, host: String, port: Int) = AppResult.ok(Unit)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -56,7 +62,9 @@ class SettingsSyncViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(store: FakeStore = FakeStore()) = SettingsSyncViewModel(pairing, store)
+    private var located: suspend (PairedDesktop) -> Located = { Located(emptyList()) }
+
+    private fun viewModel(store: FakeStore = FakeStore()) = SettingsSyncViewModel(pairing, { located(it) }, store)
 
     @Test
     fun `a code is ignored unless the camera is open`() {
@@ -133,5 +141,62 @@ class SettingsSyncViewModelTest {
         store.desktops.value = listOf(desk)
 
         assertEquals(listOf(desk), vm.desktops.value)
+    }
+
+    private fun seen(host: String, port: Int) =
+        CandidateAddress(DesktopAddress(host, port), AddressSource.DISCOVERED, claimsThisDesktop = true)
+
+    private fun saved() = CandidateAddress(DesktopAddress(desk.host, desk.port), AddressSource.LAST_KNOWN, false)
+
+    @Test
+    fun `looking for a computer says searching, then where the network showed it`() {
+        val answer = CompletableDeferred<Located>()
+        located = { answer.await() }
+        val vm = viewModel()
+
+        vm.lookFor(listOf(desk))
+        assertEquals(mapOf("desk-1" to Lookup.Searching), vm.lookups.value)
+
+        answer.complete(Located(listOf(seen("192.168.1.40", 8000), saved())))
+        assertEquals(Lookup.Found("192.168.1.40", 8000), vm.lookups.value["desk-1"])
+    }
+
+    @Test
+    fun `a computer the network did not show falls back to the address saved at pairing`() {
+        located = { Located(listOf(saved())) }
+        val vm = viewModel()
+
+        vm.lookFor(listOf(desk))
+
+        assertEquals(Lookup.NotFound("192.168.1.20", 7411), vm.lookups.value["desk-1"])
+    }
+
+    @Test
+    fun `a new search replaces one that is still running and the old answer is ignored`() {
+        val first = CompletableDeferred<Located>()
+        val second = CompletableDeferred<Located>()
+        var calls = 0
+        located = { if (calls++ == 0) first.await() else second.await() }
+        val vm = viewModel()
+
+        vm.lookFor(listOf(desk))
+        vm.lookFor(listOf(desk))
+        second.complete(Located(listOf(saved())))
+        first.complete(Located(listOf(seen("10.0.0.1", 1))))
+
+        assertEquals(Lookup.NotFound("192.168.1.20", 7411), vm.lookups.value["desk-1"])
+    }
+
+    @Test
+    fun `every paired computer is looked for on its own`() {
+        val other = desk.copy(deviceId = "desk-2", name = "Laptop", host = "192.168.1.6")
+        located =
+            { if (it.deviceId == "desk-2") Located(listOf(seen("192.168.1.61", 7411))) else Located(listOf(saved())) }
+        val vm = viewModel()
+
+        vm.lookFor(listOf(desk, other))
+
+        assertEquals(Lookup.NotFound("192.168.1.20", 7411), vm.lookups.value["desk-1"])
+        assertEquals(Lookup.Found("192.168.1.61", 7411), vm.lookups.value["desk-2"])
     }
 }

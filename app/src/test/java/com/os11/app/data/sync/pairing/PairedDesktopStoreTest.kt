@@ -157,6 +157,37 @@ class PairedDesktopStoreTest {
     }
 
     @Test
+    fun `a better address replaces the saved one and the secret and fingerprint stay`() = runBlocking {
+        val secret = DeviceAuth.newSecret()
+        store.save(peer(secret = secret))
+
+        assertTrue(store.updateAddress("desk-1", "192.168.1.77", 7500).isOk)
+
+        val found = store.find("desk-1")
+        assertEquals("192.168.1.77", found?.host)
+        assertEquals(7500, found?.port)
+        assertEquals(fingerprint, found?.fingerprint)
+        assertArrayEquals(secret, store.secretOf("desk-1"))
+    }
+
+    @Test
+    fun `an address cannot be saved for a desktop that is not paired`() = runBlocking {
+        assertTrue(store.updateAddress("stranger", "192.168.1.77", 7500).isErr)
+        assertNull(store.find("stranger"))
+        assertFalse(secrets.hasSecret("sync.peer.stranger"))
+    }
+
+    @Test
+    fun `a failing secret store leaves the old address in place`() = runBlocking {
+        store.save(peer())
+        secrets.failWrites = true
+
+        assertTrue(store.updateAddress("desk-1", "192.168.1.77", 7500).isErr)
+
+        assertEquals("192.168.1.20", store.find("desk-1")?.host)
+    }
+
+    @Test
     fun `a damaged entry is treated as not paired instead of crashing`() = runBlocking {
         store.save(peer())
         secrets.values["sync.peer.desk-1"] = "not json".toByteArray()

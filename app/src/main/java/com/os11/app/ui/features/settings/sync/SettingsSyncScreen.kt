@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,7 @@ fun SettingsSyncScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val desktops by viewModel.desktops.collectAsStateWithLifecycle()
+    val lookups by viewModel.lookups.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val colors = OS11Theme.colors
 
@@ -63,6 +65,12 @@ fun SettingsSyncScreen(
 
     BackHandler(enabled = state == PairUiState.Scanning) { viewModel.cancel() }
 
+    // Look for the paired computers when the screen opens or the list of them changes, not while the camera is open.
+    val pairedIds = desktops.map { it.deviceId }
+    LaunchedEffect(pairedIds, state == PairUiState.Scanning) {
+        if (state != PairUiState.Scanning) viewModel.lookFor(desktops)
+    }
+
     Column(modifier = modifier.fillMaxSize().background(colors.surfaceGroup)) {
         OSListHeader(
             title = "Sync (preview)",
@@ -71,7 +79,14 @@ fun SettingsSyncScreen(
         if (state == PairUiState.Scanning) {
             ScanPanel(onCode = viewModel::onCode, onCancel = viewModel::cancel)
         } else {
-            PairedList(desktops = desktops, state = state, onScan = scan, onDismiss = viewModel::dismiss)
+            PairedList(
+                desktops = desktops,
+                lookups = lookups,
+                state = state,
+                onScan = scan,
+                onLookAgain = { viewModel.lookFor(desktops) },
+                onDismiss = viewModel::dismiss,
+            )
         }
     }
 }
@@ -100,7 +115,14 @@ private fun ScanPanel(onCode: (String) -> Unit, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun PairedList(desktops: List<PairedDesktop>, state: PairUiState, onScan: () -> Unit, onDismiss: () -> Unit) {
+private fun PairedList(
+    desktops: List<PairedDesktop>,
+    lookups: Map<String, Lookup>,
+    state: PairUiState,
+    onScan: () -> Unit,
+    onLookAgain: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val colors = OS11Theme.colors
     val spacing = OS11Theme.spacing
     val type = OS11Theme.type
@@ -129,7 +151,12 @@ private fun PairedList(desktops: List<PairedDesktop>, state: PairUiState, onScan
                 }
             }
         }
-        items(desktops, key = { it.deviceId }) { DesktopRow(it) }
+        items(desktops, key = { it.deviceId }) { DesktopRow(it, lookups[it.deviceId]) }
+        if (desktops.isNotEmpty()) {
+            item(key = "look_again") {
+                OSButton(onClick = onLookAgain, variant = OSButtonVariant.Ghost) { Text("Look for it again") }
+            }
+        }
         item(key = "scan") {
             Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
                 OSButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) { Text("Scan pairing code") }
@@ -143,7 +170,7 @@ private fun PairedList(desktops: List<PairedDesktop>, state: PairUiState, onScan
 }
 
 @Composable
-private fun DesktopRow(desktop: PairedDesktop) {
+private fun DesktopRow(desktop: PairedDesktop, lookup: Lookup?) {
     val colors = OS11Theme.colors
     val spacing = OS11Theme.spacing
     val type = OS11Theme.type
@@ -170,7 +197,17 @@ private fun DesktopRow(desktop: PairedDesktop) {
             },
             style = type.meta.copy(color = colors.textTertiary),
         )
+        Text(
+            text = lookupText(lookup),
+            style = type.meta.copy(color = if (lookup is Lookup.Found) colors.success else colors.textTertiary),
+        )
     }
+}
+
+private fun lookupText(lookup: Lookup?): String = when (lookup) {
+    null, Lookup.Searching -> "Looking for it on the network..."
+    is Lookup.Found -> "Found on the network at ${lookup.host}:${lookup.port}"
+    is Lookup.NotFound -> "Not found on the network. Will try ${lookup.savedHost}:${lookup.savedPort}"
 }
 
 @Composable

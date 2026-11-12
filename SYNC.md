@@ -326,6 +326,25 @@ Everything in this section lives inside `LanWebSocketTransport`, `DiscoveryServi
 
 Android `NsdManager` browses for `_os11-sync._tcp.`. This matches the desktop's `bonjour-service` advertisement. If discovery fails, the app falls back to the last known host and port, then to manual host entry.
 
+What the desktop advertises (built on the phone in S2d; the desktop side is a small addition to desktop change 4, see section 12):
+
+- service type `os11-sync`, protocol `tcp` (on the wire `_os11-sync._tcp.local`), on the port of the `wss://` server;
+- TXT record `dev`: the desktop's device id (the same value as `dev` in the pairing QR code);
+- TXT record `v`: the protocol version as text (`1`).
+
+Rules the phone follows, which the desktop can rely on:
+
+- **Discovery only supplies an address.** It is never trusted. Anyone on the Wi-Fi can advertise any name; what proves it is the
+  desktop is the pinned certificate fingerprint from the QR code, checked when the connection is made, and then the
+  challenge-response. A wrong desktop is refused at the TLS handshake before anything is sent.
+- `dev` is a hint that ranks, not an identity: an advertisement naming this desktop comes first, an advertisement with no `dev`
+  (an older or simpler desktop) next, and one naming a different desktop is ignored. The address saved at pairing is always the
+  last resort, then manual entry.
+- A computer with several network adapters advertises several addresses. The phone tries the ones on its own subnet first,
+  then other private ranges, so a virtual adapter's address does not cost a long timeout. IPv4 only for now.
+- The search stops as soon as an advertisement naming this desktop arrives, and otherwise after 4 seconds; discovery that cannot
+  run is not an error, the saved address is simply used. No permission is needed beyond the network ones already declared.
+
 ### Security
 
 The desktop ARCHITECTURE.md describes `ws://`. This design requires **`wss://` with a pinned self-signed certificate**, because task data would otherwise cross the Wi-Fi in plain text, and Android blocks cleartext by default.
@@ -431,6 +450,8 @@ None of these exist in the desktop docs I was given. Each needs a desktop ADR. S
 2. **Add tables:** `sync_field_clock`, `sync_tombstone`, `sync_peer_state`, `sync_pending`, `sync_conflict_log`, `sync_local_state`.
 3. **HLC and merge groups** implemented identically (same format, same group table). Use the shared vector files as the conformance test.
 4. **TLS:** `wss://` with a self-signed certificate and fingerprint in the QR, instead of `ws://`.
+    (The mDNS advertisement carries the TXT records `dev` and `v`, see section 9, Discovery. Without them the phone still finds
+    the desktop, it just cannot tell two OS11 desktops on one Wi-Fi apart before connecting.)
 5. **Auth:** one-time pairing token, long-lived device secret, challenge-response. Not a bearer UUID.
 6. **Exclude per-device columns from sync:** `reminders.is_triggered`, `reminders.snoozed_until`, `tasks.pomodoro_count`, `tasks.follow_up_notified_on`, `tasks.key_result_id`, `projects.key_result_id` (goals are device-local, so a synced task must not carry a key-result id the other device does not have), `sections.is_collapsed`, `attachments.local_path`, `devices.pairing_token`.
 7. **Fixed IDs** for the default workspace and area (`ws_default`, `area_default`, ADR-A15) and **deterministic IDs** for recurring occurrences (UUID v5, shared namespace constant).

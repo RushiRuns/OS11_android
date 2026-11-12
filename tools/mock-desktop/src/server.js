@@ -5,16 +5,21 @@
 // shows a pairing QR code, and offers a few sample tasks to every paired phone. Development tooling only.
 //
 //   node src/server.js [--port 7411] [--host <ip in the QR>] [--name "Mock desktop"] [--outbox 3]
-//                      [--state <folder>] [--fresh] [--json]
+//                      [--state <folder>] [--fresh] [--json] [--advertise]
+//
+// --advertise announces the server on the local network as `_os11-sync._tcp` with the TXT records `dev` (this desktop's
+// device id) and `v` (the protocol version), as the real desktop's `bonjour-service` will (SYNC.md section 9). It needs
+// the optional package: npm install --ignore-scripts bonjour-service@1.4.4
 const https = require('node:https');
 const os = require('node:os');
 const path = require('node:path');
 const { ensureCertificate } = require('./cert');
+const P = require('./protocol');
 const { Connection, PairingToken } = require('./session');
 const { open } = require('./state');
 
 function parseArgs(argv) {
-  const options = { port: 7411, host: null, name: 'Mock desktop', outbox: 3, state: path.join(__dirname, '..', '.state'), fresh: false, json: false };
+  const options = { port: 7411, host: null, name: 'Mock desktop', outbox: 3, state: path.join(__dirname, '..', '.state'), fresh: false, json: false, advertise: false };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     const next = () => argv[++i];
@@ -25,6 +30,7 @@ function parseArgs(argv) {
     else if (flag === '--state') options.state = path.resolve(next());
     else if (flag === '--fresh') options.fresh = true;
     else if (flag === '--json') options.json = true;
+    else if (flag === '--advertise') options.advertise = true;
     else throw new Error(`Unknown option ${flag}`);
   }
   return options;
@@ -35,6 +41,21 @@ function lanAddress() {
   const all = Object.values(os.networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal);
   const isPrivate = (a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address);
   return (all.find(isPrivate) || all[0] || { address: '127.0.0.1' }).address;
+}
+
+/** Announces the server on the network. Loaded only on request, so the mock runs without the package. */
+function advertise(state, port, log) {
+  let Bonjour;
+  try {
+    ({ Bonjour } = require('bonjour-service'));
+  } catch {
+    throw new Error('--advertise needs the bonjour-service package: npm install --ignore-scripts bonjour-service@1.4.4');
+  }
+  const bonjour = new Bonjour();
+  const txt = { dev: state.data.deviceId, v: String(P.PROTOCOL_VERSION) };
+  const service = bonjour.publish({ name: `OS11 ${state.data.name}`, type: 'os11-sync', protocol: 'tcp', port, txt });
+  log({ event: 'advertising', type: '_os11-sync._tcp', name: service.name, port, txt });
+  return { stop: (done) => bonjour.unpublishAll(() => { bonjour.destroy(); done(); }) };
 }
 
 async function main() {
@@ -109,7 +130,13 @@ async function main() {
     if (Date.now() > token.expiresAt) token.rotate();
   }, 10_000).unref();
 
-  const stop = () => server.close(() => process.exit(0));
+  const advertiser = options.advertise ? advertise(state, port, log) : null;
+
+  const stop = () => {
+    const done = () => server.close(() => process.exit(0));
+    if (advertiser) advertiser.stop(done);
+    else done();
+  };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }

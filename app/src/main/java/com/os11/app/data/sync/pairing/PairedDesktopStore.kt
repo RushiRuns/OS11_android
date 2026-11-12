@@ -5,6 +5,7 @@ import com.os11.app.data.db.entities.DeviceEntity
 import com.os11.app.platform.security.SecretStore
 import com.os11.domain.logic.sync.DeviceAuth
 import com.os11.domain.logic.sync.PairedPeer
+import com.os11.domain.result.AppError
 import com.os11.domain.result.AppResult
 import com.os11.domain.time.Clock
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +42,12 @@ interface PairedDesktopStore {
     suspend fun remove(deviceId: String)
 
     suspend fun markConnected(deviceId: String)
+
+    /**
+     * Remembers where the desktop was last reached, for when discovery finds nothing. Meant to be called after a
+     * connection to that address has proved, by the pinned certificate, that it is this desktop. Keeps the secret.
+     */
+    suspend fun updateAddress(deviceId: String, host: String, port: Int): AppResult<Unit>
 }
 
 /**
@@ -98,6 +105,12 @@ class DefaultPairedDesktopStore @Inject constructor(
 
     override suspend fun markConnected(deviceId: String) {
         devices.markConnected(deviceId, clock.nowIso())
+    }
+
+    override suspend fun updateAddress(deviceId: String, host: String, port: Int): AppResult<Unit> {
+        val current = entry(deviceId) ?: return AppResult.err(AppError.NotFound)
+        val updated = Entry(host, port, current.fp, current.secret)
+        return secrets.storeString(keyOf(deviceId), json.encodeToString(Entry.serializer(), updated))
     }
 
     private suspend fun entry(deviceId: String): Entry? {

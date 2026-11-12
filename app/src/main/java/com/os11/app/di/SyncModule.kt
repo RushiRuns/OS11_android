@@ -1,13 +1,17 @@
 package com.os11.app.di
 
 import com.os11.app.data.sync.pairing.DefaultPairedDesktopStore
+import com.os11.app.data.sync.pairing.DesktopLocator
 import com.os11.app.data.sync.pairing.LanTransportFactory
 import com.os11.app.data.sync.pairing.LocalIdentityOwnDevice
+import com.os11.app.data.sync.pairing.LocateDesktop
 import com.os11.app.data.sync.pairing.OwnDevice
 import com.os11.app.data.sync.pairing.PairedDesktopStore
 import com.os11.app.data.sync.pairing.PairingService
 import com.os11.app.data.sync.pairing.QrPairing
 import com.os11.app.data.sync.pairing.TransportFactory
+import com.os11.app.platform.network.DesktopDiscovery
+import com.os11.app.platform.network.NsdDesktopDiscovery
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -28,4 +32,10 @@ abstract class SyncModule {
 
     @Binds
     abstract fun bindTransportFactory(impl: LanTransportFactory): TransportFactory
+
+    @Binds
+    abstract fun bindDesktopDiscovery(impl: NsdDesktopDiscovery): DesktopDiscovery
+
+    @Binds
+    abstract fun bindLocateDesktop(impl: DesktopLocator): LocateDesktop
 }

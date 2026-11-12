@@ -32,10 +32,25 @@ computer must be on the same Wi-Fi. A code works once and for five minutes; a ne
 Options: `--port 7411`, `--host <ip>` (the address put in the code; default is this computer's first private IPv4
 address), `--name "Mock desktop"`, `--outbox 3` (how many sample tasks), `--state <folder>`, `--fresh` (forget the
 certificate, the identity and every paired phone), `--json` (one JSON event per line, no QR; the integration test uses
-this).
+this), `--advertise` (announce the server on the network as `_os11-sync._tcp`, so the phone can find it without the
+address in the code; needs one more package, see below).
 
 State lives in `.state/` (git-ignored): the certificate and key, this desktop's identity, the paired phones with their
 secrets, and the sample tasks. Pairing again with a phone that is already known keeps how far the desktop has applied it.
+
+## Letting the phone find it (`--advertise`)
+
+The real desktop will announce itself with `bonjour-service`, so the mock does the same, with the same package. It is
+loaded only when you pass `--advertise`:
+
+```
+npm install --ignore-scripts bonjour-service@1.4.4
+node src/server.js --host <ip> --advertise
+```
+
+The announcement is the service `_os11-sync._tcp` on the server's port, with two TXT records: `dev` (the desktop's device
+id, a hint for the phone to tell desktops apart) and `v` (the protocol version). Windows may ask to let Node use the
+network the first time. Discovery only supplies an address: the phone still checks the pinned certificate when it connects.
 
 ## What it does and does not do
 
@@ -46,8 +61,8 @@ SYNC.md (`otp_invalid`, `otp_expired`, `unknown_peer`, `auth_required`, `auth_fa
 
 Does not: merge anything. It logs what it receives (`applied` events with the task titles) and keeps only a cursor per
 phone. The sample tasks are placeholders with every synced task field, in the shape the phone writes, so the phone's
-apply code gets realistic input; they are not a database. No full resync, no blobs (S3), no discovery (it does not
-advertise `_os11-sync._tcp`).
+apply code gets realistic input; they are not a database. No full resync, no blobs (S3). It advertises on the network only with
+`--advertise`.
 
 ## Tests
 
