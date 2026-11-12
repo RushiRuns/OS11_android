@@ -197,7 +197,7 @@ private fun WeekControls(showAll: Boolean, onShowAll: () -> Unit, onPrevious: ()
 private fun WeekArrow(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(width = 40.dp, height = 32.dp)
+            .size(width = 48.dp, height = 48.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },

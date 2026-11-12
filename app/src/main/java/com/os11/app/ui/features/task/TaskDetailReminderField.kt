@@ -146,17 +146,24 @@ private fun SuggestionPill(label: String, onClick: () -> Unit) {
 
     Box(
         modifier = Modifier
-            .heightIn(min = 30.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(OS11Theme.radius.full))
-            .background(colors.accentMuted)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            style = type.label.copy(color = colors.accentText, fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
-        )
+        Box(
+            modifier = Modifier
+                .heightIn(min = 30.dp)
+                .clip(RoundedCornerShape(OS11Theme.radius.full))
+                .background(colors.accentMuted)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = type.label.copy(color = colors.accentText, fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+            )
+        }
     }
 }

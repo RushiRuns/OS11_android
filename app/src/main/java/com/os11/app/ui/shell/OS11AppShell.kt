@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.os11.app.BuildConfig
@@ -234,18 +235,7 @@ fun OS11AppShell(
         if (!isFullScreen) {
             OS11BottomNavBar(
                 currentRoute = currentRoute,
-                onNavigate = { route ->
-                    // From a tab's own list the tabs keep their place; from anywhere else (Goals, Trash, a project, a
-                    // settings page) a tab tap shows that tab's list, not the screen last left on it.
-                    val keepPlace = showsTab(currentRoute)
-                    navController.navigate(route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = keepPlace
-                        }
-                        launchSingleTop = true
-                        restoreState = keepPlace
-                    }
-                },
+                onNavigate = { route -> navController.openTab(route, currentRoute) },
             )
         }
     }
@@ -419,6 +409,21 @@ private fun OS11BottomNavBar(currentRoute: String?, onNavigate: (OS11Route) -> U
                 )
             }
         }
+    }
+}
+
+/**
+ * A tap on a bottom tab. From a tab's own list the tabs keep their place. From anywhere else (Goals, Trash, a project,
+ * a settings page) the screens above My Day are dropped first, so the tab shows its list, not the screen last left on
+ * it. (Dropping them inside the same navigate call left My Day unreachable: see `ShellTabNavigationTest`.)
+ */
+internal fun NavHostController.openTab(route: OS11Route, fromRoute: String?) {
+    val startId = graph.findStartDestination().id
+    if (!showsTab(fromRoute)) popBackStack(startId, inclusive = false)
+    navigate(route) {
+        popUpTo(startId) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
     }
 }
 

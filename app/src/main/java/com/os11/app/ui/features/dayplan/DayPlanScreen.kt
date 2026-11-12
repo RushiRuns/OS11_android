@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,6 +65,7 @@ import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.components.OSPriority
 import com.os11.app.ui.components.OSSheet
 import com.os11.app.ui.components.osPriorityMark
+import com.os11.app.ui.components.selectDescription
 import com.os11.app.ui.features.myday.MyDayFormat
 import com.os11.app.ui.theme.OS11Theme
 import java.time.LocalTime
@@ -393,6 +396,7 @@ private fun UnscheduledDockedSheet(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .clickable(role = Role.Button, onClick = onToggleExpand),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -412,13 +416,19 @@ private fun UnscheduledDockedSheet(
 
             if (unscheduledTasks.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
-                    Text(
-                        text = if (selectedIds.size == unscheduledTasks.size) "Clear" else "Select All",
-                        style = type.meta.copy(color = colors.accent),
-                        modifier = Modifier.clickable {
-                            if (selectedIds.size == unscheduledTasks.size) onClearAll() else onSelectAll()
-                        },
-                    )
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clickable(role = Role.Button) {
+                                if (selectedIds.size == unscheduledTasks.size) onClearAll() else onSelectAll()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (selectedIds.size == unscheduledTasks.size) "Clear" else "Select All",
+                            style = type.meta.copy(color = colors.accent),
+                        )
+                    }
                 }
             }
         }
@@ -458,6 +468,7 @@ private fun UnscheduledDockedSheet(
                         OSCheckbox(
                             checked = isSelected,
                             onCheckedChange = { onToggleSelect(task.id) },
+                            contentDescription = selectDescription(task.title, isSelected),
                         )
                         Spacer(modifier = Modifier.width(spacing.s2))
                         Text(

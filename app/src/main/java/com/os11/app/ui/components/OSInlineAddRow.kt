@@ -48,13 +48,13 @@ fun OSInlineAddRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 8.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = 8.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .width(48.dp)
-                .height(24.dp)
+                .height(48.dp)
                 .clickable(role = Role.Button, onClick = onAdd)
                 .semantics { contentDescription = addDescription },
             contentAlignment = Alignment.Center,

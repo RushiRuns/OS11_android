@@ -52,6 +52,7 @@ import com.os11.app.ui.components.OSIconButton
 import com.os11.app.ui.components.OSIcons
 import com.os11.app.ui.components.OSProgressRing
 import com.os11.app.ui.components.OSSearchField
+import com.os11.app.ui.components.doneDescription
 import com.os11.app.ui.features.quickadd.QuickAddSheet
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.rememberTaskInteractions
@@ -376,7 +377,11 @@ private fun SearchTaskRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            OSCheckbox(checked = task.isCompleted, onCheckedChange = { onToggle() })
+            OSCheckbox(
+                checked = task.isCompleted,
+                onCheckedChange = { onToggle() },
+                contentDescription = doneDescription(task.title, task.isCompleted),
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = highlighted(task.title, query, emphasis),

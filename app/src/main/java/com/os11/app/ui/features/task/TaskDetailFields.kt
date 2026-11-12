@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -48,6 +50,7 @@ import com.os11.app.ui.theme.OS11Theme
 import java.time.LocalDate
 
 private val FieldLabelWidth = 84.dp
+private const val STACK_FONT_SCALE = 1.5f
 private val ClearTarget = 24.dp
 
 // The field list of the task sheet (ADR-A16, D5): one labelled row per field, each with the control it always had.
@@ -65,25 +68,27 @@ internal fun FieldRow(
     val line = colors.hairline
     val lineWidth = OS11Theme.spacing.px
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .drawBehind {
-                val y = size.height - lineWidth.toPx() / 2f
-                drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = lineWidth.toPx())
-            }
-            .padding(horizontal = SheetGutter, vertical = 13.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = label,
-            style = type.label.copy(color = colors.textSecondary),
-            modifier = Modifier
-                .width(FieldLabelWidth)
-                .padding(top = 3.dp),
-        )
-        Box(modifier = Modifier.weight(1f)) { content() }
+    val rowModifier = modifier
+        .fillMaxWidth()
+        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+        .drawBehind {
+            val y = size.height - lineWidth.toPx() / 2f
+            drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = lineWidth.toPx())
+        }
+        .padding(horizontal = SheetGutter, vertical = 13.dp)
+    val labelStyle = type.label.copy(color = colors.textSecondary)
+
+    if (LocalDensity.current.fontScale >= STACK_FONT_SCALE) {
+        // At a very large system text size the label would break mid-word in its narrow column, so it sits above.
+        Column(modifier = rowModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(text = label, style = labelStyle)
+            Box(modifier = Modifier.fillMaxWidth()) { content() }
+        }
+    } else {
+        Row(modifier = rowModifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(text = label, style = labelStyle, modifier = Modifier.width(FieldLabelWidth).padding(top = 3.dp))
+            Box(modifier = Modifier.weight(1f)) { content() }
+        }
     }
 }
 
@@ -257,13 +262,18 @@ internal fun TagsField(tags: List<TagItem>, onAddTagClick: () -> Unit) {
                     Text(text = tag.name, style = type.bodyLarge.copy(color = colors.textPrimary))
                 }
             }
-            Text(
-                text = "+ Tag",
-                style = type.bodyLarge.copy(color = colors.accentText, fontWeight = FontWeight.Medium),
+            Box(
                 modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(role = Role.Button, onClick = onAddTagClick),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "+ Tag",
+                    style = type.bodyLarge.copy(color = colors.accentText, fontWeight = FontWeight.Medium),
+                )
+            }
         }
     }
 }

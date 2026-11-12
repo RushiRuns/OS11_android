@@ -43,6 +43,7 @@ import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIconButton
 import com.os11.app.ui.components.OSPriority
 import com.os11.app.ui.components.OSPriorityBar
+import com.os11.app.ui.components.doneDescription
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.theme.OS11Theme
 import kotlinx.coroutines.launch
@@ -282,6 +283,7 @@ private fun BoardTaskCard(
         OSCheckbox(
             checked = task.isCompleted,
             onCheckedChange = onCompletedChange,
+            contentDescription = doneDescription(task.title, task.isCompleted),
         )
         Spacer(modifier = Modifier.width(spacing.s2))
 

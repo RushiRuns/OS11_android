@@ -238,9 +238,8 @@ private fun SectionHeaderRow(
     ) {
         Box(
             modifier = Modifier
-                .heightIn(min = 26.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(colors.surfaceChip)
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(24.dp))
                 .then(
                     if (onToggle != null) {
                         Modifier
@@ -249,15 +248,23 @@ private fun SectionHeaderRow(
                     } else {
                         Modifier
                     },
-                )
-                .padding(horizontal = 12.dp),
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = title,
-                style = type.label.copy(color = colors.textPrimary, fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
-            )
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 26.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(colors.surfaceChip)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = title,
+                    style = type.label.copy(color = colors.textPrimary, fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                )
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -279,8 +286,8 @@ private fun SectionMenu(section: SectionItem?, isFirst: Boolean, isLast: Boolean
     Box {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .size(48.dp)
+                .clip(RoundedCornerShape(24.dp))
                 .clickable(role = Role.Button) { expanded = true }
                 .semantics { contentDescription = "Section options" },
             contentAlignment = Alignment.Center,

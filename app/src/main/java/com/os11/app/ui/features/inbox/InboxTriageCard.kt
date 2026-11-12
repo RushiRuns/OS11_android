@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.os11.app.ui.components.OSCheckbox
 import com.os11.app.ui.components.OSIcons
 import com.os11.app.ui.components.OSPriority
+import com.os11.app.ui.components.doneDescription
 import com.os11.app.ui.components.osPriorityMark
 import com.os11.app.ui.components.osPriorityMarkColor
 import com.os11.app.ui.features.task.TaskUiModel
@@ -40,6 +42,7 @@ import com.os11.app.ui.theme.OS11Theme
 
 private val CardRadius = 18.dp
 private val ChipHeight = 36.dp
+private val TargetHeight = 48.dp
 
 /** Where the top Inbox task can be sent with one tap. */
 class InboxRouting(
@@ -92,6 +95,7 @@ fun InboxTriageCard(
             OSCheckbox(
                 checked = task.isCompleted,
                 onCheckedChange = onCompletedChange,
+                contentDescription = doneDescription(task.title, task.isCompleted),
                 uncheckedRing = colors.accent,
             )
             Spacer(modifier = Modifier.width(2.dp))
@@ -117,7 +121,7 @@ fun InboxTriageCard(
                 .fillMaxWidth()
                 .padding(start = 58.dp, end = 14.dp, top = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             RoutingChip(label = "Today", icon = OSIcons.Sun, onClick = routing.onToday)
             RoutingChip(label = "Anytime", icon = OSIcons.Layers, onClick = routing.onAnytime)
@@ -133,21 +137,28 @@ private fun RoutingChip(label: String, icon: ImageVector, onClick: () -> Unit, n
     val type = OS11Theme.type
     val content = if (neutral) colors.textPrimary else colors.accentText
 
-    Row(
+    Box(
         modifier = Modifier
-            .height(ChipHeight)
-            .clip(RoundedCornerShape(ChipHeight / 2))
-            .background(if (neutral) colors.surfaceChip else colors.accentMuted)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .height(TargetHeight)
+            .clip(RoundedCornerShape(TargetHeight / 2))
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
-        Text(
-            text = label,
-            style = type.rowMeta.copy(color = content, fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
-        )
+        Row(
+            modifier = Modifier
+                .height(ChipHeight)
+                .clip(RoundedCornerShape(ChipHeight / 2))
+                .background(if (neutral) colors.surfaceChip else colors.accentMuted)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
+            Text(
+                text = label,
+                style = type.rowMeta.copy(color = content, fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+            )
+        }
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -62,6 +63,7 @@ import com.os11.domain.nlp.NlpTokenType
 import java.time.LocalDate
 
 private val ChipHeight = 40.dp
+private val TargetSize = 48.dp
 private val PillHeight = 28.dp
 private const val TOKEN_TINT = 0.16f
 
@@ -355,34 +357,45 @@ private fun BarChip(
     val colors = OS11Theme.colors
     val type = OS11Theme.type
 
-    Row(
+    // The pill looks 40dp tall; the box around it is the 48dp target (and 48dp wide for an icon-only chip).
+    Box(
         modifier = modifier
-            .height(ChipHeight)
-            .clip(RoundedCornerShape(ChipHeight / 2))
-            .background(colors.surfaceChip)
+            .defaultMinSize(minWidth = TargetSize, minHeight = TargetSize)
+            .clip(RoundedCornerShape(TargetSize / 2))
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description ?: label.orEmpty() }
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .semantics { contentDescription = description ?: label.orEmpty() },
+        contentAlignment = Alignment.Center,
     ) {
-        if (prefix != null) {
-            Text(text = prefix, style = type.bodyLarge.copy(color = colors.accentText, fontWeight = FontWeight.Bold))
-        }
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colors.textPrimary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        if (label != null) {
-            Text(
-                text = label,
-                style = type.rowMeta.copy(color = colors.textPrimary, fontWeight = FontWeight.Medium),
-                maxLines = 1,
-            )
+        Row(
+            modifier = Modifier
+                .height(ChipHeight)
+                .clip(RoundedCornerShape(ChipHeight / 2))
+                .background(colors.surfaceChip)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (prefix != null) {
+                Text(
+                    text = prefix,
+                    style = type.bodyLarge.copy(color = colors.accentText, fontWeight = FontWeight.Bold),
+                )
+            }
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            if (label != null) {
+                Text(
+                    text = label,
+                    style = type.rowMeta.copy(color = colors.textPrimary, fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

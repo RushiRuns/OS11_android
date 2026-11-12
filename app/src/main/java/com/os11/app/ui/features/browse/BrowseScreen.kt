@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,9 +50,12 @@ import com.os11.app.ui.navigation.OS11Route
 import com.os11.app.ui.theme.OS11Theme
 
 private const val TILE_COLUMNS = 3
+
+/** From this system text size the tiles go two across, so their names are not cut to "Import...". */
+private const val LARGE_TEXT_SCALE = 1.5f
 internal val PanelRadius = 18.dp
 private val TileMinHeight = 78.dp
-private val RoomHeaderMinHeight = 46.dp
+private val RoomHeaderMinHeight = 48.dp
 private val ProjectRowMinHeight = 48.dp
 private val GlyphSize = 22.dp
 private val ListBottomSpace = 96.dp
@@ -192,6 +196,8 @@ private fun SmartListPanel(state: BrowseUiState, onNavigate: (OS11Route) -> Unit
         }
     }
 
+    val columns = if (LocalDensity.current.fontScale >= LARGE_TEXT_SCALE) 2 else TILE_COLUMNS
+
     Column(
         modifier = Modifier
             .padding(start = 16.dp, end = 16.dp, top = 8.dp)
@@ -199,7 +205,7 @@ private fun SmartListPanel(state: BrowseUiState, onNavigate: (OS11Route) -> Unit
             .background(colors.hairline),
         verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
-        tiles.chunked(TILE_COLUMNS).forEach { rowTiles ->
+        tiles.chunked(columns).forEach { rowTiles ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -215,7 +221,7 @@ private fun SmartListPanel(state: BrowseUiState, onNavigate: (OS11Route) -> Unit
                             .fillMaxHeight(),
                     )
                 }
-                repeat(TILE_COLUMNS - rowTiles.size) {
+                repeat(columns - rowTiles.size) {
                     Box(
                         modifier = Modifier
                             .weight(1f)

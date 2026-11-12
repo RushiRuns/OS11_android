@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -179,6 +181,7 @@ fun PomodoroScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PhaseSelectorRow(
     selectedPhase: PomodoroPhase,
@@ -192,12 +195,14 @@ private fun PhaseSelectorRow(
     val type = OS11Theme.type
     val radius = OS11Theme.radius
 
-    Row(
+    // A flow row: at a very large text size the third mode moves to a second line instead of breaking mid-word.
+    FlowRow(
         modifier = Modifier
             .clip(RoundedCornerShape(radius.full))
             .background(colors.surfaceChip)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(spacing.s1),
+        verticalArrangement = Arrangement.spacedBy(spacing.s1),
     ) {
         PomodoroPhase.entries.forEach { phase ->
             val isSelected = phase == selectedPhase

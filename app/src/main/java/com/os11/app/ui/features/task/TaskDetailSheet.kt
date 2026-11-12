@@ -29,10 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import com.os11.app.service.attachment.AttachmentItem
 import com.os11.app.service.goal.KeyResultOption
 import com.os11.app.service.note.NoteSanitizer
@@ -43,16 +45,17 @@ import com.os11.app.ui.components.OSInlineAddRow
 import com.os11.app.ui.components.OSPriority
 import com.os11.app.ui.components.OSSheet
 import com.os11.app.ui.components.TagPickerSheet
+import com.os11.app.ui.components.doneDescription
 import com.os11.app.ui.components.note.NoteEditor
 import com.os11.app.ui.components.rememberDebouncedDraft
 import com.os11.app.ui.theme.OS11Theme
 import java.time.LocalDate
 
 internal val SheetGutter = 20.dp
-private val TitleRowHeight = 30.dp
+private val MinTarget = 48.dp
 private val NoteStart = 58.dp
-private val SubtaskRingHeight = 24.dp
 private const val SHEET_MAX_HEIGHT_FRACTION = 0.86f
+private const val TITLE_LINE_FACTOR = 1.2f
 
 /**
  * Task details sheet, as drawn on the "Task details, with OS11 character" board (ADR-A16, D5): where the task lives
@@ -345,31 +348,37 @@ private fun TitleBlock(
     val colors = OS11Theme.colors
     val type = OS11Theme.type
     val style = type.sheetTitle.copy(color = colors.textPrimary)
+    val lineHeight = if (style.lineHeight.isSpecified) style.lineHeight else style.fontSize * TITLE_LINE_FACTOR
+    val lineGap = ((MinTarget - with(LocalDensity.current) { lineHeight.toDp() }) / 2).coerceAtLeast(0.dp)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 8.dp, end = SheetGutter, top = 4.dp),
+            .padding(start = 8.dp, end = SheetGutter),
         verticalAlignment = Alignment.Top,
     ) {
         OSCheckbox(
             checked = isCompleted,
             onCheckedChange = onCompletedChange,
-            modifier = Modifier.height(TitleRowHeight),
+            contentDescription = if (isCompleted) "Mark not done" else "Mark done",
         )
         BasicTextField(
             value = title,
             onValueChange = onTitleChange,
             modifier = Modifier
                 .weight(1f)
+                .heightIn(min = MinTarget)
                 .padding(start = 2.dp),
             textStyle = style,
             cursorBrush = SolidColor(colors.accent),
             decorationBox = { inner ->
-                if (title.isEmpty()) {
-                    Text(text = "Task title", style = style.copy(color = colors.textTertiary))
+                // The field is 48dp tall; the first line sits level with the ring.
+                Box(modifier = Modifier.padding(vertical = lineGap)) {
+                    if (title.isEmpty()) {
+                        Text(text = "Task title", style = style.copy(color = colors.textTertiary))
+                    }
+                    inner()
                 }
-                inner()
             },
         )
     }
@@ -401,13 +410,14 @@ private fun SubtasksBlock(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 8.dp, end = SheetGutter, top = 10.dp, bottom = 10.dp),
+                .heightIn(min = MinTarget)
+                .padding(start = 8.dp, end = SheetGutter),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             OSCheckbox(
                 checked = subtask.isCompleted,
                 onCheckedChange = { onSubtaskCompletedChange(subtask.id, it) },
-                modifier = Modifier.height(SubtaskRingHeight),
+                contentDescription = doneDescription(subtask.title, subtask.isCompleted),
             )
             Text(
                 text = subtask.title,

@@ -198,6 +198,31 @@ class ThemeContrastTest {
     }
 
     @Test
+    fun `goal pills, notification icons and plan blocks carry their text and icons`() {
+        for ((name, c) in palettes()) {
+            // A state pill: its colour as text on its own 12% tint over a card (Goals, Goal details).
+            for (tone in listOf(c.priorityMarkHigh, c.textOverdue, c.textSecondary)) {
+                val pill = tone.copy(alpha = 0.12f).compositeOver(c.surfaceCard)
+                check(name, tone, pill, 4.5f, "pill text $tone on its tint")
+            }
+            check(name, c.textOverdue, c.surfaceCard, 4.5f, "overdue number on a card")
+            check(name, c.priorityMarkHigh, c.surfaceCard, 4.5f, "high mark on a card")
+            // A notification kind icon sits on its 12% tint over a card; icons need 3:1.
+            val kindTones = listOf(c.accentText, c.priorityMarkHigh, c.areaColors[0], c.areaColors[2])
+            for (tone in kindTones) {
+                val chip = tone.copy(alpha = 0.12f).compositeOver(c.surfaceCard)
+                check(name, tone, chip, 3f, "notification icon $tone on its tint")
+            }
+            // A Day Plan block: text on its area (or accent) tint over the page.
+            for (tone in c.areaColors + c.accent) {
+                val block = tone.copy(alpha = 0.14f).compositeOver(c.surfaceBase)
+                check(name, c.textPrimary, block, 4.5f, "block title on the $tone tint")
+                check(name, c.textSecondary, block, 4.5f, "block time on the $tone tint")
+            }
+        }
+    }
+
+    @Test
     fun `the two palettes are flagged and differ`() {
         assertTrue(os11DarkColors().isDark)
         assertTrue(!os11LightColors().isDark)

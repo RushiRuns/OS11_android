@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -126,7 +128,7 @@ fun SettingsAppearanceScreen(
 
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(swatchColor)
                                 .border(
@@ -139,7 +141,8 @@ fun SettingsAppearanceScreen(
                                     onClickLabel = "Select $name accent",
                                 ) {
                                     viewModel.setAccentColor(hex)
-                                },
+                                }
+                                .semantics { contentDescription = "$name accent" },
                             contentAlignment = Alignment.Center,
                         ) {
                             if (isSelected) {

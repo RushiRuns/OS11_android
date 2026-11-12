@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.os11.app.ui.theme.OS11Theme
 
 private const val SHORT_SCREEN_DP = 480
-private val ActionsRowHeight = 44.dp
+private val ActionsRowHeight = 48.dp
 private val ActionWidth = 48.dp
 
 /**

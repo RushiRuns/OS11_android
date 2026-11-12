@@ -54,8 +54,10 @@ import com.os11.app.ui.components.OSIcons
 import com.os11.app.ui.components.OSPriority
 import com.os11.app.ui.components.OSTagDot
 import com.os11.app.ui.components.OSTagDotVariant
+import com.os11.app.ui.components.doneDescription
 import com.os11.app.ui.components.osPriorityMark
 import com.os11.app.ui.components.osPriorityMarkColor
+import com.os11.app.ui.components.selectDescription
 import com.os11.app.ui.theme.OS11Theme
 
 private const val MAX_TAGS_ON_ROW = 2
@@ -291,11 +293,13 @@ private fun TaskRowContent(
             OSCheckbox(
                 checked = isSelected,
                 onCheckedChange = { onSelectionChange?.invoke(it) },
+                contentDescription = selectDescription(task.title, isSelected),
             )
         } else {
             OSCheckbox(
                 checked = task.isCompleted,
                 onCheckedChange = onCompletedChange,
+                contentDescription = doneDescription(task.title, task.isCompleted),
             )
         }
 

@@ -138,6 +138,7 @@ fun FocusModeScreen(
                 OSSwitch(
                     checked = state.keepScreenOn,
                     onCheckedChange = { viewModel.toggleKeepScreenOn() },
+                    contentDescription = "Keep screen on",
                 )
             }
         }
