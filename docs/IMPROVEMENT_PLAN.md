@@ -1318,6 +1318,33 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       the work of S2g; (4) "Sync now" still lives in the screen's view model, so leaving the screen cancels a manual
       sync that is still running (the background job is not affected); (5) a sync starts by itself a few seconds after
       pairing, which is new behaviour for a first pairing with thousands of outbox changes.
+      **Device check, 2026-11-17 10:27 to 10:43 (perf copy on the A142, S2f build, mock desktop on 192.168.1.5 advertising;
+      the owner said the phone was free):** (1) First launch after the install: two background sessions ran within about 5 s
+      with no press of Sync now (the periodic job's first run, which WorkManager does at once when it is first scheduled, and
+      the "network available" trigger 3 s after the first frame), the mock authenticated both, and the Sync screen said "Synced
+      1 min ago". (2) `dumpsys jobscheduler`: the periodic job is registered with network request
+      `NOT_METERED&INTERNET&TRUSTED&VALIDATED` and a minimum latency of 14 min 59 s; `dumpsys activity services` showed no
+      foreground service (only WorkManager's job service while a job ran). (3) **Write trigger:** a task saved at 10:39:01 was
+      applied by the mock (`count 1`, title as typed, cursor 4145 = the outbox position) and the session ended; the worker
+      finished at 10:39:10, so about 9 s from save to done (2 s debounce, discovery, session). (4) **Failure shown from the
+      background:** with the mock stopped, a second task saved at 10:39:34 led to a background attempt, and the Sync screen,
+      opened afterwards, said (in red) "Desktop not found. Last synced 1 min ago." without any press of Sync now. (5) Each
+      relaunch (force-stop, start) started exactly one background session about 3 s after the first frame, and the periodic
+      job did not run again on relaunch (`UPDATE` keeps its timing). A failed attempt (the PC is on but nothing listens, so
+      Windows drops the packets) took about 19 s (worker log 10:40:32 to 10:40:51): 4 s search plus the connect timeout.
+      No `FATAL EXCEPTION` or ANR in the log. **Not seen on the device:** the "Syncing..." line during a background run (the
+      first taps after a fresh launch are ignored, and by the time the screen was open the attempt had ended; the view model
+      test covers it); that a failure survives the process being killed, separately from a new attempt (a relaunch starts a new
+      attempt at once; `PrefsSyncStatusStoreTest` reopens the store and reads it back); whether the one-time request runs as an
+      expedited job (not read from the system); Doze and App Standby; a metered network being skipped; a Wi-Fi without
+      internet. **Found:** (a) WorkManager's `UNMETERED` also requires a network with internet that the system has validated
+      (see the job's network request above), so on a Wi-Fi with no internet (a router with its uplink down) the 15-minute job
+      and the requests wait, while the phone's own network trigger fires and the manual Sync now still works; (b) `cmd
+      jobscheduler run -f` cannot be used to force a periodic job: WorkManager declines to run it before its scheduled time,
+      so the device check of a failing periodic run has to use the write or network trigger; (c) a new pairing or a first
+      install shows two sessions in a row (periodic first run plus the network trigger): harmless, a short initial delay on
+      the periodic job would remove it; (d) `adb shell input text` drops letters when typing fast (the test tasks are named
+      "Pushon" and "Puhto").
 - [ ] Still to do in S1, in order: `sync_pending` age-out (14 days) and cycle checks on dependencies and sub-tasks; the
       24-hour skew quarantine; conflict log and its debug viewer; tag-name collision merge; full resync
       (`resync_request`); post-apply side effects (reminders re-armed, widgets, search index); the tombstone purge rule
