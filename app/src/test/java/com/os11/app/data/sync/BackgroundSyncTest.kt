@@ -5,6 +5,7 @@ import com.os11.app.data.sync.pairing.PairedDesktop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,5 +58,35 @@ class BackgroundSyncTest {
         val thrown = runCatching { sync.runAll() }.exceptionOrNull()
 
         assertTrue(thrown is CancellationException)
+    }
+
+    @Test
+    fun `a session that was cut off is tried again, up to three times`() {
+        val cut = listOf(SyncResult.Interrupted)
+        assertTrue(BackgroundSync.shouldRetry(cut, attempt = 0))
+        assertTrue(BackgroundSync.shouldRetry(cut, attempt = 2))
+        assertFalse("then it is left to the periodic job", BackgroundSync.shouldRetry(cut, attempt = 3))
+    }
+
+    @Test
+    fun `one cut-off computer among good ones is enough to try again`() {
+        val mixed = listOf(SyncResult.Synced(1, 1), SyncResult.Interrupted, SyncResult.NotReached(Kind.UNREACHABLE))
+        assertTrue(BackgroundSync.shouldRetry(mixed, attempt = 0))
+    }
+
+    @Test
+    fun `nothing else is tried again soon, because it would not change by itself`() {
+        listOf(
+            SyncResult.Synced(5, 9),
+            SyncResult.NotReached(Kind.UNREACHABLE),
+            SyncResult.NotReached(Kind.TIMEOUT),
+            SyncResult.NotReached(null),
+            SyncResult.Refused("auth_failed"),
+            SyncResult.ClockMismatch,
+            SyncResult.Failed,
+            SyncResult.NotPaired,
+            SyncResult.AlreadyRunning,
+        ).forEach { assertFalse(it.toString(), BackgroundSync.shouldRetry(listOf(it), attempt = 0)) }
+        assertFalse(BackgroundSync.shouldRetry(emptyList(), attempt = 0))
     }
 }

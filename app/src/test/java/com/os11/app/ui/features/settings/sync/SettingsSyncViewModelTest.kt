@@ -1,6 +1,7 @@
 package com.os11.app.ui.features.settings.sync
 
 import com.os11.app.data.sync.FakeActivity
+import com.os11.app.data.sync.ManualSync
 import com.os11.app.data.sync.MemoryStatusStore
 import com.os11.app.data.sync.SyncAttempt
 import com.os11.app.data.sync.SyncResult
@@ -16,6 +17,7 @@ import com.os11.domain.logic.sync.DesktopAddress
 import com.os11.domain.logic.sync.PairedPeer
 import com.os11.domain.result.AppResult
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -78,8 +80,11 @@ class SettingsSyncViewModelTest {
     private val status = MemoryStatusStore()
     private val activity = FakeActivity()
 
+    // The real one runs in a scope of its own; here that scope is the test's main dispatcher.
+    private val manualSync = ManualSync { id -> CoroutineScope(Dispatchers.Main).launch { syncResult(id) } }
+
     private fun viewModel(store: FakeStore = FakeStore()) =
-        SettingsSyncViewModel(pairing, { located(it) }, { syncResult(it) }, store, status, activity)
+        SettingsSyncViewModel(pairing, { located(it) }, manualSync, store, status, activity)
 
     @Test
     fun `a code is ignored unless the camera is open`() {

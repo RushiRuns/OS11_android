@@ -12,6 +12,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -95,6 +97,10 @@ private class ServiceResolver(
     private val queue = Executors.newSingleThreadExecutor()
     private val direct = Executor { it.run() }
 
+    // Registered from Android 14 on and removed when they report; the ones still open when the search ends (the network
+    // changed or dropped before the service answered) are removed in close(), or the system would keep them.
+    private val registered: MutableSet<Any> = Collections.newSetFromMap(ConcurrentHashMap())
+
     fun resolve(info: NsdServiceInfo) {
         if (Build.VERSION.SDK_INT >=
             Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -106,7 +112,16 @@ private class ServiceResolver(
     }
 
     fun close() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) unregisterAll()
         queue.shutdownNow()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun unregisterAll() {
+        registered.toList().forEach { callback ->
+            registered.remove(callback)
+            runCatching { nsd.unregisterServiceInfoCallback(callback as NsdManager.ServiceInfoCallback) }
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -116,14 +131,15 @@ private class ServiceResolver(
 
             override fun onServiceUpdated(serviceInfo: NsdServiceInfo) {
                 toServices(serviceInfo).forEach(deliver)
-                runCatching { nsd.unregisterServiceInfoCallback(this) }
+                if (registered.remove(this)) runCatching { nsd.unregisterServiceInfoCallback(this) }
             }
 
             override fun onServiceLost() = Unit
 
             override fun onServiceInfoCallbackUnregistered() = Unit
         }
-        runCatching { nsd.registerServiceInfoCallback(info, direct, callback) }
+        registered += callback
+        if (runCatching { nsd.registerServiceInfoCallback(info, direct, callback) }.isFailure) registered -= callback
     }
 
     @Suppress("DEPRECATION") // resolveService is the only way before Android 14

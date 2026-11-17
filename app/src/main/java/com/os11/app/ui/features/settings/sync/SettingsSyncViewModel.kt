@@ -2,9 +2,9 @@ package com.os11.app.ui.features.settings.sync
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.os11.app.data.sync.ManualSync
 import com.os11.app.data.sync.SyncActivity
 import com.os11.app.data.sync.SyncAttempt
-import com.os11.app.data.sync.SyncNow
 import com.os11.app.data.sync.SyncStatusStore
 import com.os11.app.data.sync.pairing.LocateDesktop
 import com.os11.app.data.sync.pairing.PairedDesktop
@@ -62,7 +62,7 @@ sealed interface Lookup {
 class SettingsSyncViewModel @Inject constructor(
     private val pairing: QrPairing,
     private val locate: LocateDesktop,
-    private val syncNow: SyncNow,
+    private val manualSync: ManualSync,
     private val store: PairedDesktopStore,
     private val status: SyncStatusStore,
     private val activity: SyncActivity,
@@ -144,10 +144,13 @@ class SettingsSyncViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
 
-    /** Runs one sync with [desktop] now; the outcome is recorded where [syncStates] reads it. */
+    /**
+     * Starts one sync with [desktop] now; the outcome is recorded where [syncStates] reads it. It runs in the app's
+     * scope, so leaving this screen does not cut it off.
+     */
     fun syncNow(desktop: PairedDesktop) {
         if (activity.active.value == desktop.deviceId) return
-        viewModelScope.launch { syncNow.syncNow(desktop.deviceId) }
+        manualSync.start(desktop.deviceId)
     }
 
     /** Forgets a computer: its row, its secret and its cursors. The data already received stays on this phone. */

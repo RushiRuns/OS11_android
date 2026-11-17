@@ -19,4 +19,20 @@ class BackgroundSync @Inject constructor(private val desktops: PairedDesktopStor
         }
         return results
     }
+
+    companion object {
+        /** How many times a cut-off session is tried again by the same job (WorkManager waits 30 s, then 60 s, ...). */
+        const val MAX_RETRIES = 3
+
+        /**
+         * A session that was cut off after the computer was reached (a Wi-Fi blip, the desktop app restarting) is worth
+         * another try soon, and it resumes where it stopped. Nothing else is: a computer that could not be found is
+         * probably asleep, and asking again every half minute would only cost battery; a refusal or a failure will not
+         * change by itself. The periodic job and the other triggers cover those.
+         *
+         * @param attempt how many times this job has already been tried again (0 for the first run)
+         */
+        fun shouldRetry(results: Collection<SyncResult>, attempt: Int): Boolean =
+            attempt < MAX_RETRIES && results.any { it == SyncResult.Interrupted }
+    }
 }

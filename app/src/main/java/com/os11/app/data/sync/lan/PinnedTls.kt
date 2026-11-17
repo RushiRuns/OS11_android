@@ -47,7 +47,12 @@ internal class PinnedTrustManager(fingerprintHex: String) : X509TrustManager {
 }
 
 object PinnedTls {
-    private const val CONNECT_TIMEOUT_SECONDS = 10L
+    /**
+     * How long the TCP connection to a desktop may take. A computer on the same Wi-Fi answers in milliseconds; one that
+     * is asleep or off, or whose firewall drops the packets, never does, and every second here is a second of radio and
+     * a second the Sync screen says "Syncing...". Seen on a phone: 10 s per address made a failed attempt take 19 s.
+     */
+    const val DEFAULT_CONNECT_TIMEOUT_MS = 4_000L
     const val DEFAULT_SETUP_TIMEOUT_MS = 15_000L
 
     /** Liveness: OkHttp pings the desktop and fails the socket if no pong comes back (every 20 s, SYNC.md 9). */
@@ -63,7 +68,11 @@ object PinnedTls {
      * networking (there is none) and the system trust store are untouched. The host name is not checked because a
      * self-signed LAN certificate has no name worth checking: the pin is the identity.
      */
-    fun clientFor(fingerprintHex: String, setupTimeoutMs: Long = DEFAULT_SETUP_TIMEOUT_MS): OkHttpClient {
+    fun clientFor(
+        fingerprintHex: String,
+        setupTimeoutMs: Long = DEFAULT_SETUP_TIMEOUT_MS,
+        connectTimeoutMs: Long = DEFAULT_CONNECT_TIMEOUT_MS,
+    ): OkHttpClient {
         val trust = PinnedTrustManager(fingerprintHex)
         val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), SecureRandom()) }
         return OkHttpClient.Builder()
@@ -75,7 +84,7 @@ object PinnedTls {
             .followRedirects(false)
             .followSslRedirects(false)
             .retryOnConnectionFailure(false)
-            .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .connectTimeout(connectTimeoutMs, TimeUnit.MILLISECONDS)
             // For a WebSocket the call timeout covers only the setup (connect, TLS handshake, upgrade), so a server
             // that accepts the connection and then says nothing cannot hang a sync attempt. After the upgrade the
             // pings below are what notice a dead peer.

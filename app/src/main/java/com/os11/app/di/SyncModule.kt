@@ -1,6 +1,8 @@
 package com.os11.app.di
 
+import com.os11.app.data.sync.AppScopeManualSync
 import com.os11.app.data.sync.DefaultSyncNow
+import com.os11.app.data.sync.ManualSync
 import com.os11.app.data.sync.NetworkEvents
 import com.os11.app.data.sync.OutboxWatch
 import com.os11.app.data.sync.PeerStoreFactory
@@ -78,6 +80,9 @@ abstract class SyncBackgroundModule {
 
     @Binds
     abstract fun bindSyncScheduler(impl: WorkManagerSyncScheduler): SyncScheduler
+
+    @Binds
+    abstract fun bindManualSync(impl: AppScopeManualSync): ManualSync
 
     companion object {
         /** Every sync, by hand or in the background, goes through here so its outcome is recorded (S2f). */

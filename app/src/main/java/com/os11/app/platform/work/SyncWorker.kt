@@ -7,8 +7,10 @@ import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
+import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -26,8 +28,9 @@ import javax.inject.Singleton
 
 /**
  * Runs one short sync session with every paired computer (SYNC.md section 10). Used for the periodic job and for the
- * one-time requests. It always reports success to WorkManager: a failure is recorded where the Sync screen shows it,
- * and the next trigger is the retry; WorkManager's own backoff would only repeat a failed search for a sleeping PC.
+ * one-time requests. A failure is recorded where the Sync screen shows it, and the next trigger is the retry; except
+ * for a session that was cut off after the computer was reached, WorkManager is told "success", because its own
+ * backoff would only repeat a failed search for a sleeping PC (see [BackgroundSync.shouldRetry]).
  * No foreground service and no wake lock: the job runs only while the system lets it.
  */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -39,10 +42,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     override suspend fun doWork(): Result {
-        EntryPointAccessors.fromApplication(applicationContext, SyncWorkerEntryPoint::class.java)
+        val results = EntryPointAccessors.fromApplication(applicationContext, SyncWorkerEntryPoint::class.java)
             .backgroundSync()
             .runAll()
-        return Result.success()
+        // Only a session that was cut off is tried again (WorkManager's own backoff, 30 s and doubling, at most 3
+        // times); everything else is a success as far as WorkManager is concerned.
+        return if (BackgroundSync.shouldRetry(results.values, runAttemptCount)) Result.retry() else Result.success()
     }
 
     companion object {
@@ -57,25 +62,34 @@ class WorkManagerSyncScheduler @Inject constructor(@param:ApplicationContext pri
     SyncScheduler {
     private val unmetered = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()
 
-    override fun schedulePeriodic() {
-        val request = PeriodicWorkRequestBuilder<SyncWorker>(SyncTriggerPolicy.PERIODIC_MINUTES, TimeUnit.MINUTES)
+    /** The 15-minute job, as it is handed to WorkManager. Separate so that a test can read it without WorkManager. */
+    internal fun periodicRequest(): PeriodicWorkRequest =
+        PeriodicWorkRequestBuilder<SyncWorker>(SyncTriggerPolicy.PERIODIC_MINUTES, TimeUnit.MINUTES)
             .setConstraints(unmetered)
             .build()
+
+    /**
+     * One short session as soon as there is a network that is not metered. Expedited only where it needs no
+     * foreground service (Android 12 and later); older phones run it as a normal job. If the system's quota for
+     * expedited jobs is used up it runs as a normal job too.
+     */
+    internal fun soonRequest(expedited: Boolean): OneTimeWorkRequest {
+        val builder = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(unmetered)
+        if (expedited) builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        return builder.build()
+    }
+
+    override fun schedulePeriodic() {
         // UPDATE, not KEEP: a new version of the app can change the job, and an already-scheduled one keeps its timing.
         WorkManager.getInstance(context)
-            .enqueueUniquePeriodicWork(SyncWorker.PERIODIC_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+            .enqueueUniquePeriodicWork(SyncWorker.PERIODIC_NAME, ExistingPeriodicWorkPolicy.UPDATE, periodicRequest())
     }
 
     override fun requestSoon() {
-        val builder = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(unmetered)
-        // Expedited only where it needs no foreground service (Android 12 and later); older phones run it as a
-        // normal job. If the system's quota for expedited jobs is used up it runs as a normal job too.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-        }
+        val request = soonRequest(expedited = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         // Appended, never replacing: a request made while a session runs waits for it instead of cutting it off.
         WorkManager.getInstance(context)
-            .enqueueUniqueWork(SyncWorker.SOON_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, builder.build())
+            .enqueueUniqueWork(SyncWorker.SOON_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 
     override fun cancelAll() {

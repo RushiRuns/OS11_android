@@ -6,6 +6,14 @@
 //
 //   node src/server.js [--port 7411] [--host <ip in the QR>] [--name "Mock desktop"] [--outbox 3]
 //                      [--state <folder>] [--fresh] [--json] [--advertise]
+//                      [--forget-cursors] [--more-tasks 5] [--drop-after 3] [--duplicate]
+//
+// The last four make trouble on purpose, to see how the phone copes (SYNC.md section 11, fault injection):
+//   --forget-cursors  the desktop forgets how far it applied each phone, so the phone sends its whole outbox again
+//   --more-tasks K    adds K new sample tasks to what the desktop offers
+//   --drop-after N    cuts the connection (no goodbye, the last acknowledgement is lost) once N batches from the phone
+//                     have arrived; only the first time, so the next session can finish
+//   --duplicate       sends every batch and every acknowledgement twice
 //
 // --advertise announces the server on the local network as `_os11-sync._tcp` with the TXT records `dev` (this desktop's
 // device id) and `v` (the protocol version), as the real desktop's `bonjour-service` will (SYNC.md section 9). It needs
@@ -19,7 +27,7 @@ const { Connection, PairingToken } = require('./session');
 const { open } = require('./state');
 
 function parseArgs(argv) {
-  const options = { port: 7411, host: null, name: 'Mock desktop', outbox: 3, state: path.join(__dirname, '..', '.state'), fresh: false, json: false, advertise: false };
+  const options = { port: 7411, host: null, name: 'Mock desktop', outbox: 3, state: path.join(__dirname, '..', '.state'), fresh: false, json: false, advertise: false, forgetCursors: false, moreTasks: 0, dropAfter: 0, duplicate: false };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     const next = () => argv[++i];
@@ -31,6 +39,10 @@ function parseArgs(argv) {
     else if (flag === '--fresh') options.fresh = true;
     else if (flag === '--json') options.json = true;
     else if (flag === '--advertise') options.advertise = true;
+    else if (flag === '--forget-cursors') options.forgetCursors = true;
+    else if (flag === '--more-tasks') options.moreTasks = Number(next());
+    else if (flag === '--drop-after') options.dropAfter = Number(next());
+    else if (flag === '--duplicate') options.duplicate = true;
     else throw new Error(`Unknown option ${flag}`);
   }
   return options;
@@ -60,7 +72,13 @@ function advertise(state, port, log) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const state = open(options.state, { fresh: options.fresh, outboxSize: options.outbox, name: options.name });
+  const state = open(options.state, {
+    fresh: options.fresh,
+    outboxSize: options.outbox,
+    name: options.name,
+    forgetCursors: options.forgetCursors,
+    moreTasks: options.moreTasks,
+  });
   const { key, cert, fingerprint } = ensureCertificate(options.state);
   const log = (event) => {
     if (options.json) console.log(JSON.stringify(event));
@@ -89,13 +107,18 @@ async function main() {
   const { WebSocketServer } = require('ws');
   const wss = new WebSocketServer({ server, maxPayload: 2 * 1024 * 1024 });
 
+  let dropped = false;
   wss.on('connection', (ws) => {
+    let batchesFromPhone = 0;
     const connection = new Connection({
       state,
       token,
       log,
       send: (frame) => {
-        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(frame));
+        if (ws.readyState !== ws.OPEN) return;
+        const text = JSON.stringify(frame);
+        ws.send(text);
+        if (options.duplicate && (frame.t === 'changes' || frame.t === 'ack')) ws.send(text);
       },
       close: () => ws.close(1000, 'done'),
     });
@@ -110,6 +133,12 @@ async function main() {
         return;
       }
       connection.receive(frame);
+      if (frame.t === 'changes') batchesFromPhone += 1;
+      if (options.dropAfter > 0 && !dropped && batchesFromPhone >= options.dropAfter) {
+        dropped = true;
+        log({ event: 'dropped', afterBatches: batchesFromPhone });
+        ws.terminate();
+      }
     });
     ws.on('close', () => {
       clearInterval(timer);

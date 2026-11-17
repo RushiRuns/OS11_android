@@ -78,6 +78,14 @@ class PinnedTlsTest {
     }
 
     @Test
+    fun `a computer that does not answer is given up on after 4 s, a slow one still gets 15 s to shake hands`() {
+        val client = PinnedTls.clientFor(fingerprint)
+        assertEquals("a dead address costs 4 s, not 10", 4_000, client.connectTimeoutMillis)
+        assertEquals("connect, TLS and the upgrade together", 15_000, client.callTimeoutMillis)
+        assertEquals(1_500, PinnedTls.clientFor(fingerprint, connectTimeoutMs = 1_500).connectTimeoutMillis)
+    }
+
+    @Test
     fun `the manifest allows no cleartext traffic and adds no network security exception`() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertTrue(!manifest.contains("usesCleartextTraffic=\"true\""))

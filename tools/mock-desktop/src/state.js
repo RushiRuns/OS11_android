@@ -6,7 +6,22 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { taskUpsert } = require('./protocol');
 
-function open(stateDir, { fresh = false, outboxSize = 3, name = 'Mock desktop' } = {}) {
+/**
+ * Test conditions for the phone, applied to what was loaded (both are off by default):
+ * `forgetCursors` sets how far the desktop has applied every phone back to 0, so the phone sends its whole outbox again;
+ * `moreTasks` appends that many new sample tasks, so the desktop has something new to send.
+ */
+function applyTestOptions(data, { forgetCursors = false, moreTasks = 0 } = {}) {
+  if (forgetCursors) for (const peer of Object.values(data.peers)) peer.cursor = 0;
+  let seq = data.outbox.reduce((max, entry) => Math.max(max, entry.seq), 0);
+  const wallMs = Date.now();
+  for (let i = 0; i < moreTasks; i += 1) {
+    seq += 1;
+    data.outbox.push(taskUpsert({ seq, title: `Mock task ${seq}`, wallMs: wallMs + i, device8: data.device8 }));
+  }
+}
+
+function open(stateDir, { fresh = false, outboxSize = 3, name = 'Mock desktop', forgetCursors = false, moreTasks = 0 } = {}) {
   fs.mkdirSync(stateDir, { recursive: true });
   const file = path.join(stateDir, 'state.json');
   if (fresh) for (const f of ['state.json', 'key.pem', 'cert.pem']) fs.rmSync(path.join(stateDir, f), { force: true });
@@ -26,9 +41,10 @@ function open(stateDir, { fresh = false, outboxSize = 3, name = 'Mock desktop' }
     };
   }
   data.name = name;
+  applyTestOptions(data, { forgetCursors, moreTasks });
   const save = () => fs.writeFileSync(file, JSON.stringify(data, null, 2));
   save();
   return { data, save };
 }
 
-module.exports = { open };
+module.exports = { open, applyTestOptions };
