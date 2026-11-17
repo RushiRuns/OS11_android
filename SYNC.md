@@ -106,7 +106,7 @@ A device's wall clock can be wrong. An HLC keeps ordering sane while staying clo
 
 Example: `1760086800000-0003-9f3c21ab`
 
-`device` is the first 8 hex characters of `local_identity.id` without dashes. Plain string comparison gives chronological order, with the device suffix as the last tiebreaker.
+`device` is the first 8 hex characters of `local_identity.id` without dashes. (Until 2026-11-17 the Android clock was made with the placeholder id `"local-device"`, so the changes it stamped before the fix carry the device part `localdev`. A receiver accepts exactly that value for them; the phone now binds its clock to its real id and refuses to stamp before it knows it.) Plain string comparison gives chronological order, with the device suffix as the last tiebreaker.
 
 **Local event:**
 ```
@@ -250,7 +250,7 @@ A change can arrive before its parent (a task for a project that has not arrived
 
 ### Subtask cycles
 
-Two devices can each nest a task under the other. After applying a `placement` change, the cycle check runs. If it finds a cycle, the later (higher HLC) placement is rejected, the task keeps its previous parent, and the event goes to the conflict log. Same treatment for dependency links.
+Two devices can each nest a task under the other. After applying a `placement` change, the cycle check runs. If it finds a cycle, the task whose placement has the highest HLC in the cycle is put back at the top level (its `parent_task_id` is cleared), on whichever device finds the cycle, so both land on the same result, and the event goes to the conflict log. (A device has no history to go back to "the previous parent": the older placements are not kept.) A dependency cycle removes the link with the highest `present` clock.
 
 ### Ordering collisions
 
@@ -303,6 +303,8 @@ The version check compares `protocol_version` and `sync_schema_version`. `sync_s
 ### First pairing and resync
 
 Both devices already hold data. The exchange is a **full snapshot**: every synced row as an upsert with its stored field clocks, plus all tombstones. Because the merge is per-field and idempotent, two non-empty databases simply combine. Seed rows have the seed HLC and deterministic IDs, so they collapse into one.
+
+**On the phone** the first-pairing snapshot is the "Send everything" button on the Sync screen: it queues every synced row (with the clocks it already has) and every tombstone as ordinary `changes`, so a computer that never saw them receives them. It is a button and not automatic because it sends whatever is on the phone, test data included. Sending twice changes nothing. A `resync_request` is still answered with `resync_unsupported`.
 
 A full resync also runs when a cursor is invalid (peer reinstalled, database restored from backup, tombstone window exceeded).
 
@@ -397,7 +399,9 @@ Field names (camelCase JSON keys; hex is lowercase):
 | `hello` / `hello_ack` | `deviceId`, `protocolVersion`, `syncSchemaVersion`, `cursor` |
 | `challenge` | `nonce` (32 random bytes as 64 hex chars, fresh per connection) |
 | `auth` | `mac` = hex of `HMAC-SHA256(deviceSecret bytes, nonce bytes || UTF-8 bytes of the phone's deviceId)` |
-| `error` | `code`, `message`. Codes so far: `otp_invalid`, `otp_expired`, `unknown_peer`, `auth_required`, `auth_failed`, `version_mismatch` |
+| `changes` | `batchId` (`<sender device id>-<first seq>-<last seq>`), `fromSeq`, `toSeq`, `items`: a list of `{ seq, change }`, where `change` is `{ id, operation, entity, entityId, fields, deleteHlc }` (`fields` is `{ <field>: { value, hlc } }` for an upsert; `deleteHlc` only for a delete). At most 200 items or 256 KB per batch, one in flight |
+| `ack` | `batchId`, `upToSeq` (the highest `seq` of the batch, applied or already applied) |
+| `error` | `code`, `message`. Codes: `otp_invalid`, `otp_expired`, `unknown_peer`, `auth_required`, `auth_failed`, `version_mismatch`, `bad_frame` (a frame that is not part of the protocol or a batch that cannot be read), `clock_skew` (a change is more than 24 hours ahead of the receiver's clock; nothing of the batch was applied), `resync_unsupported` (the answer to a `resync_request` from a side that cannot send a snapshot) |
 
 Rules the desktop follows, which the Android reference (`ServerAuthGate`) and `vectors/sync/auth_vectors.json` pin down:
 the server sends `challenge` after the first `hello` and processes nothing but `hello`, `auth`, `ping`, `bye` and `error`
