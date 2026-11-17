@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const P = require('./protocol');
 
 const TOKEN_TTL_MS = 5 * 60 * 1000;
+const MAX_LOGGED_TITLES = 10;
 
 /** The one-time pairing token: single use, five minutes. A new one replaces it as soon as it is used or runs out. */
 class PairingToken {
@@ -169,7 +170,14 @@ class Connection {
       const titles = fresh.map((item) => item.change?.fields?.title?.value).filter((t) => t !== undefined && t !== null);
       peer.cursor = Math.max(peer.cursor, Number(batch.toSeq) || 0, fresh[fresh.length - 1].seq);
       this.state.save();
-      this.log({ event: 'applied', deviceId: this.hello.deviceId, count: fresh.length, titles, cursor: peer.cursor });
+      // A real session sends thousands of changes; the log shows how many and the first few titles, not all of them.
+      this.log({
+        event: 'applied',
+        deviceId: this.hello.deviceId,
+        count: fresh.length,
+        titles: titles.slice(0, MAX_LOGGED_TITLES),
+        cursor: peer.cursor,
+      });
     }
     // An old or repeated batch is acknowledged again and applied never.
     this.sendFrame({ t: 'ack', batchId: batch.batchId, upToSeq: batch.toSeq });

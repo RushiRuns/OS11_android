@@ -195,6 +195,23 @@ test("the phone's changes are applied once, acknowledged, and remembered", () =>
   assert.equal(d.events.filter((e) => e.event === 'applied').length, 1, 'a repeated batch is acknowledged, never applied');
 });
 
+test('a big batch is logged with its count and only the first few titles', () => {
+  const d = desk({ outbox: [] });
+  const c = d.open();
+  authenticate(c);
+  const items = Array.from({ length: 25 }, (_, i) => ({
+    seq: i + 1,
+    change: { id: `c${i}`, operation: 'upsert', entity: 'tasks', entityId: `t${i}`, fields: { title: { value: `Task ${i + 1}`, hlc: '1760086800000-0001-aaaaaaaa' } } },
+  }));
+
+  c.connection.receive({ t: 'changes', batchId: 'big', fromSeq: 1, toSeq: 25, items });
+
+  const applied = d.events.find((e) => e.event === 'applied');
+  assert.equal(applied.count, 25);
+  assert.deepEqual(applied.titles, Array.from({ length: 10 }, (_, i) => `Task ${i + 1}`));
+  assert.equal(d.state.data.peers['phone-1'].cursor, 25, 'all 25 were applied, only the log is short');
+});
+
 test('the cursor the desk reports in hello_ack is how far it applied the phone', () => {
   const d = desk({ outbox: [], peers: { 'phone-1': { name: 'Pixel', secret: SECRET, cursor: 7 } } });
   const c = d.open();

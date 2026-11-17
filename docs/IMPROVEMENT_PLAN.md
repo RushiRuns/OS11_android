@@ -1267,13 +1267,25 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       their fields and the phone's task reaches the desktop; a second sync moves nothing; a later change goes over; a clock
       a day behind is refused without a crash; unpair), `SyncMessagesTest` (9), `RelativeTimeTest` (4), view model (+4).
       **Known limits, on purpose:** (1) a first sync sends only the outbox, not a full snapshot, so data that never went
-      through the outbox (the perf seed, anything before sync existed) does not reach the desktop yet: full resync is an open
+      through the outbox does not reach the desktop yet (rows that predate the outbox, imports and restores, the
+      data-only changes of migrations; the perf seed DID go through it, see the device check): full resync is an open
       S1 item; (2) the clock stamps changes with the placeholder device id `local-device`, not this phone's real id (fine for
       two devices, wrong for two phones; SYNC.md section 7, "Device ID placeholder", is open); (3) changes applied from the
       desktop do not refresh widgets or re-arm reminders yet (post-apply side effects, open S1 item); (4) nothing runs in the
       background: that is S2f.
-      **Next in S2, in order:** try Sync now on the perf copy against the mock (device check); S2f WorkManager (15 minutes,
-      unmetered, no foreground service); S2g network edge cases (Wi-Fi change, desktop asleep).
+      **Device check, 2026-11-17 09:41 (perf copy on the A142, S2e build, mock desktop advertising on 192.168.1.5):** Sync now
+      worked first time. The screen went "Not synced yet", "Syncing..." (button disabled), "Synced just now. 3 changes
+      received.". The phone sent its whole outbox, **4,144 changes** (the perf seed and the test usage of the last weeks), in 21
+      batches of 200 and a last short one; the desktop's position for the phone ended at 4,144 and the session closed
+      cleanly, in under 12 s. The desktop's three sample tasks arrived as real tasks and Search finds "Mock task 1, 2, 3"
+      (so the search index sees remote-applied rows). A second press moved nothing ("Synced just now."): same position, no new
+      changes applied on the desktop. No crash. This also corrects an assumption: the seed was written through the outbox, so
+      it reached the desktop; the first-sync gap is only rows that never went through it. **Found:** the screen's footer and the
+      Settings row still said "Nothing syncs yet" (fixed: sync is by hand for now); the mock logged every title of every
+      batch (now a count and the first 10). **Not seen on the phone:** widgets and reminders after remote changes (the
+      post-apply side effects are still an open S1 item), the failure lines ("Desktop not found", refusals), Unpair.
+      **Next in S2, in order:** S2f WorkManager (15 minutes, unmetered, no foreground service); S2g network edge cases (Wi-Fi
+      change, desktop asleep).
 - [ ] Still to do in S1, in order: `sync_pending` age-out (14 days) and cycle checks on dependencies and sub-tasks; the
       24-hour skew quarantine; conflict log and its debug viewer; tag-name collision merge; full resync
       (`resync_request`); post-apply side effects (reminders re-armed, widgets, search index); the tombstone purge rule

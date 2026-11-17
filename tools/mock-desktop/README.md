@@ -70,6 +70,6 @@ apply code gets realistic input; they are not a database. No full resync, no blo
 npm test
 ```
 
-22 tests with Node's built-in runner (no packages needed): the shared auth vectors
+23 tests with Node's built-in runner (no packages needed): the shared auth vectors
 (`domain/src/test/resources/vectors/sync/auth_vectors.json`, the same file the Android tests read), and the session
 state machine from pairing through batching, duplicates, lost frames and every refusal.

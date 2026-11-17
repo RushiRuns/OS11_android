@@ -193,7 +193,8 @@ private fun PairedList(
             Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
                 OSButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) { Text("Scan pairing code") }
                 Text(
-                    text = "The camera is used only to read this code. Nothing syncs yet in this preview.",
+                    text = "The camera is used only to read this code. For now you sync by pressing Sync now; " +
+                        "nothing syncs by itself yet.",
                     style = type.meta.copy(color = colors.textTertiary),
                 )
             }
