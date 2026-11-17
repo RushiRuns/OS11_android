@@ -1,9 +1,17 @@
 package com.os11.app.di
 
 import com.os11.app.data.sync.DefaultSyncNow
+import com.os11.app.data.sync.NetworkEvents
+import com.os11.app.data.sync.OutboxWatch
 import com.os11.app.data.sync.PeerStoreFactory
+import com.os11.app.data.sync.PrefsSyncStatusStore
+import com.os11.app.data.sync.RecordingSyncNow
+import com.os11.app.data.sync.RoomOutboxWatch
 import com.os11.app.data.sync.RoomPeerStoreFactory
+import com.os11.app.data.sync.SyncActivity
 import com.os11.app.data.sync.SyncNow
+import com.os11.app.data.sync.SyncScheduler
+import com.os11.app.data.sync.SyncStatusStore
 import com.os11.app.data.sync.pairing.DefaultPairedDesktopStore
 import com.os11.app.data.sync.pairing.DesktopLocator
 import com.os11.app.data.sync.pairing.LanTransportFactory
@@ -14,14 +22,19 @@ import com.os11.app.data.sync.pairing.PairedDesktopStore
 import com.os11.app.data.sync.pairing.PairingService
 import com.os11.app.data.sync.pairing.QrPairing
 import com.os11.app.data.sync.pairing.TransportFactory
+import com.os11.app.platform.network.ConnectivityNetworkEvents
 import com.os11.app.platform.network.DesktopDiscovery
 import com.os11.app.platform.network.NsdDesktopDiscovery
+import com.os11.app.platform.work.WorkManagerSyncScheduler
+import com.os11.domain.time.Clock
 import dagger.Binds
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
 
-/** Pairing with a desktop (Phase 5, S2c). Nothing here opens a connection until the person scans a code. */
+/** Pairing and syncing with a desktop (Phase 5, S2c to S2f). Nothing connects until a code is scanned. */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class SyncModule {
@@ -45,7 +58,32 @@ abstract class SyncModule {
 
     @Binds
     abstract fun bindPeerStoreFactory(impl: RoomPeerStoreFactory): PeerStoreFactory
+}
+
+/** Syncing by itself in the background, and what it records (Phase 5, S2f). */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class SyncBackgroundModule {
+    @Binds
+    abstract fun bindSyncActivity(impl: DefaultSyncNow): SyncActivity
 
     @Binds
-    abstract fun bindSyncNow(impl: DefaultSyncNow): SyncNow
+    abstract fun bindSyncStatusStore(impl: PrefsSyncStatusStore): SyncStatusStore
+
+    @Binds
+    abstract fun bindOutboxWatch(impl: RoomOutboxWatch): OutboxWatch
+
+    @Binds
+    abstract fun bindNetworkEvents(impl: ConnectivityNetworkEvents): NetworkEvents
+
+    @Binds
+    abstract fun bindSyncScheduler(impl: WorkManagerSyncScheduler): SyncScheduler
+
+    companion object {
+        /** Every sync, by hand or in the background, goes through here so its outcome is recorded (S2f). */
+        @Provides
+        @Singleton
+        fun provideSyncNow(sync: DefaultSyncNow, status: SyncStatusStore, clock: Clock): SyncNow =
+            RecordingSyncNow(sync, status, clock)
+    }
 }

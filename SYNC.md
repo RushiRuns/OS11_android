@@ -429,6 +429,15 @@ Android will not let an app hold a socket open in the background. The design doe
 
 The sync status shows one line in Settings and a small indicator in the Browse header: "Synced just now", "Synced 2 h ago", "Not paired", "Desktop not found". No blocking UI, ever.
 
+**As built (S2f, Phase 5).** Everything here runs only while at least one desktop is paired, and stops when the last one is unpaired.
+
+- **Periodic job:** WorkManager, every 15 minutes (`SyncTriggerPolicy.PERIODIC_MINUTES`), constraint `NetworkType.UNMETERED`, unique name `os11_sync_periodic`. It runs `BackgroundSync`: one short session with each paired desktop, one after another, through the same `SyncNow` as the button. No foreground service, no wake lock, no battery constraint. The worker always reports success to WorkManager; a failure is recorded (below) and the next trigger is the retry.
+- **Network available:** `ConnectivityNetworkEvents` registers a `NetworkCallback` for "not metered" (no internet required, so a home router alone counts; a phone hotspot does not). It fires once for a network already there when the app starts. A network is given 3 s to settle before a session is asked for. The callback lives with the app's process; when the process is gone the periodic job is what runs.
+- **After a local write:** `RoomOutboxWatch` watches `MAX(seq)` of `sync_queue` (the write path itself is untouched). A rise, then 2 s of quiet, asks for a session only if a session with the desktop ended well within the last 30 minutes and the latest attempt did not fail in the last 5 minutes (`SyncTriggerPolicy.shouldPushAfterWrite`). Changes applied from the desktop never touch the outbox, so they cannot trigger a push.
+- **One request at a time:** the network and write triggers merge into one stream; after a request the next waits at least 15 s, and triggers that arrive meanwhile become one request after the gap. A request is a one-time WorkManager job `os11_sync_soon`, `UNMETERED`, expedited on Android 12 and later (older phones would need a foreground service for that, so there it runs as a normal job), appended after any request still pending so a running session is never cut off.
+- **Failures are kept:** every attempt, by hand or in the background, ends in `SyncAttempt(time, result)` in `SyncStatusStore` (`SharedPreferences`, one line per desktop, no schema change). The Sync screen reads it, so "Desktop not found. Last synced 2 h ago." is still there when the screen opens. A finished session older than a minute shows as "Synced 2 min ago" instead of "just now". `NotPaired` and `AlreadyRunning` are not attempts and are not recorded. The screen also shows "Syncing..." while a background session runs (`SyncActivity`).
+- **Not built yet:** the Browse header indicator and pull-to-refresh (they change an approved screen); a setting to allow metered networks; waking the app when the process is dead on a network change (a `PendingIntent` callback), which only the periodic job covers for now.
+
 ---
 
 ## 11. Testing Sync

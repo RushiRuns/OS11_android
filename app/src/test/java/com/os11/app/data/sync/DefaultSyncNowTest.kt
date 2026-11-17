@@ -253,12 +253,34 @@ class DefaultSyncNowTest {
         val store = RecordingStore(desktop(), secret)
         val sync = service(store, Located(emptyList()), locate = { gate.await() })
 
+        assertNull("nothing runs yet", sync.active.value)
         val first = async { sync.syncNow("desk-1") }
         delay(200) // the first one has the lock and waits for the gate
+        assertEquals("the screens can see which computer is being synced", "desk-1", sync.active.value)
         val second = sync.syncNow("desk-1")
+        assertEquals("the refused second call does not end the first one's activity", "desk-1", sync.active.value)
         gate.complete(candidates(server.hostName to server.port))
 
         assertEquals(SyncResult.AlreadyRunning, second)
         assertTrue(first.await() is SyncResult.Synced)
+        assertNull("done", sync.active.value)
+    }
+
+    @Test
+    fun `nothing is shown as running after a sync that was cancelled`() = real {
+        val gate = CompletableDeferred<Located>()
+        val sync = service(RecordingStore(desktop(), secret), Located(emptyList()), locate = { gate.await() })
+
+        val first = async { sync.syncNow("desk-1") }
+        delay(200)
+        assertEquals("desk-1", sync.active.value)
+        first.cancel()
+        first.join()
+
+        assertNull(sync.active.value)
+        // and the next one can start: the lock was released too
+        accept()
+        gate.complete(candidates(server.hostName to server.port))
+        assertTrue(sync.syncNow("desk-1") is SyncResult.Synced)
     }
 }

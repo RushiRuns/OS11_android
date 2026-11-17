@@ -57,7 +57,7 @@ private val ConfigurationEntries = listOf(
     ),
     SettingsEntry(
         "Sync (preview)",
-        "Pair this phone with your computer and sync by hand",
+        "Pair this phone with your computer; it then syncs on Wi-Fi",
         OSIcons.Link,
         OS11Route.SettingsSync,
     ),

@@ -1286,6 +1286,38 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       post-apply side effects are still an open S1 item), the failure lines ("Desktop not found", refusals), Unpair.
       **Next in S2, in order:** S2f WorkManager (15 minutes, unmetered, no foreground service); S2g network edge cases (Wi-Fi
       change, desktop asleep).
+- [x] **S2f, syncing by itself, 2026-11-17 (owner: "Yes, start S2f"; device check below):** SYNC.md section 10 "As built"
+      has the full description. `SyncTriggerPolicy` in `:domain` (15 min, 2 s write debounce, 3 s network settle, 15 s
+      minimum gap, "seen recently" = 30 min, pause after a failure = 5 min). App: `SyncWorker` (WorkManager, one worker for
+      the periodic and the one-time jobs, `UNMETERED`, no foreground service, no wake lock, always reports success to
+      WorkManager) and `WorkManagerSyncScheduler` (`UPDATE` for the periodic job, `APPEND_OR_REPLACE` for requests so a
+      running session is never cut off, expedited only on Android 12+ so no foreground service is ever needed);
+      `BackgroundSync` (one session per paired desktop, a failure does not stop the next); `SyncTriggers` (started from
+      `DeferredStartupManager` after the first frame; watches the paired list, the network and the outbox; one request
+      at a time through a conflated channel); `ConnectivityNetworkEvents` (`NetworkCallback` for "not metered", no
+      internet needed); `RoomOutboxWatch` (one DAO query on `MAX(seq)`, the write path is untouched). **Failures are
+      kept:** `SyncAttempt` and `SyncStatusStore` (`SharedPreferences`, no schema change, so the real phone's database
+      upgrade is not made any bigger); `RecordingSyncNow` wraps `DefaultSyncNow` so the button and the background job both
+      record; `SyncActivity` (from `DefaultSyncNow`) makes the screen say "Syncing..." while the background job runs; the
+      view model now reads both instead of keeping its own result. The Sync screen footer and the Settings row no longer say
+      sync is by hand. **Tests (from the result files):** app 635 (was 591), domain 139 (was 133), all green;
+      new: `SyncTriggersTest` (12, virtual time: pairing and unpairing, network settle and flapping, write debounce, burst,
+      not reached lately, after a failure, the gap and the trailing request, start twice), `SyncAttemptCodecTest` (6),
+      `VisibleResultTest` (4), `RecordingSyncNowTest` (6), `BackgroundSyncTest` (4), `PrefsSyncStatusStoreTest` (5, Robolectric),
+      `ConnectivityNetworkEventsTest` (2, Robolectric), `WorkManagerSyncSchedulerTest` (1, the real WorkManager),
+      `SyncTriggerPolicyTest` (6, domain), two more in `DefaultSyncNowTest` (active computer, cancelled run), the view model
+      tests rewritten (17). App Detekt: the 12 old findings, none in new code; domain Detekt clean. **Two bugs the tests found
+      before the phone did:** (1) a refusal code from the desktop that holds the `|` separator was cut short when read back;
+      (2) `merge(...).conflate()` let two triggers that arrived during the gap through as two requests instead of one (an
+      explicit conflated channel replaced it). One more was removed by design, not found by a test: a refused second press
+      (`AlreadyRunning`) used to leave "Syncing..." on the screen after the other sync had finished; it is no longer kept. **Known limits, on purpose:** (1) the network and write triggers
+      live in the app's process; with the process gone only the 15-minute job runs (a `PendingIntent` network callback would
+      wake the app, not done); (2) the write trigger only runs after the app's first frame, so a write made by a widget
+      or a notification action in a process that never showed the app waits for the periodic job; (3) a failed attempt
+      still costs a 4 s search plus connect timeouts (up to about 19 s) every 15 minutes while the computer is off, which is
+      the work of S2g; (4) "Sync now" still lives in the screen's view model, so leaving the screen cancels a manual
+      sync that is still running (the background job is not affected); (5) a sync starts by itself a few seconds after
+      pairing, which is new behaviour for a first pairing with thousands of outbox changes.
 - [ ] Still to do in S1, in order: `sync_pending` age-out (14 days) and cycle checks on dependencies and sub-tasks; the
       24-hour skew quarantine; conflict log and its debug viewer; tag-name collision merge; full resync
       (`resync_request`); post-apply side effects (reminders re-armed, widgets, search index); the tombstone purge rule

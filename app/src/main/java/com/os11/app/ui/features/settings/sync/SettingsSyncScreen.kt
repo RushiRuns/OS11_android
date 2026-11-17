@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.os11.app.data.sync.SyncMessages
 import com.os11.app.data.sync.SyncResult
 import com.os11.app.data.sync.pairing.PairedDesktop
+import com.os11.app.data.sync.visibleResult
 import com.os11.app.ui.components.OSButton
 import com.os11.app.ui.components.OSButtonVariant
 import com.os11.app.ui.components.OSConfirmDialog
@@ -44,8 +45,9 @@ import com.os11.app.ui.theme.OS11Theme
 import java.time.Instant
 
 /**
- * Pairing with a computer (Phase 5, S2c). Pairing is all it does so far: the status line, "Sync now" and unpair
- * come with S2e, and nothing syncs until S2f, so the row that leads here is marked as a preview.
+ * Pairing with a computer, and per computer a status line, "Sync now" and unpair (Phase 5, S2c to S2f). Syncing also
+ * runs by itself in the background; the line shows how the latest attempt ended, whoever started it. The row that
+ * leads here is still marked as a preview.
  *
  * The camera permission is asked only when the person taps Scan (SYSTEM.md), and the camera is open only while the
  * scanner is showing.
@@ -193,8 +195,9 @@ private fun PairedList(
             Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
                 OSButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) { Text("Scan pairing code") }
                 Text(
-                    text = "The camera is used only to read this code. For now you sync by pressing Sync now; " +
-                        "nothing syncs by itself yet.",
+                    text = "The camera is used only to read this code. Once paired, OS11 syncs by itself on Wi-Fi " +
+                        "(never on mobile data): every 15 minutes, when the phone joins a network, and a moment " +
+                        "after you change something. Sync now does it right away.",
                     style = type.meta.copy(color = colors.textTertiary),
                 )
             }
@@ -227,10 +230,11 @@ private fun DesktopRow(
             style = type.meta.copy(color = colors.textSecondary),
         )
         val lastSyncedMs = desktop.lastConnectedAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
-        val result = (sync as? SyncUi.Done)?.result
+        val now = System.currentTimeMillis()
+        val result = (sync as? SyncUi.Done)?.attempt.visibleResult(now)
         val failed = result != null && result !is SyncResult.Synced
         Text(
-            text = SyncMessages.statusLine(lastSyncedMs, System.currentTimeMillis(), sync == SyncUi.Running, result),
+            text = SyncMessages.statusLine(lastSyncedMs, now, sync == SyncUi.Running, result),
             style = type.meta.copy(color = if (failed) colors.danger else colors.textSecondary),
         )
         Text(

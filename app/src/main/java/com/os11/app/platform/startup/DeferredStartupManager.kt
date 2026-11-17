@@ -2,6 +2,7 @@ package com.os11.app.platform.startup
 
 import android.content.Context
 import com.os11.app.BuildConfig
+import com.os11.app.data.sync.SyncTriggers
 import com.os11.app.di.IoDispatcher
 import com.os11.app.platform.shortcuts.AppShortcutManager
 import com.os11.app.platform.widgets.WidgetUpdateManager
@@ -36,6 +37,10 @@ class DeferredStartupManager @Inject constructor(
     // tests build by hand. It is only touched when BuildConfig.PERF_SEED is true (the "perf" build type).
     @Inject
     lateinit var perfDataSeeder: PerfDataSeeder
+
+    // Field-injected for the same reason: the constructor that tests build by hand stays as it is.
+    @Inject
+    lateinit var syncTriggers: SyncTriggers
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val hasRun = AtomicBoolean(false)
@@ -91,6 +96,8 @@ class DeferredStartupManager @Inject constructor(
     }
 
     private fun startSyncEngineIfPaired() {
-        // LAN sync transport startup hook
+        // Watches the paired computers: schedules the periodic job while one is paired, and asks for a session when
+        // a network appears or a local write settles (Phase 5, S2f). Does nothing when nothing is paired.
+        if (::syncTriggers.isInitialized) syncTriggers.start(scope)
     }
 }

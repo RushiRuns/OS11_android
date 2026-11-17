@@ -19,6 +19,9 @@ import com.os11.domain.logic.sync.SyncPeerStore
 import com.os11.domain.logic.sync.SyncSession
 import com.os11.domain.time.Clock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -104,16 +107,22 @@ class DefaultSyncNow @Inject constructor(
     private val own: OwnDevice,
     private val peers: PeerStoreFactory,
     private val transports: TransportFactory,
-) : SyncNow {
+) : SyncNow,
+    SyncActivity {
     private val running = Mutex()
+    private val activeDevice = MutableStateFlow<String?>(null)
+
+    override val active: StateFlow<String?> = activeDevice.asStateFlow()
 
     override suspend fun syncNow(deviceId: String): SyncResult {
         if (!running.tryLock()) return SyncResult.AlreadyRunning
+        activeDevice.value = deviceId
         try {
             val desktop = store.find(deviceId)
             val secret = store.secretOf(deviceId)
             return if (desktop == null || secret == null) SyncResult.NotPaired else tryAddresses(desktop, secret)
         } finally {
+            activeDevice.value = null
             running.unlock()
         }
     }

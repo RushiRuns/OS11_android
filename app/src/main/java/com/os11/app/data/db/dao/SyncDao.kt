@@ -11,6 +11,7 @@ import com.os11.app.data.db.entities.SyncPeerStateEntity
 import com.os11.app.data.db.entities.SyncPendingEntity
 import com.os11.app.data.db.entities.SyncQueueEntity
 import com.os11.app.data.db.entities.SyncTombstoneEntity
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 internal interface SyncQueueDao {
@@ -28,6 +29,10 @@ internal interface SyncQueueDao {
 
     @Query("SELECT COUNT(*) FROM sync_queue")
     suspend fun count(): Int
+
+    /** The newest outbox position, 0 when the outbox is empty. Re-emits on any change to the table. */
+    @Query("SELECT COALESCE(MAX(seq), 0) FROM sync_queue")
+    fun observeLatestSeq(): Flow<Long>
 
     @Query(
         """

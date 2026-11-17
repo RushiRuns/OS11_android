@@ -1,5 +1,8 @@
 package com.os11.app.ui.features.settings.sync
 
+import com.os11.app.data.sync.FakeActivity
+import com.os11.app.data.sync.MemoryStatusStore
+import com.os11.app.data.sync.SyncAttempt
 import com.os11.app.data.sync.SyncResult
 import com.os11.app.data.sync.pairing.Located
 import com.os11.app.data.sync.pairing.PairedDesktop
@@ -18,6 +21,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -71,8 +75,11 @@ class SettingsSyncViewModelTest {
 
     private var syncResult: suspend (String) -> SyncResult = { SyncResult.Synced(0, 0) }
 
+    private val status = MemoryStatusStore()
+    private val activity = FakeActivity()
+
     private fun viewModel(store: FakeStore = FakeStore()) =
-        SettingsSyncViewModel(pairing, { located(it) }, { syncResult(it) }, store)
+        SettingsSyncViewModel(pairing, { located(it) }, { syncResult(it) }, store, status, activity)
 
     @Test
     fun `a code is ignored unless the camera is open`() {
@@ -208,58 +215,114 @@ class SettingsSyncViewModelTest {
         assertEquals(Lookup.Found("192.168.1.61", 7411), vm.lookups.value["desk-2"])
     }
 
+    /** What the real stack does around a sync: shows it as active, ends in a recorded attempt. */
+    private fun realisticSync(answer: suspend (String) -> SyncResult): suspend (String) -> SyncResult = { id ->
+        calls += "sync $id"
+        activity.current.value = id
+        val result = answer(id)
+        status.record(id, SyncAttempt(RECORDED_AT, result))
+        activity.current.value = null
+        result
+    }
+
+    private fun TestScope.watchSyncStates(vm: SettingsSyncViewModel) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.syncStates.collect { } }
+    }
+
     @Test
-    fun `sync now shows running, then what the sync ended in`() {
+    fun `sync now shows running, then what the sync ended in`() = runTest {
         val answer = CompletableDeferred<SyncResult>()
-        syncResult = { answer.await() }
+        syncResult = realisticSync { answer.await() }
         val vm = viewModel()
+        watchSyncStates(vm)
 
         vm.syncNow(desk)
         assertEquals(SyncUi.Running, vm.syncStates.value["desk-1"])
 
         answer.complete(SyncResult.Synced(3, 1))
-        assertEquals(SyncUi.Done(SyncResult.Synced(3, 1)), vm.syncStates.value["desk-1"])
+        assertEquals(SyncUi.Done(SyncAttempt(RECORDED_AT, SyncResult.Synced(3, 1))), vm.syncStates.value["desk-1"])
     }
 
     @Test
-    fun `pressing sync now again while one runs starts nothing new`() {
-        var calls = 0
+    fun `pressing sync now again while one runs starts nothing new`() = runTest {
         val answer = CompletableDeferred<SyncResult>()
-        syncResult = {
-            calls++
-            answer.await()
-        }
+        syncResult = realisticSync { answer.await() }
         val vm = viewModel()
+        watchSyncStates(vm)
 
         repeat(3) { vm.syncNow(desk) }
         answer.complete(SyncResult.Synced(0, 0))
         vm.syncNow(desk)
 
-        assertEquals("two runs: the first, and the one after it finished", 2, calls)
+        assertEquals("two runs: the first, and the one after it finished", 2, calls.count { it.startsWith("sync") })
     }
 
     @Test
-    fun `a failed sync is kept so the screen can say why`() {
-        syncResult = { SyncResult.NotReached(null) }
+    fun `a failed sync is kept so the screen can say why`() = runTest {
+        syncResult = realisticSync { SyncResult.NotReached(null) }
         val vm = viewModel()
+        watchSyncStates(vm)
 
         vm.syncNow(desk)
 
-        assertEquals(SyncUi.Done(SyncResult.NotReached(null)), vm.syncStates.value["desk-1"])
+        assertEquals(
+            SyncUi.Done(SyncAttempt(RECORDED_AT, SyncResult.NotReached(null))),
+            vm.syncStates.value["desk-1"],
+        )
     }
 
     @Test
-    fun `unpairing forgets the computer and its status`() {
+    fun `a failure that happened in the background is there when the screen opens`() = runTest {
+        val attempt = SyncAttempt(RECORDED_AT, SyncResult.NotReached(null))
+        status.record("desk-1", attempt)
+        val vm = viewModel(FakeStore(listOf(desk)))
+        watchSyncStates(vm)
+
+        assertEquals(SyncUi.Done(attempt), vm.syncStates.value["desk-1"])
+    }
+
+    @Test
+    fun `a sync running in the background shows as running here too`() = runTest {
+        status.record("desk-1", SyncAttempt(RECORDED_AT, SyncResult.Failed))
+        val vm = viewModel(FakeStore(listOf(desk)))
+        watchSyncStates(vm)
+
+        activity.current.value = "desk-1"
+        assertEquals(SyncUi.Running, vm.syncStates.value["desk-1"])
+
+        activity.current.value = null
+        assertEquals(SyncUi.Done(SyncAttempt(RECORDED_AT, SyncResult.Failed)), vm.syncStates.value["desk-1"])
+    }
+
+    @Test
+    fun `pressing sync now while the background job syncs that computer starts nothing new`() = runTest {
+        syncResult = realisticSync { SyncResult.Synced(0, 0) }
+        val vm = viewModel()
+        activity.current.value = "desk-1"
+
+        vm.syncNow(desk)
+
+        assertTrue(calls.none { it.startsWith("sync") })
+    }
+
+    @Test
+    fun `unpairing forgets the computer and its status`() = runTest {
         val store = FakeStore(listOf(desk))
         located = { Located(emptyList()) }
+        status.record("desk-1", SyncAttempt(RECORDED_AT, SyncResult.Failed))
         val vm = viewModel(store)
-        vm.syncNow(desk)
+        watchSyncStates(vm)
         vm.lookFor(listOf(desk))
+        assertTrue(vm.syncStates.value.containsKey("desk-1"))
 
         vm.unpair("desk-1")
 
         assertEquals(listOf("desk-1"), store.removed)
         assertEquals(null, vm.syncStates.value["desk-1"])
         assertEquals(null, vm.lookups.value["desk-1"])
+    }
+
+    private companion object {
+        const val RECORDED_AT = 1_760_000_000_000L
     }
 }

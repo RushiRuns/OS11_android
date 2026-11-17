@@ -2,8 +2,10 @@ package com.os11.app.ui.features.settings.sync
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.os11.app.data.sync.SyncActivity
+import com.os11.app.data.sync.SyncAttempt
 import com.os11.app.data.sync.SyncNow
-import com.os11.app.data.sync.SyncResult
+import com.os11.app.data.sync.SyncStatusStore
 import com.os11.app.data.sync.pairing.LocateDesktop
 import com.os11.app.data.sync.pairing.PairedDesktop
 import com.os11.app.data.sync.pairing.PairedDesktopStore
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -37,13 +40,11 @@ sealed interface PairUiState {
     data class Problem(val message: String) : PairUiState
 }
 
-/** Where a manual sync with one paired computer stands, in this app run. */
+/** Where syncing with one paired computer stands: running now (by anyone), or how the latest attempt ended. */
 sealed interface SyncUi {
-    data object Idle : SyncUi
-
     data object Running : SyncUi
 
-    data class Done(val result: SyncResult) : SyncUi
+    data class Done(val attempt: SyncAttempt) : SyncUi
 }
 
 /** What the screen says about finding one paired computer on the network right now. */
@@ -63,6 +64,8 @@ class SettingsSyncViewModel @Inject constructor(
     private val locate: LocateDesktop,
     private val syncNow: SyncNow,
     private val store: PairedDesktopStore,
+    private val status: SyncStatusStore,
+    private val activity: SyncActivity,
 ) : ViewModel() {
 
     val desktops: StateFlow<List<PairedDesktop>> =
@@ -129,24 +132,29 @@ class SettingsSyncViewModel @Inject constructor(
         mutableState.value = PairUiState.Idle
     }
 
-    private val mutableSyncStates = MutableStateFlow<Map<String, SyncUi>>(emptyMap())
-    val syncStates: StateFlow<Map<String, SyncUi>> = mutableSyncStates.asStateFlow()
-
-    /** Runs one sync with [desktop] now. A second press while one runs is ignored. */
-    fun syncNow(desktop: PairedDesktop) {
-        if (mutableSyncStates.value[desktop.deviceId] == SyncUi.Running) return
-        mutableSyncStates.update { it + (desktop.deviceId to SyncUi.Running) }
-        viewModelScope.launch {
-            val result = syncNow.syncNow(desktop.deviceId)
-            mutableSyncStates.update { it + (desktop.deviceId to SyncUi.Done(result)) }
+    /**
+     * What each computer's line says: running if any sync with it is in progress (a press of Sync now or the
+     * background job), otherwise how the latest attempt ended. The attempts are kept on the phone, so a failure in the
+     * background is still here when the screen opens.
+     */
+    val syncStates: StateFlow<Map<String, SyncUi>> = combine(activity.active, status.observe()) { active, attempts ->
+        buildMap<String, SyncUi> {
+            attempts.forEach { (id, attempt) -> put(id, SyncUi.Done(attempt)) }
+            if (active != null) put(active, SyncUi.Running)
         }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
+
+    /** Runs one sync with [desktop] now; the outcome is recorded where [syncStates] reads it. */
+    fun syncNow(desktop: PairedDesktop) {
+        if (activity.active.value == desktop.deviceId) return
+        viewModelScope.launch { syncNow.syncNow(desktop.deviceId) }
     }
 
     /** Forgets a computer: its row, its secret and its cursors. The data already received stays on this phone. */
     fun unpair(deviceId: String) {
         viewModelScope.launch {
             store.remove(deviceId)
-            mutableSyncStates.update { it - deviceId }
+            status.forget(deviceId)
             mutableLookups.update { it - deviceId }
         }
     }
