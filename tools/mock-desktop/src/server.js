@@ -6,7 +6,7 @@
 //
 //   node src/server.js [--port 7411] [--host <ip in the QR>] [--name "Mock desktop"] [--outbox 3]
 //                      [--state <folder>] [--fresh] [--json] [--advertise]
-//                      [--forget-cursors] [--more-tasks 5] [--drop-after 3] [--duplicate]
+//                      [--forget-cursors] [--more-tasks 5] [--drop-after 3] [--duplicate] [--slow-acks 400]
 //
 // The last four make trouble on purpose, to see how the phone copes (SYNC.md section 11, fault injection):
 //   --forget-cursors  the desktop forgets how far it applied each phone, so the phone sends its whole outbox again
@@ -14,6 +14,8 @@
 //   --drop-after N    cuts the connection (no goodbye, the last acknowledgement is lost) once N batches from the phone
 //                     have arrived; only the first time, so the next session can finish
 //   --duplicate       sends every batch and every acknowledgement twice
+//   --slow-acks MS    holds every acknowledgement back by MS milliseconds, so a long session lasts long enough to
+//                     interrupt by hand (a sync of 4,000 changes otherwise ends in about three seconds)
 //
 // --advertise announces the server on the local network as `_os11-sync._tcp` with the TXT records `dev` (this desktop's
 // device id) and `v` (the protocol version), as the real desktop's `bonjour-service` will (SYNC.md section 9). It needs
@@ -27,7 +29,7 @@ const { Connection, PairingToken } = require('./session');
 const { open } = require('./state');
 
 function parseArgs(argv) {
-  const options = { port: 7411, host: null, name: 'Mock desktop', outbox: 3, state: path.join(__dirname, '..', '.state'), fresh: false, json: false, advertise: false, forgetCursors: false, moreTasks: 0, dropAfter: 0, duplicate: false };
+  const options = { port: 7411, host: null, name: 'Mock desktop', outbox: 3, state: path.join(__dirname, '..', '.state'), fresh: false, json: false, advertise: false, forgetCursors: false, moreTasks: 0, dropAfter: 0, duplicate: false, slowAcks: 0 };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     const next = () => argv[++i];
@@ -43,6 +45,7 @@ function parseArgs(argv) {
     else if (flag === '--more-tasks') options.moreTasks = Number(next());
     else if (flag === '--drop-after') options.dropAfter = Number(next());
     else if (flag === '--duplicate') options.duplicate = true;
+    else if (flag === '--slow-acks') options.slowAcks = Number(next());
     else throw new Error(`Unknown option ${flag}`);
   }
   return options;
@@ -115,10 +118,14 @@ async function main() {
       token,
       log,
       send: (frame) => {
-        if (ws.readyState !== ws.OPEN) return;
         const text = JSON.stringify(frame);
-        ws.send(text);
-        if (options.duplicate && (frame.t === 'changes' || frame.t === 'ack')) ws.send(text);
+        const deliver = () => {
+          if (ws.readyState !== ws.OPEN) return;
+          ws.send(text);
+          if (options.duplicate && (frame.t === 'changes' || frame.t === 'ack')) ws.send(text);
+        };
+        if (options.slowAcks > 0 && frame.t === 'ack') setTimeout(deliver, options.slowAcks);
+        else deliver();
       },
       close: () => ws.close(1000, 'done'),
     });

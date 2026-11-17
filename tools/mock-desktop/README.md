@@ -35,7 +35,7 @@ certificate, the identity and every paired phone), `--json` (one JSON event per 
 this), `--advertise` (announce the server on the network as `_os11-sync._tcp`, so the phone can find it without the
 address in the code; needs one more package, see below).
 
-Four more options make trouble on purpose, to see how the phone copes (SYNC.md section 11, fault injection):
+Five more options make trouble on purpose, to see how the phone copes (SYNC.md section 11, fault injection):
 
 | Option | What it does |
 |---|---|
@@ -43,6 +43,7 @@ Four more options make trouble on purpose, to see how the phone copes (SYNC.md s
 | `--more-tasks K` | adds `K` new sample tasks (`Mock task 4`, ...) to what the desktop offers, so the phone has something new to receive |
 | `--drop-after N` | cuts the connection (no goodbye, the last acknowledgement is lost) once `N` batches from the phone have arrived; only the first time, so the next session can finish |
 | `--duplicate` | sends every batch and every acknowledgement twice |
+| `--slow-acks MS` | holds every acknowledgement back by `MS` milliseconds, so a long session lasts long enough to interrupt by hand (4,000 changes otherwise take about three seconds) |
 
 They apply to the next start and are not remembered, except that the cursors and sample tasks they change are saved with the
 rest of the state.

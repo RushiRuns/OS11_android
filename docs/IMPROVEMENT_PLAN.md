@@ -1345,6 +1345,52 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       install shows two sessions in a row (periodic first run plus the network trigger): harmless, a short initial delay on
       the periodic job would remove it; (d) `adb shell input text` drops letters when typing fast (the test tasks are named
       "Pushon" and "Puhto").
+- [x] **S2g, network edge cases, 2026-11-17 (owner: "Yes, start S2g"; committed `64b6446`, device check below):** what the
+      checks of S2f left open. **Built:** (1) the TCP connect timeout is 4 s, not 10 s (`PinnedTls.DEFAULT_CONNECT_TIMEOUT_MS`;
+      the 15 s limit for connect, TLS and upgrade together is unchanged), because a sleeping or firewalled computer cost a
+      failed attempt 19 s; (2) a background session that was **cut off after the computer was reached** is tried again by
+      WorkManager (`BackgroundSync.shouldRetry`, `Result.retry()`, WorkManager's backoff 30 s and doubling, at most 3
+      times); nothing else is retried soon (a computer that cannot be found is probably asleep, a refusal or a failure will
+      not change by itself); (3) **Sync now runs in an app scope** (`ManualSync`, `AppScopeManualSync`), so leaving the Sync
+      screen no longer cuts a running sync off (S2f limit 4 is gone), and an exception that gets out of it is caught instead of
+      ending the app; (4) discovery removes its open Android 14 service callbacks when a search ends (`NsdDesktopDiscovery`),
+      for a network that changes or drops before a found service answers; (5) mock desktop options for fault injection,
+      `--forget-cursors`, `--more-tasks K`, `--drop-after N`, `--duplicate`, `--slow-acks MS` (README, 3 more Node tests).
+      **Tests (from the result files):** app 646 (was 635), domain 139, mock 26 (was 23), all green; app Detekt the 12 old
+      findings. New: `SyncResumeTest` (2, real TLS: a 450-change first sync is cut after the second batch and the next sync
+      finishes, every task arrives once and none twice; and a cut after the first batch), `ManualSyncTest` (2),
+      `BackgroundSyncTest` (+3, the retry rule), `PinnedTlsTest` (+1, the timeouts), view model tests adapted.
+      **A test I wrote in S2f was flaky and is fixed:** `WorkManagerSyncSchedulerTest` started a real WorkManager, whose Room
+      database kept a background thread alive after Robolectric's reset; the next test class failed with "Illegal connection
+      pointer" that was not its own (`PomodoroServiceTest`, then `AttachmentServiceTest`, two full runs in a row; the S2f
+      run had passed by luck). It now reads the job definitions (`periodicRequest()`, `soonRequest()`) and never starts
+      WorkManager; the third full run was clean. **Device check, 2026-11-17 11:14 to 11:22 (perf copy on the A142, S2g
+      build; the owner said the phone was free and allowed me to switch its Wi-Fi off and on with adb, which I always ended
+      with Wi-Fi on):** (A) *a computer that does not answer:* with the mock stopped, a launch took 11.6 s from process start
+      to the end of the background attempt, against about 22 s for the same launch before (a failed attempt of about 7.6 s
+      instead of 18.5 s: 4 s search plus 4 s connect). (B) *cut mid-way, then retry:* the mock (`--forget-cursors
+      --drop-after 2`) took two batches (cursor 200, 400) and cut the connection; WorkManager logged RETRY at 11:15:02 and
+      the retry finished at 11:15:35 (33 s later); the second session started at 401 and the mock's cursor then went 600,
+      800, ... 4146 in steps of 200: every one of the phone's 4,146 outbox changes was applied exactly once. (C) *duplicate
+      delivery:* with `--more-tasks 3 --duplicate` the mock sent the three new tasks (seq 4 to 6) with every frame twice and
+      the Sync screen said "Synced just now. 3 changes received." (not 6). (D) *leaving the screen:* Sync now pressed with a
+      full resend pending, the Sync screen left 1.6 s later (back on My Day, checked from the screen text); the session went
+      on to the end (cursor 4146, `session_end`) and the line read "Synced just now." when the screen was opened again.
+      (E) *Wi-Fi lost during a session:* with `--slow-acks 500` (a resend lasting about 10 s), Wi-Fi switched off 3.5 s in
+      (seven batches done, cursor 1400): the Sync line said "Sync was interrupted. It picks up where it stopped." within
+      about a second, no hang; Wi-Fi back on at 11:21:22: a background run started about 4 s later, continued at 1600 and
+      went through 4146 (no repeats, no gaps), done 17 s after Wi-Fi came back. (F) *Wi-Fi off and on while idle:* the
+      network trigger ran by itself, the background run ended 7 s after Wi-Fi was switched on, and the mock logged a session.
+      No `FATAL EXCEPTION` or ANR. **Not seen on the device:** a real sleeping computer (a stopped mock stands in: the
+      phone cannot tell them apart, both drop the packets); WorkManager stopping a *background* session when the network
+      constraint is lost mid-session (only a manual session was cut by Wi-Fi; the retry rule was seen on a cut by the
+      desktop); a Wi-Fi change during the 4 s search (the callback cleanup is not exercised); Android before 14; the slow
+      Wi-Fi where 4 s is too short for a live desktop (a TCP connect on the same Wi-Fi takes milliseconds; if a slow router
+      ever needs more, `PinnedTls.clientFor(connectTimeoutMs = ...)` is the one place). **Found:** the mock's whole resend of
+      4,146 changes takes about three seconds without `--slow-acks`, so a mid-session cut by hand needs the flag; adb input
+      taps right after a fresh launch are still swallowed. **Known limits, on purpose:** an interrupted *manual* sync is not
+      retried by itself (the network trigger, the periodic job or the next press finishes it); the retry is for the
+      background path only; a computer woken after a long sleep is found by the next trigger, not by listening for it.
 - [ ] Still to do in S1, in order: `sync_pending` age-out (14 days) and cycle checks on dependencies and sub-tasks; the
       24-hour skew quarantine; conflict log and its debug viewer; tag-name collision merge; full resync
       (`resync_request`); post-apply side effects (reminders re-armed, widgets, search index); the tombstone purge rule
