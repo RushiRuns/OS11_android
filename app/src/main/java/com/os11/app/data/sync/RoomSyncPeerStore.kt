@@ -65,9 +65,12 @@ internal class RoomSyncPeerStore(
         db.syncPeerStateDao().getPeerState(peerId)?.lastReceivedSeq ?: 0
 
     override suspend fun applyFromPeer(peerId: String, items: List<SyncItem>, throughSeq: Long) {
-        // Each change in a transaction of its own, then the cursor. A change that fails rolls back only itself and the rest
-        // of the batch goes on. A crash between the changes and the cursor is harmless: the batch comes again and applying
-        // a change twice changes nothing (the merge is idempotent), so "applied together with its cursor" is not needed.
+        // Each change in a transaction of its own, then the cursor. A change that fails rolls back only itself and the
+        // rest
+        // of the batch goes on. A crash between the changes and the cursor is harmless: the batch comes again and
+        // applying
+        // a change twice changes nothing (the merge is idempotent), so "applied together with its cursor" is not
+        // needed.
         items.forEach { applyOrSetAside(peerId, it) }
         db.inWriteTransaction {
             val state = db.syncPeerStateDao().getPeerState(peerId) ?: SyncPeerStateEntity(peerId)
@@ -83,8 +86,10 @@ internal class RoomSyncPeerStore(
     }
 
     /**
-     * One change that cannot be applied (a value the tables refuse) is set aside in `sync_conflict_log` and the rest of the
-     * batch goes on. Before, it threw, the whole batch was rolled back, the same batch came again in every session and the
+     * One change that cannot be applied (a value the tables refuse) is set aside in `sync_conflict_log` and the rest of
+     * the
+     * batch goes on. Before, it threw, the whole batch was rolled back, the same batch came again in every session and
+     * the
      * phone said "Something went wrong while syncing" for good (found with the real desktop, 2026-11-17). A clock too
      * far ahead still refuses the whole batch (SYNC.md section 4), and a cancelled sync is not a failure.
      * The change runs in its own transaction, so a refused statement cannot leave the batch's transaction unusable.
@@ -121,7 +126,8 @@ internal class RoomSyncPeerStore(
         val gone = (db.syncQueueDao().minSeq() ?: 1L) - 1
         return when {
             peerCursor > highest -> {
-                // This phone's data came back from an older copy: new rows would get numbers the computer already counts
+                // This phone's data came back from an older copy: new rows would get numbers the computer already
+                // counts
                 // as applied and be ignored. The numbers are reserved first.
                 reserveOutboxNumbers(peerCursor)
                 "The computer says it has applied our changes up to $peerCursor, but our outbox ends at $highest: " +

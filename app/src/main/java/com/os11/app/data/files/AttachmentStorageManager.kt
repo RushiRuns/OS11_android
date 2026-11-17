@@ -9,6 +9,7 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.os11.app.di.IoDispatcher
+import com.os11.domain.logic.sync.BlobProtocol
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -40,11 +41,39 @@ class AttachmentStorageManager @Inject constructor(
 
     fun getAttachmentsBaseDir(): File = File(context.filesDir, "attachments")
 
+    private companion object {
+        const val NO_SUCH_ATTACHMENT = ".no-such-attachment"
+    }
+
     fun getTaskDir(taskId: String): File = File(getAttachmentsBaseDir(), taskId)
 
     fun getThumbsDir(taskId: String): File = File(getTaskDir(taskId), "thumbs")
 
     fun getAttachmentFile(taskId: String, filename: String): File = File(getTaskDir(taskId), filename)
+
+    /**
+     * The file of an attachment. One made on this phone is `<id>.<ext>` under its task, which is its own `filename`.
+     * One that came by sync is stored at the same kind of place, made from the two ids and a plain extension only: the
+     * name the other device sent is never used as a path (SYNC.md section 7).
+     */
+    fun attachmentFile(taskId: String, id: String, filename: String): File {
+        val plainName = filename.isNotEmpty() && filename == File(filename).name && ".." !in filename
+        val own = File(getTaskDir(taskId), filename)
+        if (plainName && BlobProtocol.isSafeId(taskId) && own.exists()) return own
+        // An id that is not safe has no file here: a place that cannot exist, so nothing outside the folder is touched.
+        val relative = BlobProtocol.relativePath(taskId, id, filename) ?: NO_SUCH_ATTACHMENT
+        return File(getAttachmentsBaseDir(), relative)
+    }
+
+    /**
+     * A thumbnail for an image that arrived by sync. False if it could not be made (the file is then shown without
+     * one).
+     */
+    fun createThumbnail(taskId: String, id: String, source: File): Boolean {
+        if (!BlobProtocol.isSafeId(taskId) || !BlobProtocol.isSafeId(id)) return false
+        val thumb = File(getThumbsDir(taskId), "$id.thumb.webp")
+        return generateThumbnail(source, thumb)
+    }
 
     fun getThumbnailFile(taskId: String, id: String): File? {
         val thumb = File(getThumbsDir(taskId), "$id.thumb.webp")
@@ -100,7 +129,7 @@ class AttachmentStorageManager @Inject constructor(
 
     suspend fun deleteAttachmentFile(taskId: String, filename: String, id: String): Boolean =
         withContext(ioDispatcher) {
-            val file = File(getTaskDir(taskId), filename)
+            val file = attachmentFile(taskId, id, filename)
             val thumb = File(getThumbsDir(taskId), "$id.thumb.webp")
 
             val fileDeleted = if (file.exists()) file.delete() else true

@@ -166,10 +166,14 @@ class AttachmentService @Inject constructor(
 
     fun getAttachmentFile(taskId: String, filename: String): File = storageManager.getAttachmentFile(taskId, filename)
 
+    /** Where the file of this attachment is (or would be): see [AttachmentStorageManager.attachmentFile]. */
+    fun getAttachmentFile(item: AttachmentItem): File =
+        storageManager.attachmentFile(item.taskId, item.id, item.filename)
+
     fun getShareableUri(file: File): Uri = storageManager.getShareableUri(file)
 
     private fun toItem(entity: AttachmentEntity, explicitThumbPath: String? = null): AttachmentItem {
-        val file = if (!entity.isLink) storageManager.getAttachmentFile(entity.taskId, entity.filename) else null
+        val file = entity.takeUnless { it.isLink }?.let { storageManager.attachmentFile(it.taskId, it.id, it.filename) }
         val filePath = if (file?.exists() == true) file.absolutePath else null
         val thumbFile = if (!entity.isLink) storageManager.getThumbnailFile(entity.taskId, entity.id) else null
         val thumbPath = explicitThumbPath ?: thumbFile?.absolutePath

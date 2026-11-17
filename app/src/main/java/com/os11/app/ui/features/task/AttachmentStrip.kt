@@ -235,11 +235,13 @@ private fun AttachmentCard(item: AttachmentItem, onClick: () -> Unit, onDelete: 
                         style = type.meta,
                         color = colors.textSecondary,
                     )
-                    if (item.blobState != "present") {
+                    item.stateLabel?.let { label ->
                         Text(
-                            text = if (item.blobState == "pending") "Pending" else "Missing",
+                            text = label,
                             style = type.meta.copy(fontWeight = FontWeight.Bold),
                             color = colors.warning,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

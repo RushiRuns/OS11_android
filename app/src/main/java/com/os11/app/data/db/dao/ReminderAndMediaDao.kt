@@ -79,6 +79,20 @@ internal interface AttachmentDao {
     @Query("SELECT * FROM attachments ORDER BY created_at ASC, id ASC")
     suspend fun getAll(): List<AttachmentEntity>
 
+    /** Files this phone has not got (a row that arrived by sync before its file), oldest first. */
+    @Query(
+        """
+        SELECT * FROM attachments
+        WHERE is_link = 0 AND blob_state != 'present'
+        ORDER BY created_at ASC, id ASC
+        """,
+    )
+    suspend fun getNotPresent(): List<AttachmentEntity>
+
+    /** `blob_state` is local (never synced), so this is not a tracked write. */
+    @Query("UPDATE attachments SET blob_state = :state WHERE id = :id")
+    suspend fun setBlobState(id: String, state: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(attachment: AttachmentEntity)
 

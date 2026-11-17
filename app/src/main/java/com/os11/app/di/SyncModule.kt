@@ -1,6 +1,9 @@
 package com.os11.app.di
 
+import com.os11.app.data.sync.AppBlobPortProvider
 import com.os11.app.data.sync.AppScopeManualSync
+import com.os11.app.data.sync.AttachmentFiles
+import com.os11.app.data.sync.BlobPortProvider
 import com.os11.app.data.sync.DefaultQueueSnapshot
 import com.os11.app.data.sync.DefaultSyncNow
 import com.os11.app.data.sync.InMemoryResyncRequests
@@ -18,6 +21,7 @@ import com.os11.app.data.sync.RoomOutboxMaintenance
 import com.os11.app.data.sync.RoomOutboxWatch
 import com.os11.app.data.sync.RoomPeerStoreFactory
 import com.os11.app.data.sync.SnapshotMarks
+import com.os11.app.data.sync.StorageAttachmentFiles
 import com.os11.app.data.sync.SyncActivity
 import com.os11.app.data.sync.SyncNow
 import com.os11.app.data.sync.SyncScheduler
@@ -47,6 +51,7 @@ import javax.inject.Singleton
 /** Pairing and syncing with a desktop (Phase 5, S2c to S2f). Nothing connects until a code is scanned. */
 @Module
 @InstallIn(SingletonComponent::class)
+@Suppress("TooManyFunctions") // a list of bindings
 abstract class SyncModule {
     @Binds
     abstract fun bindPairedDesktopStore(impl: DefaultPairedDesktopStore): PairedDesktopStore
@@ -80,6 +85,12 @@ abstract class SyncModule {
 
     @Binds
     abstract fun bindOutboxMaintenance(impl: RoomOutboxMaintenance): OutboxMaintenance
+
+    @Binds
+    abstract fun bindAttachmentFiles(impl: StorageAttachmentFiles): AttachmentFiles
+
+    @Binds
+    abstract fun bindBlobPortProvider(impl: AppBlobPortProvider): BlobPortProvider
 }
 
 /** Syncing by itself in the background, and what it records (Phase 5, S2f). */

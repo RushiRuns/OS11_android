@@ -68,7 +68,8 @@ interface HlcClock {
 
     /**
      * Tells the clock which device it stamps for, and where it left off ([last] is the value it stored). Used once at
-     * start-up: the id is not known when the clock is made (it is read from `local_identity`). Does nothing if the clock
+     * start-up: the id is not known when the clock is made (it is read from `local_identity`). Does nothing if the
+     * clock
      * already has a device id.
      */
     fun bindDevice(deviceId: String, last: Hlc? = null) {}
@@ -87,8 +88,10 @@ class DefaultHlcClock(private val clock: Clock, deviceId: String?, initialHlc: H
     override val isBound: Boolean @Synchronized get() = device != null
 
     /**
-     * The real id of this device (the first 8 hex characters of `local_identity.id`, SYNC.md section 4), known only after
-     * the database is open. Until then the clock refuses to stamp: a placeholder here once became the device part of every
+     * The real id of this device (the first 8 hex characters of `local_identity.id`, SYNC.md section 4), known only
+     * after
+     * the database is open. Until then the clock refuses to stamp: a placeholder here once became the device part of
+     * every
      * change the phone sent (`localdev`), which a strict receiver rejects. [deviceId] must be a UUID or 8 or more hex
      * characters, so a name cannot slip in again.
      */
@@ -104,7 +107,7 @@ class DefaultHlcClock(private val clock: Clock, deviceId: String?, initialHlc: H
     }
 
     private fun requireDevice(): String =
-        device ?: throw IllegalStateException("The sync clock has no device id yet: bindDevice() comes first.")
+        checkNotNull(device) { "The sync clock has no device id yet: bindDevice() comes first." }
 
     @Synchronized
     override fun tick(): Hlc {

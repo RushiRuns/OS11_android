@@ -8,6 +8,8 @@ import com.os11.app.data.db.DatabaseInitializer
 import com.os11.app.data.db.OS11Database
 import com.os11.app.data.db.entities.DeviceEntity
 import com.os11.app.data.sync.ApplyRemoteWriter
+import com.os11.app.data.sync.AttachmentBlobPort
+import com.os11.app.data.sync.AttachmentFiles
 import com.os11.app.data.sync.InMemorySnapshotMarks
 import com.os11.app.data.sync.QueueSnapshot
 import com.os11.app.data.sync.RoomOutboxMaintenance
@@ -19,14 +21,21 @@ import com.os11.domain.logic.sync.DefaultHlcClock
 import com.os11.domain.logic.sync.SyncFrame
 import com.os11.domain.logic.sync.SyncSession
 import com.os11.domain.time.TestClock
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
+import java.nio.file.Files
 
 /**
  * A whole device on an in-memory database: the real [TrackedWriter] for local writes, the real [ApplyRemoteWriter] and
  * [RoomSyncPeerStore] for what comes from the other device, and its own clock.
  */
-internal class RoomDevice(val id: String, startMs: Long = 1_760_000_000_000L) {
+internal class RoomDevice(
+    val id: String,
+    startMs: Long = 1_760_000_000_000L,
+    files: AttachmentFiles? = null,
+    maxAttachmentMb: Int = 25,
+) {
     val db: OS11Database = OS11Database.buildInMemory(ApplicationProvider.getApplicationContext<Context>())
     val clock = TestClock(startMs)
     private val hlc = DefaultHlcClock(clock, id)
@@ -34,12 +43,16 @@ internal class RoomDevice(val id: String, startMs: Long = 1_760_000_000_000L) {
     val marks = InMemorySnapshotMarks()
     val store = RoomSyncPeerStore(
         db,
-        ApplyRemoteWriter(db, hlc, clock),
+        ApplyRemoteWriter(db, hlc, clock, files),
         clock,
         id,
         SnapshotSupport(QueueSnapshot { writer.queueSnapshot() }, marks),
     )
     val maintenance = RoomOutboxMaintenance(db, clock)
+
+    /** Where this device keeps attachment files, and the disk side of its file transfer. */
+    val attachmentsRoot: java.io.File = Files.createTempDirectory("os11-attachments-").toFile()
+    val blobs = AttachmentBlobPort(db, attachmentsRoot, Dispatchers.Unconfined, null, maxAttachmentMb)
 
     init {
         runBlocking { DatabaseInitializer.seedDefaults(db, clock) }
@@ -52,7 +65,10 @@ internal class RoomDevice(val id: String, startMs: Long = 1_760_000_000_000L) {
         )
     }
 
-    fun close() = db.close()
+    fun close() {
+        db.close()
+        attachmentsRoot.deleteRecursively()
+    }
 }
 
 /** One session between two devices over a reliable, ordered link, run until both have nothing left to send. */

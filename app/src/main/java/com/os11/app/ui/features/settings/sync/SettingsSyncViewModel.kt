@@ -62,6 +62,7 @@ sealed interface Lookup {
 }
 
 @HiltViewModel
+@Suppress("TooManyFunctions") // one function per button on the screen
 class SettingsSyncViewModel @Inject constructor(
     private val pairing: QrPairing,
     private val locate: LocateDesktop,
@@ -181,8 +182,10 @@ class SettingsSyncViewModel @Inject constructor(
     }
 
     /**
-     * The other direction: asks [desktop] to send everything it has (SYNC.md section 8, `resync_request`) and syncs now.
-     * For a phone that lost data, or that was paired after the computer's outbox was cleaned up. Nothing is deleted, and
+     * The other direction: asks [desktop] to send everything it has (SYNC.md section 8, `resync_request`) and syncs
+     * now.
+     * For a phone that lost data, or that was paired after the computer's outbox was cleaned up. Nothing is deleted,
+     * and
      * what is already the same changes nothing.
      */
     fun getEverything(desktop: PairedDesktop) {

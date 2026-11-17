@@ -78,11 +78,11 @@ private suspend fun firstMissing(exists: Exists, vararg refs: Pair<String, Strin
 }
 
 /** The entities that sync, looked up by table name. */
-internal class RemoteEntities(db: OS11Database) {
+internal class RemoteEntities(db: OS11Database, files: AttachmentFiles? = null) {
     private val byName: Map<String, RemoteEntity> = listOf(
-        WorkspaceRef(db), TaskRemote(db), AreaRemote(db), ProjectRemote(db), SectionRemote(db), TagRemote(db),
-        MilestoneRemote(db), ReminderRemote(db), AttachmentRemote(db), TaskTagRemote(db), TaskDependencyRemote(db),
-        SettingRemote(db),
+        WorkspaceRef(db), TaskRemote(db, files), AreaRemote(db), ProjectRemote(db), SectionRemote(db), TagRemote(db),
+        MilestoneRemote(db), ReminderRemote(db), AttachmentRemote(db, files), TaskTagRemote(db),
+        TaskDependencyRemote(db), SettingRemote(db),
     ).associateBy { it.name }
 
     fun get(name: String): RemoteEntity? = byName[name]
@@ -99,7 +99,7 @@ private class WorkspaceRef(private val db: OS11Database) : RemoteEntity {
     override suspend fun missingParent(id: String, fields: Map<String, JsonElement>, exists: Exists): Dependency? = null
 }
 
-private class TaskRemote(private val db: OS11Database) : RemoteEntity {
+private class TaskRemote(private val db: OS11Database, private val files: AttachmentFiles?) : RemoteEntity {
     override val name = "tasks"
     override val requiredFields = setOf("title", "workspace_id")
     override suspend fun load(id: String) = db.taskDao().getById(id)?.let(SyncedFields::task)
@@ -115,7 +115,10 @@ private class TaskRemote(private val db: OS11Database) : RemoteEntity {
         db.taskDao().upsert(SyncedFieldWriters.task(base, fields).copy(updatedAt = nowIso))
     }
 
-    override suspend fun remove(id: String) = db.taskDao().deleteById(id)
+    override suspend fun remove(id: String) {
+        db.taskDao().deleteById(id)
+        files?.deleteTaskFiles(id)
+    }
 
     override suspend fun missingParent(id: String, fields: Map<String, JsonElement>, exists: Exists) = firstMissing(
         exists,
@@ -255,13 +258,14 @@ private class ReminderRemote(private val db: OS11Database) : RemoteEntity {
         firstMissing(exists, "tasks" to fields["task_id"].asText())
 }
 
-private class AttachmentRemote(private val db: OS11Database) : RemoteEntity {
+private class AttachmentRemote(private val db: OS11Database, private val files: AttachmentFiles?) : RemoteEntity {
     override val name = "attachments"
     override val requiredFields = setOf("task_id", "filename")
     override suspend fun load(id: String) = db.attachmentDao().getById(id)?.let(SyncedFields::attachment)
 
     override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
-        val base = db.attachmentDao().getById(id) ?: AttachmentEntity(
+        val existing = db.attachmentDao().getById(id)
+        val base = existing ?: AttachmentEntity(
             id = id,
             taskId = "",
             filename = "",
@@ -270,10 +274,18 @@ private class AttachmentRemote(private val db: OS11Database) : RemoteEntity {
             sizeBytes = 0,
             createdAt = nowIso,
         )
-        db.attachmentDao().upsert(SyncedFieldWriters.attachment(base, fields))
+        val merged = SyncedFieldWriters.attachment(base, fields)
+        // A file attachment that arrives by sync has its row first and its file after (SYNC.md section 7): not here
+        // yet.
+        val state = if (existing == null && !merged.isLink) "pending" else merged.blobState
+        db.attachmentDao().upsert(merged.copy(blobState = state))
     }
 
-    override suspend fun remove(id: String) = db.attachmentDao().deleteById(id)
+    override suspend fun remove(id: String) {
+        val row = db.attachmentDao().getById(id)
+        db.attachmentDao().deleteById(id)
+        if (row != null && !row.isLink) files?.deleteFile(row.taskId, row.id, row.filename)
+    }
 
     override suspend fun missingParent(id: String, fields: Map<String, JsonElement>, exists: Exists) =
         firstMissing(exists, "tasks" to fields["task_id"].asText())

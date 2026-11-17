@@ -9,6 +9,8 @@ import com.os11.app.data.sync.pairing.OwnDevice
 import com.os11.app.data.sync.pairing.PairedDesktop
 import com.os11.app.data.sync.pairing.PairedDesktopStore
 import com.os11.app.data.sync.pairing.TransportFactory
+import com.os11.domain.logic.sync.BlobEndpoint
+import com.os11.domain.logic.sync.BlobEngine
 import com.os11.domain.logic.sync.CandidateAddress
 import com.os11.domain.logic.sync.ClientAuthGate
 import com.os11.domain.logic.sync.ClockSkewException
@@ -73,9 +75,15 @@ class RoomPeerStoreFactory @Inject constructor(
     private val clock: Clock,
     private val snapshot: QueueSnapshot,
     private val marks: SnapshotMarks,
+    private val files: AttachmentFiles,
 ) : PeerStoreFactory {
-    override fun create(ownDeviceId: String): SyncPeerStore =
-        RoomSyncPeerStore(db, ApplyRemoteWriter(db, hlc, clock), clock, ownDeviceId, SnapshotSupport(snapshot, marks))
+    override fun create(ownDeviceId: String): SyncPeerStore = RoomSyncPeerStore(
+        db,
+        ApplyRemoteWriter(db, hlc, clock, files),
+        clock,
+        ownDeviceId,
+        SnapshotSupport(snapshot, marks),
+    )
 }
 
 /** Counts what a session moved, for the result; passes everything through. */
@@ -111,6 +119,7 @@ class DefaultSyncNow @Inject constructor(
     private val transports: TransportFactory,
     private val maintenance: OutboxMaintenance = OutboxMaintenance.None,
     private val resync: ResyncRequests = ResyncRequests.None,
+    private val blobs: BlobPortProvider = BlobPortProvider.None,
 ) : SyncNow,
     SyncActivity {
     private val running = Mutex()
@@ -124,9 +133,12 @@ class DefaultSyncNow @Inject constructor(
         try {
             val desktop = store.find(deviceId)
             val secret = store.secretOf(deviceId)
-            if (desktop == null || secret == null) return SyncResult.NotPaired
-            cleanUpOutbox()
-            return tryAddresses(desktop, secret)
+            return if (desktop == null || secret == null) {
+                SyncResult.NotPaired
+            } else {
+                cleanUpOutbox()
+                tryAddresses(desktop, secret)
+            }
         } finally {
             activeDevice.value = null
             running.unlock()
@@ -196,7 +208,9 @@ class DefaultSyncNow @Inject constructor(
         val askForEverything = resync.consume(desktop.deviceId)
         val session = SyncSession(counting, desktop.deviceId, askForEverything = askForEverything)
         val gate = ClientAuthGate(session, me.id, secret)
-        val outcome = SyncSessionRunner(gate, connection, SyncSessionRunner.Config()).run()
+        // Attachment files follow the changes over the same connection (SYNC.md section 7).
+        val endpoint = blobs.get()?.let { BlobEndpoint(gate, BlobEngine(it, ready = { gate.isIdle() })) } ?: gate
+        val outcome = SyncSessionRunner(endpoint, connection, SyncSessionRunner.Config()).run()
         // A session that did not get to the end may not have delivered the request: it is asked again next time.
         if (askForEverything && outcome != SyncSessionRunner.Outcome.Ended) resync.request(desktop.deviceId)
         when (outcome) {

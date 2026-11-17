@@ -40,8 +40,10 @@ internal class ApplyRemoteWriter(
     private val db: OS11Database,
     private val hlcClock: HlcClock,
     private val clock: Clock,
+    /** Removes the files of attachments the other device deleted; null where files are not kept (most tests). */
+    files: AttachmentFiles? = null,
 ) {
-    private val entities = RemoteEntities(db)
+    private val entities = RemoteEntities(db, files)
 
     /** For the writes a merge of two tags makes (tracked, so the other device learns them), inside this transaction. */
     private val local by lazy { TrackedWriter(db, hlcClock, clock) }

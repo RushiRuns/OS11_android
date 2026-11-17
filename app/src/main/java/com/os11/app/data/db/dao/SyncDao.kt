@@ -14,6 +14,7 @@ import com.os11.app.data.db.entities.SyncTombstoneEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
+@Suppress("TooManyFunctions") // one query per question the outbox is asked
 internal interface SyncQueueDao {
     @Insert
     suspend fun enqueue(item: SyncQueueEntity): Long

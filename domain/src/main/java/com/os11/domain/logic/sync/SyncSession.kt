@@ -36,7 +36,8 @@ interface SyncPeerStore {
     suspend fun ensureOutboxCovers(peerId: String, peerCursor: Long): String? = null
 
     /**
-     * The peer asked for everything: queues a snapshot of the own data. Returns a sentence for the log, or null when this
+     * The peer asked for everything: queues a snapshot of the own data. Returns a sentence for the log, or null when
+     * this
      * store cannot make a snapshot (the session then answers `resync_unsupported`).
      */
     suspend fun resyncFor(peerId: String, reason: String): String? = null
@@ -63,7 +64,7 @@ interface SyncPeerStore {
  * `sync_pending` and
  * full resync are separate S1 items.
  */
-@Suppress("TooManyFunctions", "ReturnCount") // a state machine: one small function per frame
+@Suppress("TooManyFunctions", "ReturnCount", "CyclomaticComplexMethod") // a state machine: one branch per frame
 class SyncSession(
     private val store: SyncPeerStore,
     val peerId: String,
@@ -119,6 +120,8 @@ class SyncSession(
         Bye -> close(State.CLOSED)
         // Pairing and the challenge belong to the auth gates in front of the session, never to the session itself.
         is PairRequest, is PairOk, is Challenge, is Auth -> emptyList()
+        // File transfer belongs to the BlobEngine next to the session (BlobEndpoint), never to the session itself.
+        is BlobFrame -> emptyList()
     }
 
     private suspend fun hello() = Hello(store.deviceId, protocolVersion, syncSchemaVersion, store.cursorFrom(peerId))

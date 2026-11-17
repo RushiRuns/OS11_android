@@ -72,7 +72,8 @@ class RoomOutboxMaintenance @Inject constructor(private val db: OS11Database, pr
 }
 
 /**
- * Remembers, per computer, the highest outbox number at the time a snapshot was queued for it, so a second snapshot is not
+ * Remembers, per computer, the highest outbox number at the time a snapshot was queued for it, so a second snapshot is
+ * not
  * queued while the first has not been fully confirmed (SYNC.md section 8). Local bookkeeping, not synced.
  */
 interface SnapshotMarks {
