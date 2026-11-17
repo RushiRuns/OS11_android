@@ -1,5 +1,6 @@
 package com.os11.app.ui.features.settings.sync
 
+import com.os11.app.data.sync.SyncResult
 import com.os11.app.data.sync.pairing.Located
 import com.os11.app.data.sync.pairing.PairedDesktop
 import com.os11.app.data.sync.pairing.PairedDesktopStore
@@ -38,7 +39,11 @@ private class FakeStore(initial: List<PairedDesktop> = emptyList()) : PairedDesk
 
     override suspend fun find(deviceId: String): PairedDesktop? = null
 
-    override suspend fun remove(deviceId: String) = Unit
+    val removed = mutableListOf<String>()
+
+    override suspend fun remove(deviceId: String) {
+        removed += deviceId
+    }
 
     override suspend fun markConnected(deviceId: String) = Unit
 
@@ -64,7 +69,10 @@ class SettingsSyncViewModelTest {
 
     private var located: suspend (PairedDesktop) -> Located = { Located(emptyList()) }
 
-    private fun viewModel(store: FakeStore = FakeStore()) = SettingsSyncViewModel(pairing, { located(it) }, store)
+    private var syncResult: suspend (String) -> SyncResult = { SyncResult.Synced(0, 0) }
+
+    private fun viewModel(store: FakeStore = FakeStore()) =
+        SettingsSyncViewModel(pairing, { located(it) }, { syncResult(it) }, store)
 
     @Test
     fun `a code is ignored unless the camera is open`() {
@@ -198,5 +206,60 @@ class SettingsSyncViewModelTest {
 
         assertEquals(Lookup.NotFound("192.168.1.20", 7411), vm.lookups.value["desk-1"])
         assertEquals(Lookup.Found("192.168.1.61", 7411), vm.lookups.value["desk-2"])
+    }
+
+    @Test
+    fun `sync now shows running, then what the sync ended in`() {
+        val answer = CompletableDeferred<SyncResult>()
+        syncResult = { answer.await() }
+        val vm = viewModel()
+
+        vm.syncNow(desk)
+        assertEquals(SyncUi.Running, vm.syncStates.value["desk-1"])
+
+        answer.complete(SyncResult.Synced(3, 1))
+        assertEquals(SyncUi.Done(SyncResult.Synced(3, 1)), vm.syncStates.value["desk-1"])
+    }
+
+    @Test
+    fun `pressing sync now again while one runs starts nothing new`() {
+        var calls = 0
+        val answer = CompletableDeferred<SyncResult>()
+        syncResult = {
+            calls++
+            answer.await()
+        }
+        val vm = viewModel()
+
+        repeat(3) { vm.syncNow(desk) }
+        answer.complete(SyncResult.Synced(0, 0))
+        vm.syncNow(desk)
+
+        assertEquals("two runs: the first, and the one after it finished", 2, calls)
+    }
+
+    @Test
+    fun `a failed sync is kept so the screen can say why`() {
+        syncResult = { SyncResult.NotReached(null) }
+        val vm = viewModel()
+
+        vm.syncNow(desk)
+
+        assertEquals(SyncUi.Done(SyncResult.NotReached(null)), vm.syncStates.value["desk-1"])
+    }
+
+    @Test
+    fun `unpairing forgets the computer and its status`() {
+        val store = FakeStore(listOf(desk))
+        located = { Located(emptyList()) }
+        val vm = viewModel(store)
+        vm.syncNow(desk)
+        vm.lookFor(listOf(desk))
+
+        vm.unpair("desk-1")
+
+        assertEquals(listOf("desk-1"), store.removed)
+        assertEquals(null, vm.syncStates.value["desk-1"])
+        assertEquals(null, vm.lookups.value["desk-1"])
     }
 }

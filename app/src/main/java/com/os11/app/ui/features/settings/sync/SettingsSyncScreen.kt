@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,11 +33,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.os11.app.data.sync.SyncMessages
+import com.os11.app.data.sync.SyncResult
 import com.os11.app.data.sync.pairing.PairedDesktop
 import com.os11.app.ui.components.OSButton
 import com.os11.app.ui.components.OSButtonVariant
+import com.os11.app.ui.components.OSConfirmDialog
 import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.theme.OS11Theme
+import java.time.Instant
 
 /**
  * Pairing with a computer (Phase 5, S2c). Pairing is all it does so far: the status line, "Sync now" and unpair
@@ -51,6 +59,8 @@ fun SettingsSyncScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val desktops by viewModel.desktops.collectAsStateWithLifecycle()
     val lookups by viewModel.lookups.collectAsStateWithLifecycle()
+    val syncStates by viewModel.syncStates.collectAsStateWithLifecycle()
+    var unpairing by remember { mutableStateOf<PairedDesktop?>(null) }
     val context = LocalContext.current
     val colors = OS11Theme.colors
 
@@ -64,6 +74,20 @@ fun SettingsSyncScreen(
     }
 
     BackHandler(enabled = state == PairUiState.Scanning) { viewModel.cancel() }
+
+    unpairing?.let { computer ->
+        OSConfirmDialog(
+            title = "Unpair ${computer.name}?",
+            message = "This phone forgets the computer and stops syncing with it. What was already synced stays on " +
+                "this phone. To sync again, pair with a new code.",
+            confirmLabel = "Unpair",
+            onConfirm = {
+                viewModel.unpair(computer.deviceId)
+                unpairing = null
+            },
+            onDismiss = { unpairing = null },
+        )
+    }
 
     // Look for the paired computers when the screen opens or the list of them changes, not while the camera is open.
     val pairedIds = desktops.map { it.deviceId }
@@ -82,6 +106,9 @@ fun SettingsSyncScreen(
             PairedList(
                 desktops = desktops,
                 lookups = lookups,
+                syncStates = syncStates,
+                onSyncNow = viewModel::syncNow,
+                onUnpair = { unpairing = it },
                 state = state,
                 onScan = scan,
                 onLookAgain = { viewModel.lookFor(desktops) },
@@ -118,6 +145,9 @@ private fun ScanPanel(onCode: (String) -> Unit, onCancel: () -> Unit) {
 private fun PairedList(
     desktops: List<PairedDesktop>,
     lookups: Map<String, Lookup>,
+    syncStates: Map<String, SyncUi>,
+    onSyncNow: (PairedDesktop) -> Unit,
+    onUnpair: (PairedDesktop) -> Unit,
     state: PairUiState,
     onScan: () -> Unit,
     onLookAgain: () -> Unit,
@@ -151,7 +181,9 @@ private fun PairedList(
                 }
             }
         }
-        items(desktops, key = { it.deviceId }) { DesktopRow(it, lookups[it.deviceId]) }
+        items(desktops, key = { it.deviceId }) {
+            DesktopRow(it, lookups[it.deviceId], syncStates[it.deviceId], onSyncNow, onUnpair)
+        }
         if (desktops.isNotEmpty()) {
             item(key = "look_again") {
                 OSButton(onClick = onLookAgain, variant = OSButtonVariant.Ghost) { Text("Look for it again") }
@@ -170,7 +202,13 @@ private fun PairedList(
 }
 
 @Composable
-private fun DesktopRow(desktop: PairedDesktop, lookup: Lookup?) {
+private fun DesktopRow(
+    desktop: PairedDesktop,
+    lookup: Lookup?,
+    sync: SyncUi?,
+    onSyncNow: (PairedDesktop) -> Unit,
+    onUnpair: (PairedDesktop) -> Unit,
+) {
     val colors = OS11Theme.colors
     val spacing = OS11Theme.spacing
     val type = OS11Theme.type
@@ -187,20 +225,21 @@ private fun DesktopRow(desktop: PairedDesktop, lookup: Lookup?) {
             text = "${desktop.host}:${desktop.port}",
             style = type.meta.copy(color = colors.textSecondary),
         )
+        val lastSyncedMs = desktop.lastConnectedAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+        val result = (sync as? SyncUi.Done)?.result
+        val failed = result != null && result !is SyncResult.Synced
         Text(
-            text = if (desktop.lastConnectedAt ==
-                null
-            ) {
-                "Not connected yet"
-            } else {
-                "Last connected ${desktop.lastConnectedAt}"
-            },
-            style = type.meta.copy(color = colors.textTertiary),
+            text = SyncMessages.statusLine(lastSyncedMs, System.currentTimeMillis(), sync == SyncUi.Running, result),
+            style = type.meta.copy(color = if (failed) colors.danger else colors.textSecondary),
         )
         Text(
             text = lookupText(lookup),
             style = type.meta.copy(color = if (lookup is Lookup.Found) colors.success else colors.textTertiary),
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
+            OSButton(onClick = { onSyncNow(desktop) }, enabled = sync != SyncUi.Running) { Text("Sync now") }
+            OSButton(onClick = { onUnpair(desktop) }, variant = OSButtonVariant.Ghost) { Text("Unpair") }
+        }
     }
 }
 

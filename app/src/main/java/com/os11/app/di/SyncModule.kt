@@ -1,5 +1,9 @@
 package com.os11.app.di
 
+import com.os11.app.data.sync.DefaultSyncNow
+import com.os11.app.data.sync.PeerStoreFactory
+import com.os11.app.data.sync.RoomPeerStoreFactory
+import com.os11.app.data.sync.SyncNow
 import com.os11.app.data.sync.pairing.DefaultPairedDesktopStore
 import com.os11.app.data.sync.pairing.DesktopLocator
 import com.os11.app.data.sync.pairing.LanTransportFactory
@@ -38,4 +42,10 @@ abstract class SyncModule {
 
     @Binds
     abstract fun bindLocateDesktop(impl: DesktopLocator): LocateDesktop
+
+    @Binds
+    abstract fun bindPeerStoreFactory(impl: RoomPeerStoreFactory): PeerStoreFactory
+
+    @Binds
+    abstract fun bindSyncNow(impl: DefaultSyncNow): SyncNow
 }

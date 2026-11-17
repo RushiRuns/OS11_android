@@ -1246,9 +1246,34 @@ transport and pairing, S3 real desktop, blobs, hardening). Prerequisites, all of
       collection test does not reproduce; test such inputs with a collection that behaves like the Android one, and run
       the screen on the perf copy before calling it done. Not tried: Android before 14 (the one-at-a-time resolve path; the
       phone is on 14 or later), several desktops at once, the phone changing Wi-Fi while searching.
-      **Next in S2, in order:** S2e Settings status line, Sync now, unpair (the store already has `remove`); S2f
-      WorkManager (15 minutes, unmetered, no foreground service), which is also what finally makes data move; S2g network
-      edge cases.
+- [x] **S2e, status line, Sync now, unpair, 2026-11-13 (owner: "Yes, start S2e"):** the Sync screen now shows, per paired
+      computer, one status line (SYNC.md section 10: "Syncing...", "Synced 2 h ago", "Desktop not found. Last synced ...",
+      plain refusals, never a dialog), a **Sync now** button and an **Unpair** button with a confirmation. `DefaultSyncNow` is
+      the first real session on the phone: it locates the desktop (S2d), tries up to three addresses in order (an address
+      that is not the paired computer fails at the pinned TLS handshake and the next is tried), authenticates, runs the
+      session through `RoomSyncPeerStore` and the real remote writer, counts what moved, records the time on success
+      (`devices.last_connected`; `sync_peer_state.last_synced_at` only moves when data moves, so it is not used for the line)
+      and remembers an address that worked but was not the saved one. Only one sync runs at a time. Unpair removes the row, the
+      secret and the cursors; data already received stays. `RelativeTime` in `:domain`, `SyncMessages` in the app. **Browse
+      header indicator and pull-to-refresh are not built**: they change a screen the owner approved as a board, so they need a
+      look first. **Finding while testing (the mock's real-time stamps against a test clock a year behind):** a peer clock more
+      than a day ahead throws `ClockSkewException` out of the session; in the app that would have crashed on "Sync now". Now
+      `ClockMismatch` ("The clocks on this phone and the computer do not match...") and a safety net `Failed` for anything
+      unexpected; the batch in progress is one transaction, so nothing is half-applied; cancellation is not treated as a
+      failure. SYNC.md's quarantine with "Apply Anyway" is still the open S1 item. Tests: `DefaultSyncNowTest` (10, real
+      TLS fake desktop: success, dead first address, nothing answering, no addresses, wrong certificate, wrong secret, not
+      paired, dropped connection, three-address limit, one at a time), `SyncNowMockDesktopTest` (6, the whole path with a REAL
+      Room database and the real writer against the Node mock: the desktop's three sample tasks arrive as real tasks with
+      their fields and the phone's task reaches the desktop; a second sync moves nothing; a later change goes over; a clock
+      a day behind is refused without a crash; unpair), `SyncMessagesTest` (9), `RelativeTimeTest` (4), view model (+4).
+      **Known limits, on purpose:** (1) a first sync sends only the outbox, not a full snapshot, so data that never went
+      through the outbox (the perf seed, anything before sync existed) does not reach the desktop yet: full resync is an open
+      S1 item; (2) the clock stamps changes with the placeholder device id `local-device`, not this phone's real id (fine for
+      two devices, wrong for two phones; SYNC.md section 7, "Device ID placeholder", is open); (3) changes applied from the
+      desktop do not refresh widgets or re-arm reminders yet (post-apply side effects, open S1 item); (4) nothing runs in the
+      background: that is S2f.
+      **Next in S2, in order:** try Sync now on the perf copy against the mock (device check); S2f WorkManager (15 minutes,
+      unmetered, no foreground service); S2g network edge cases (Wi-Fi change, desktop asleep).
 - [ ] Still to do in S1, in order: `sync_pending` age-out (14 days) and cycle checks on dependencies and sub-tasks; the
       24-hour skew quarantine; conflict log and its debug viewer; tag-name collision merge; full resync
       (`resync_request`); post-apply side effects (reminders re-armed, widgets, search index); the tombstone purge rule
