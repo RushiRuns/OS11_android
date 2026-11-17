@@ -7,10 +7,12 @@ import com.os11.app.data.db.entities.MilestoneEntity
 import com.os11.app.data.db.entities.ProjectEntity
 import com.os11.app.data.db.entities.ReminderEntity
 import com.os11.app.data.db.entities.SectionEntity
+import com.os11.app.data.db.entities.SettingEntity
 import com.os11.app.data.db.entities.TagEntity
 import com.os11.app.data.db.entities.TaskDependencyEntity
 import com.os11.app.data.db.entities.TaskEntity
 import com.os11.app.data.db.entities.TaskTagEntity
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -31,6 +33,19 @@ internal typealias Exists = suspend (entity: String, id: String) -> Boolean
  */
 internal interface RemoteEntity {
     val name: String
+
+    /**
+     * The fields a new row cannot exist without (a task's title, a project's name). A change that has not all of them
+     * for a row this device has never seen is only part of it (the rest, the creation, may still come): it waits
+     * instead of making an empty row.
+     */
+    val requiredFields: Set<String> get() = emptySet()
+
+    /**
+     * False for a change that must not be applied at all, and must leave no clock behind either (a setting that is
+     * not on the allowlist, a value that is not JSON text): checked before anything is decided or recorded.
+     */
+    fun accepts(id: String, values: Map<String, JsonElement>): Boolean = true
 
     /** The synced fields of the stored row, null when there is none. */
     suspend fun load(id: String): Map<String, JsonElement>?
@@ -67,6 +82,7 @@ internal class RemoteEntities(db: OS11Database) {
     private val byName: Map<String, RemoteEntity> = listOf(
         WorkspaceRef(db), TaskRemote(db), AreaRemote(db), ProjectRemote(db), SectionRemote(db), TagRemote(db),
         MilestoneRemote(db), ReminderRemote(db), AttachmentRemote(db), TaskTagRemote(db), TaskDependencyRemote(db),
+        SettingRemote(db),
     ).associateBy { it.name }
 
     fun get(name: String): RemoteEntity? = byName[name]
@@ -85,6 +101,7 @@ private class WorkspaceRef(private val db: OS11Database) : RemoteEntity {
 
 private class TaskRemote(private val db: OS11Database) : RemoteEntity {
     override val name = "tasks"
+    override val requiredFields = setOf("title")
     override suspend fun load(id: String) = db.taskDao().getById(id)?.let(SyncedFields::task)
 
     override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
@@ -116,6 +133,7 @@ private class TaskRemote(private val db: OS11Database) : RemoteEntity {
 
 private class AreaRemote(private val db: OS11Database) : RemoteEntity {
     override val name = "areas"
+    override val requiredFields = setOf("name")
     override suspend fun load(id: String) = db.areaDao().getById(id)?.let(SyncedFields::area)
 
     override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
@@ -137,6 +155,7 @@ private class AreaRemote(private val db: OS11Database) : RemoteEntity {
 
 private class ProjectRemote(private val db: OS11Database) : RemoteEntity {
     override val name = "projects"
+    override val requiredFields = setOf("name")
     override suspend fun load(id: String) = db.projectDao().getById(id)?.let(SyncedFields::project)
 
     override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
@@ -161,6 +180,7 @@ private class ProjectRemote(private val db: OS11Database) : RemoteEntity {
 
 private class SectionRemote(private val db: OS11Database) : RemoteEntity {
     override val name = "sections"
+    override val requiredFields = setOf("name")
     override suspend fun load(id: String) = db.sectionDao().getById(id)?.let(SyncedFields::section)
 
     override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
@@ -182,6 +202,7 @@ private class SectionRemote(private val db: OS11Database) : RemoteEntity {
 
 private class TagRemote(private val db: OS11Database) : RemoteEntity {
     override val name = "tags"
+    override val requiredFields = setOf("name")
     override suspend fun load(id: String) = db.tagDao().getById(id)?.let(SyncedFields::tag)
 
     override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
@@ -197,6 +218,7 @@ private class TagRemote(private val db: OS11Database) : RemoteEntity {
 
 private class MilestoneRemote(private val db: OS11Database) : RemoteEntity {
     override val name = "milestones"
+    override val requiredFields = setOf("title")
     override suspend fun load(id: String) = db.milestoneDao().getById(id)?.let(SyncedFields::milestone)
 
     override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
@@ -309,5 +331,44 @@ private class TaskDependencyRemote(private val db: OS11Database) : RemoteEntity 
     override suspend fun missingParent(id: String, fields: Map<String, JsonElement>, exists: Exists): Dependency? {
         val (taskId, dependsOnId) = id.split("|")
         return firstMissing(exists, "tasks" to taskId, "tasks" to dependsOnId)
+    }
+}
+
+/**
+ * `settings`: only the allowlist travels (SCHEMA.md; [TrackedWriter.SYNCED_SETTINGS_ALLOWLIST]), one field,
+ * `value`, the JSON text as stored. A key that is not on the list is never accepted, whatever the peer says (it
+ * could set the app lock or a path), a value that is not JSON text is ignored, and a setting is never deleted by a
+ * peer.
+ */
+private class SettingRemote(private val db: OS11Database) : RemoteEntity {
+    override val name = "settings"
+    override val requiredFields = setOf("value")
+    override fun accepts(id: String, values: Map<String, JsonElement>): Boolean {
+        // a change without the value says nothing about it
+        val validValue = values["value"]?.let { it.asText()?.let(::isJsonText) ?: false } ?: true
+        return id in TrackedWriter.SYNCED_SETTINGS_ALLOWLIST && validValue
+    }
+
+    override suspend fun load(id: String) = db.settingDao().getValue(id)?.let {
+        mapOf<String, JsonElement>(
+            "value" to JsonPrimitive(it),
+        )
+    }
+
+    override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
+        val text = fields["value"].asText() ?: return
+        db.settingDao().upsert(SettingEntity(key = id, value = text))
+    }
+
+    override suspend fun remove(id: String) = Unit
+
+    override suspend fun missingParent(id: String, fields: Map<String, JsonElement>, exists: Exists): Dependency? = null
+
+    private fun isJsonText(text: String): Boolean = text.isNotEmpty() &&
+        text.length <= MAX_VALUE_LENGTH &&
+        runCatching { Json.parseToJsonElement(text) }.isSuccess
+
+    private companion object {
+        const val MAX_VALUE_LENGTH = 4096
     }
 }

@@ -68,6 +68,9 @@ internal interface SyncTombstoneDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(tombstone: SyncTombstoneEntity)
 
+    @Query("SELECT * FROM sync_tombstone ORDER BY entity, entity_id")
+    suspend fun getAll(): List<SyncTombstoneEntity>
+
     @Query("DELETE FROM sync_tombstone WHERE deleted_at < :cutoffIso")
     suspend fun deleteOlderThan(cutoffIso: String)
 }

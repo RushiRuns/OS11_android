@@ -76,6 +76,9 @@ internal interface AttachmentDao {
     @Query("SELECT * FROM attachments WHERE task_id = :taskId")
     suspend fun getByTask(taskId: String): List<AttachmentEntity>
 
+    @Query("SELECT * FROM attachments ORDER BY created_at ASC, id ASC")
+    suspend fun getAll(): List<AttachmentEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(attachment: AttachmentEntity)
 

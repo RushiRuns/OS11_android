@@ -1,12 +1,14 @@
 package com.os11.app.di
 
 import com.os11.app.data.sync.AppScopeManualSync
+import com.os11.app.data.sync.DefaultQueueSnapshot
 import com.os11.app.data.sync.DefaultSyncNow
 import com.os11.app.data.sync.ManualSync
 import com.os11.app.data.sync.NetworkEvents
 import com.os11.app.data.sync.OutboxWatch
 import com.os11.app.data.sync.PeerStoreFactory
 import com.os11.app.data.sync.PrefsSyncStatusStore
+import com.os11.app.data.sync.QueueSnapshot
 import com.os11.app.data.sync.RecordingSyncNow
 import com.os11.app.data.sync.RoomOutboxWatch
 import com.os11.app.data.sync.RoomPeerStoreFactory
@@ -60,6 +62,9 @@ abstract class SyncModule {
 
     @Binds
     abstract fun bindPeerStoreFactory(impl: RoomPeerStoreFactory): PeerStoreFactory
+
+    @Binds
+    abstract fun bindQueueSnapshot(impl: DefaultQueueSnapshot): QueueSnapshot
 }
 
 /** Syncing by itself in the background, and what it records (Phase 5, S2f). */

@@ -3,6 +3,7 @@ package com.os11.app.ui.features.settings.sync
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.os11.app.data.sync.ManualSync
+import com.os11.app.data.sync.QueueSnapshot
 import com.os11.app.data.sync.SyncActivity
 import com.os11.app.data.sync.SyncAttempt
 import com.os11.app.data.sync.SyncStatusStore
@@ -66,6 +67,7 @@ class SettingsSyncViewModel @Inject constructor(
     private val store: PairedDesktopStore,
     private val status: SyncStatusStore,
     private val activity: SyncActivity,
+    private val snapshot: QueueSnapshot,
 ) : ViewModel() {
 
     val desktops: StateFlow<List<PairedDesktop>> =
@@ -151,6 +153,31 @@ class SettingsSyncViewModel @Inject constructor(
     fun syncNow(desktop: PairedDesktop) {
         if (activity.active.value == desktop.deviceId) return
         manualSync.start(desktop.deviceId)
+    }
+
+    private val mutableSnapshotMessage = MutableStateFlow<String?>(null)
+
+    /** What the last "Send everything" did, in plain words; null until one was started or after it was dismissed. */
+    val snapshotMessage: StateFlow<String?> = mutableSnapshotMessage.asStateFlow()
+
+    /**
+     * Queues every row on this phone again and syncs with [desktop] now (SYNC.md section 8, first pairing). For a
+     * computer that never received what was on the phone before it was paired. Sending twice changes nothing.
+     */
+    fun sendEverything(desktop: PairedDesktop) {
+        viewModelScope.launch {
+            mutableSnapshotMessage.value = runCatching { snapshot.queue() }.fold(
+                onSuccess = { count ->
+                    manualSync.start(desktop.deviceId)
+                    "Sending everything on this phone to ${desktop.name}: $count items."
+                },
+                onFailure = { "Could not prepare everything for sending. Nothing was changed. Try again." },
+            )
+        }
+    }
+
+    fun dismissSnapshotMessage() {
+        mutableSnapshotMessage.value = null
     }
 
     /** Forgets a computer: its row, its secret and its cursors. The data already received stays on this phone. */

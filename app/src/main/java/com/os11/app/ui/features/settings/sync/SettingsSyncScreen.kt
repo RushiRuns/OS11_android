@@ -63,6 +63,8 @@ fun SettingsSyncScreen(
     val lookups by viewModel.lookups.collectAsStateWithLifecycle()
     val syncStates by viewModel.syncStates.collectAsStateWithLifecycle()
     var unpairing by remember { mutableStateOf<PairedDesktop?>(null) }
+    var sendingEverything by remember { mutableStateOf<PairedDesktop?>(null) }
+    val snapshotMessage by viewModel.snapshotMessage.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val colors = OS11Theme.colors
 
@@ -91,6 +93,21 @@ fun SettingsSyncScreen(
         )
     }
 
+    sendingEverything?.let { computer ->
+        OSConfirmDialog(
+            title = "Send everything to ${computer.name}?",
+            message = "This sends every task, project and tag on this phone, including ones from before it was " +
+                "paired with this computer. If this phone still has test data in it, remove that first: it would be " +
+                "sent too. Sending twice changes nothing.",
+            confirmLabel = "Send everything",
+            onConfirm = {
+                viewModel.sendEverything(computer)
+                sendingEverything = null
+            },
+            onDismiss = { sendingEverything = null },
+        )
+    }
+
     // Look for the paired computers when the screen opens or the list of them changes, not while the camera is open.
     val pairedIds = desktops.map { it.deviceId }
     LaunchedEffect(pairedIds, state == PairUiState.Scanning) {
@@ -111,6 +128,9 @@ fun SettingsSyncScreen(
                 syncStates = syncStates,
                 onSyncNow = viewModel::syncNow,
                 onUnpair = { unpairing = it },
+                onSendEverything = { sendingEverything = it },
+                snapshotMessage = snapshotMessage,
+                onDismissSnapshotMessage = viewModel::dismissSnapshotMessage,
                 state = state,
                 onScan = scan,
                 onLookAgain = { viewModel.lookFor(desktops) },
@@ -150,6 +170,9 @@ private fun PairedList(
     syncStates: Map<String, SyncUi>,
     onSyncNow: (PairedDesktop) -> Unit,
     onUnpair: (PairedDesktop) -> Unit,
+    onSendEverything: (PairedDesktop) -> Unit,
+    snapshotMessage: String?,
+    onDismissSnapshotMessage: () -> Unit,
     state: PairUiState,
     onScan: () -> Unit,
     onLookAgain: () -> Unit,
@@ -164,6 +187,21 @@ private fun PairedList(
         contentPadding = PaddingValues(bottom = 96.dp),
     ) {
         item(key = "status") { StatusCard(state = state, onDismiss = onDismiss) }
+        if (snapshotMessage != null) {
+            item(key = "snapshot_message") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(OS11Theme.radius.lg))
+                        .background(colors.surfaceCard)
+                        .padding(spacing.s4),
+                    verticalArrangement = Arrangement.spacedBy(spacing.s2),
+                ) {
+                    Text(snapshotMessage, style = type.body.copy(color = colors.textPrimary))
+                    OSButton(onClick = onDismissSnapshotMessage, variant = OSButtonVariant.Ghost) { Text("OK") }
+                }
+            }
+        }
         item(key = "paired") {
             Column(
                 modifier = Modifier
@@ -184,7 +222,7 @@ private fun PairedList(
             }
         }
         items(desktops, key = { it.deviceId }) {
-            DesktopRow(it, lookups[it.deviceId], syncStates[it.deviceId], onSyncNow, onUnpair)
+            DesktopRow(it, lookups[it.deviceId], syncStates[it.deviceId], onSyncNow, onUnpair, onSendEverything)
         }
         if (desktops.isNotEmpty()) {
             item(key = "look_again") {
@@ -212,6 +250,7 @@ private fun DesktopRow(
     sync: SyncUi?,
     onSyncNow: (PairedDesktop) -> Unit,
     onUnpair: (PairedDesktop) -> Unit,
+    onSendEverything: (PairedDesktop) -> Unit,
 ) {
     val colors = OS11Theme.colors
     val spacing = OS11Theme.spacing
@@ -245,6 +284,7 @@ private fun DesktopRow(
             OSButton(onClick = { onSyncNow(desktop) }, enabled = sync != SyncUi.Running) { Text("Sync now") }
             OSButton(onClick = { onUnpair(desktop) }, variant = OSButtonVariant.Ghost) { Text("Unpair") }
         }
+        OSButton(onClick = { onSendEverything(desktop) }, variant = OSButtonVariant.Ghost) { Text("Send everything") }
     }
 }
 

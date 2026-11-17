@@ -329,45 +329,56 @@ class TrackedWriter(
     // --- Tags and Dependencies ---
 
     suspend fun writeTag(tag: TagEntity): TagEntity {
-        inTransaction {
-            val tickHlc = hlcClock.tick()
-            db.tagDao().upsert(tag)
-            val payload = SyncedFields.tag(tag).mapValues { FieldWrite(it.value, tickHlc.raw) }
-            val clocks = payload.keys.map { field ->
-                SyncFieldClockEntity("tags", tag.id, field, tickHlc.raw)
-            }
-            db.syncFieldClockDao().upsertAll(clocks)
-            enqueueOutbox("tags", tag.id, Operation.UPSERT, json.encodeToString(payload))
-            db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
-            pruneOutboxIfNeeded()
-        }
+        inTransaction { writeTagInTransaction(tag) }
         notifyCommitted("tags", tag.id, Operation.UPSERT)
         return tag
     }
 
-    suspend fun deleteTag(tagId: String) {
-        inTransaction {
-            val tickHlc = hlcClock.tick()
-            val nowIso = clock.nowIso()
-            writeTombstone("tags", tagId, tickHlc, nowIso, db.tagDao().getById(tagId)?.let(SyncedFields::tag))
-            enqueueOutbox("tags", tagId, Operation.DELETE, deletePayload(tickHlc))
-            db.tagDao().deleteById(tagId)
-            db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
-            pruneOutboxIfNeeded()
+    /**
+     * The body of [writeTag] for a caller that already holds the write transaction (the remote writer, when two tags
+     * with the same name are merged while a batch is being applied: the transaction cannot be nested).
+     */
+    internal suspend fun writeTagInTransaction(tag: TagEntity) {
+        val tickHlc = hlcClock.tick()
+        db.tagDao().upsert(tag)
+        val payload = SyncedFields.tag(tag).mapValues { FieldWrite(it.value, tickHlc.raw) }
+        val clocks = payload.keys.map { field ->
+            SyncFieldClockEntity("tags", tag.id, field, tickHlc.raw)
         }
+        db.syncFieldClockDao().upsertAll(clocks)
+        enqueueOutbox("tags", tag.id, Operation.UPSERT, json.encodeToString(payload))
+        db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
+        pruneOutboxIfNeeded()
+    }
+
+    suspend fun deleteTag(tagId: String) {
+        inTransaction { deleteTagInTransaction(tagId) }
         notifyCommitted("tags", tagId, Operation.DELETE)
     }
 
+    /** See [writeTagInTransaction]. */
+    internal suspend fun deleteTagInTransaction(tagId: String) {
+        val tickHlc = hlcClock.tick()
+        val nowIso = clock.nowIso()
+        writeTombstone("tags", tagId, tickHlc, nowIso, db.tagDao().getById(tagId)?.let(SyncedFields::tag))
+        enqueueOutbox("tags", tagId, Operation.DELETE, deletePayload(tickHlc))
+        db.tagDao().deleteById(tagId)
+        db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
+        pruneOutboxIfNeeded()
+    }
+
     suspend fun writeTaskTag(taskId: String, tagId: String) {
-        val compositeKey = "$taskId|$tagId"
-        inTransaction {
-            val tickHlc = hlcClock.tick()
-            db.taskTagDao().upsert(TaskTagEntity(taskId, tagId))
-            writePresence("task_tags", compositeKey, tickHlc)
-            db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
-            pruneOutboxIfNeeded()
-        }
-        notifyCommitted("task_tags", compositeKey, Operation.UPSERT)
+        inTransaction { writeTaskTagInTransaction(taskId, tagId) }
+        notifyCommitted("task_tags", "$taskId|$tagId", Operation.UPSERT)
+    }
+
+    /** See [writeTagInTransaction]. */
+    internal suspend fun writeTaskTagInTransaction(taskId: String, tagId: String) {
+        val tickHlc = hlcClock.tick()
+        db.taskTagDao().upsert(TaskTagEntity(taskId, tagId))
+        writePresence("task_tags", "$taskId|$tagId", tickHlc)
+        db.syncLocalStateDao().set(SyncLocalStateEntity(id = 1, lastHlc = tickHlc.raw))
+        pruneOutboxIfNeeded()
     }
 
     suspend fun deleteTaskTag(taskId: String, tagId: String) {
@@ -661,6 +672,76 @@ class TrackedWriter(
         db.syncFieldClockDao().upsert(SyncFieldClockEntity(entity, key, "present", hlc.raw))
         val payload = SyncedFields.PRESENT.mapValues { FieldWrite(it.value, hlc.raw) }
         enqueueOutbox(entity, key, Operation.UPSERT, json.encodeToString(payload))
+    }
+
+    /**
+     * Puts every synced row, with the clocks it already has, and every tombstone into the outbox again, so a computer
+     * that never saw them receives them as ordinary changes: the "full snapshot" of SYNC.md section 8 for a first
+     * pairing. The outbox only holds what changed since the phone last synced with any computer, so rows from before
+     * (or from a computer that was since unpaired) never reach a new one otherwise. Nothing is stamped anew: a row the
+     * receiver already has with a newer clock keeps it, and sending it twice changes nothing (the merge is idempotent).
+     * Parents come before the rows that point at them. Returns how many entries were queued.
+     */
+    suspend fun queueSnapshot(): Int = inTransaction {
+        var queued = 0
+        db.areaDao().getAll().forEach { queued += queueRow("areas", it.id, SyncedFields.area(it)) }
+        db.projectDao().getAll().forEach { queued += queueRow("projects", it.id, SyncedFields.project(it)) }
+        db.sectionDao().getAll().forEach { queued += queueRow("sections", it.id, SyncedFields.section(it)) }
+        db.tagDao().getAll().forEach { queued += queueRow("tags", it.id, SyncedFields.tag(it)) }
+        queued += queueTasksParentsFirst()
+        db.milestoneDao().getAll().forEach { queued += queueRow("milestones", it.id, SyncedFields.milestone(it)) }
+        db.reminderDao().getAll().forEach { queued += queueRow("reminders", it.id, SyncedFields.reminder(it)) }
+        db.attachmentDao().getAll().forEach { queued += queueRow("attachments", it.id, SyncedFields.attachment(it)) }
+        db.taskTagDao().getAll().forEach { queued += queueLink("task_tags", "${it.taskId}|${it.tagId}") }
+        db.taskDependencyDao().getAllDependencyPairs().forEach {
+            queued += queueLink("task_dependencies", "${it.taskId}|${it.dependsOnId}")
+        }
+        db.syncTombstoneDao().getAll().forEach {
+            enqueueOutbox(it.entity, it.entityId, Operation.DELETE, deletePayload(Hlc.parse(it.hlc)))
+            queued++
+        }
+        // no pruneOutboxIfNeeded() here: it would cut the entries just queued if the phone holds more than the cap
+        queued
+    }
+
+    /** One row with the clocks it already has; returns 1. */
+    private suspend fun queueRow(entity: String, id: String, fields: Map<String, JsonElement>): Int {
+        val stored = db.syncFieldClockDao().getClocksForEntity(entity, id).associate { it.field to it.hlc }
+        val payload = fields.mapValues { (field, value) ->
+            // a field with no clock of its own takes its group's, or the seed (anything a person does later beats it)
+            val clock = stored[field]
+                ?: MergeGroups.getGroupFields(entity, field).firstNotNullOfOrNull { stored[it] }
+                ?: Hlc.SEED_RAW
+            FieldWrite(value, clock)
+        }
+        enqueueOutbox(entity, id, Operation.UPSERT, json.encodeToString(payload))
+        return 1
+    }
+
+    /** A link between two rows, with the clock of its "present" field; returns 1. */
+    private suspend fun queueLink(entity: String, key: String): Int {
+        val clock = db.syncFieldClockDao().getClock(entity, key, "present")?.hlc ?: Hlc.SEED_RAW
+        val payload = SyncedFields.PRESENT.mapValues { FieldWrite(it.value, clock) }
+        enqueueOutbox(entity, key, Operation.UPSERT, json.encodeToString(payload))
+        return 1
+    }
+
+    /** Every task, a subtask after the task it hangs under (a computer parks one that comes first anyway). */
+    private suspend fun queueTasksParentsFirst(): Int {
+        var queued = 0
+        val sent = mutableSetOf<String>()
+        var rest = db.taskDao().getAll()
+        while (rest.isNotEmpty()) {
+            val (ready, waiting) = rest.partition { it.parentTaskId == null || it.parentTaskId in sent }
+            // nothing is ready: a cycle or an orphan, sent anyway in the order found
+            val batch = ready.ifEmpty { waiting }
+            batch.forEach {
+                queued += queueRow("tasks", it.id, SyncedFields.task(it))
+                sent += it.id
+            }
+            rest = if (ready.isEmpty()) emptyList() else waiting
+        }
+        return queued
     }
 
     /** What a delete puts in the outbox: its clock, which the peer needs to compare with its own writes. */

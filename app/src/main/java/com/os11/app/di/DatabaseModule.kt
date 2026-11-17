@@ -21,9 +21,9 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): OS11Database = OS11Database.buildDatabase(context)
 
+    // The device id is in the database: the writers give it to the clock before they stamp anything (HlcBinding.kt).
     @Provides
     @Singleton
-    // The device id is in the database: the writers give it to the clock before they stamp anything (HlcBinding.kt).
     fun provideHlcClock(clock: Clock): DefaultHlcClock = DefaultHlcClock(clock, null)
 
     @Provides

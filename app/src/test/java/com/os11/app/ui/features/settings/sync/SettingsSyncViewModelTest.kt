@@ -78,13 +78,14 @@ class SettingsSyncViewModelTest {
     private var syncResult: suspend (String) -> SyncResult = { SyncResult.Synced(0, 0) }
 
     private val status = MemoryStatusStore()
+    private var queued = 0
     private val activity = FakeActivity()
 
     // The real one runs in a scope of its own; here that scope is the test's main dispatcher.
     private val manualSync = ManualSync { id -> CoroutineScope(Dispatchers.Main).launch { syncResult(id) } }
 
     private fun viewModel(store: FakeStore = FakeStore()) =
-        SettingsSyncViewModel(pairing, { located(it) }, manualSync, store, status, activity)
+        SettingsSyncViewModel(pairing, { located(it) }, manualSync, store, status, activity, { queued })
 
     @Test
     fun `a code is ignored unless the camera is open`() {
