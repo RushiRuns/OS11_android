@@ -75,9 +75,13 @@ data class Challenge(val nonce: String) : SyncFrame
 @SerialName("auth")
 data class Auth(val mac: String) : SyncFrame
 
+/**
+ * Either side asks the other for everything it has (SYNC.md section 8). The receiver queues a snapshot of its data and
+ * sends it as ordinary batches. [reason] is free text for logs; a frame without it is accepted.
+ */
 @Serializable
 @SerialName("resync_request")
-data class ResyncRequest(val reason: String) : SyncFrame
+data class ResyncRequest(val reason: String = "") : SyncFrame
 
 @Serializable
 @SerialName("error")

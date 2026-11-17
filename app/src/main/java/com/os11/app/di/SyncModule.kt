@@ -3,15 +3,21 @@ package com.os11.app.di
 import com.os11.app.data.sync.AppScopeManualSync
 import com.os11.app.data.sync.DefaultQueueSnapshot
 import com.os11.app.data.sync.DefaultSyncNow
+import com.os11.app.data.sync.InMemoryResyncRequests
 import com.os11.app.data.sync.ManualSync
 import com.os11.app.data.sync.NetworkEvents
+import com.os11.app.data.sync.OutboxMaintenance
 import com.os11.app.data.sync.OutboxWatch
 import com.os11.app.data.sync.PeerStoreFactory
+import com.os11.app.data.sync.PrefsSnapshotMarks
 import com.os11.app.data.sync.PrefsSyncStatusStore
 import com.os11.app.data.sync.QueueSnapshot
 import com.os11.app.data.sync.RecordingSyncNow
+import com.os11.app.data.sync.ResyncRequests
+import com.os11.app.data.sync.RoomOutboxMaintenance
 import com.os11.app.data.sync.RoomOutboxWatch
 import com.os11.app.data.sync.RoomPeerStoreFactory
+import com.os11.app.data.sync.SnapshotMarks
 import com.os11.app.data.sync.SyncActivity
 import com.os11.app.data.sync.SyncNow
 import com.os11.app.data.sync.SyncScheduler
@@ -65,6 +71,15 @@ abstract class SyncModule {
 
     @Binds
     abstract fun bindQueueSnapshot(impl: DefaultQueueSnapshot): QueueSnapshot
+
+    @Binds
+    abstract fun bindSnapshotMarks(impl: PrefsSnapshotMarks): SnapshotMarks
+
+    @Binds
+    abstract fun bindResyncRequests(impl: InMemoryResyncRequests): ResyncRequests
+
+    @Binds
+    abstract fun bindOutboxMaintenance(impl: RoomOutboxMaintenance): OutboxMaintenance
 }
 
 /** Syncing by itself in the background, and what it records (Phase 5, S2f). */

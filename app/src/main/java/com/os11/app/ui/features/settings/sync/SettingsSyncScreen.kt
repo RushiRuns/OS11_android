@@ -64,6 +64,7 @@ fun SettingsSyncScreen(
     val syncStates by viewModel.syncStates.collectAsStateWithLifecycle()
     var unpairing by remember { mutableStateOf<PairedDesktop?>(null) }
     var sendingEverything by remember { mutableStateOf<PairedDesktop?>(null) }
+    var gettingEverything by remember { mutableStateOf<PairedDesktop?>(null) }
     val snapshotMessage by viewModel.snapshotMessage.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val colors = OS11Theme.colors
@@ -108,6 +109,20 @@ fun SettingsSyncScreen(
         )
     }
 
+    gettingEverything?.let { computer ->
+        OSConfirmDialog(
+            title = "Get everything from ${computer.name}?",
+            message = "This asks the computer to send every task, project and tag it has, including ones this phone " +
+                "already has. Nothing is deleted, and what is the same changes nothing. It can take a minute.",
+            confirmLabel = "Get everything",
+            onConfirm = {
+                viewModel.getEverything(computer)
+                gettingEverything = null
+            },
+            onDismiss = { gettingEverything = null },
+        )
+    }
+
     // Look for the paired computers when the screen opens or the list of them changes, not while the camera is open.
     val pairedIds = desktops.map { it.deviceId }
     LaunchedEffect(pairedIds, state == PairUiState.Scanning) {
@@ -129,6 +144,7 @@ fun SettingsSyncScreen(
                 onSyncNow = viewModel::syncNow,
                 onUnpair = { unpairing = it },
                 onSendEverything = { sendingEverything = it },
+                onGetEverything = { gettingEverything = it },
                 snapshotMessage = snapshotMessage,
                 onDismissSnapshotMessage = viewModel::dismissSnapshotMessage,
                 state = state,
@@ -171,6 +187,7 @@ private fun PairedList(
     onSyncNow: (PairedDesktop) -> Unit,
     onUnpair: (PairedDesktop) -> Unit,
     onSendEverything: (PairedDesktop) -> Unit,
+    onGetEverything: (PairedDesktop) -> Unit,
     snapshotMessage: String?,
     onDismissSnapshotMessage: () -> Unit,
     state: PairUiState,
@@ -222,7 +239,15 @@ private fun PairedList(
             }
         }
         items(desktops, key = { it.deviceId }) {
-            DesktopRow(it, lookups[it.deviceId], syncStates[it.deviceId], onSyncNow, onUnpair, onSendEverything)
+            DesktopRow(
+                it,
+                lookups[it.deviceId],
+                syncStates[it.deviceId],
+                onSyncNow,
+                onUnpair,
+                onSendEverything,
+                onGetEverything,
+            )
         }
         if (desktops.isNotEmpty()) {
             item(key = "look_again") {
@@ -251,6 +276,7 @@ private fun DesktopRow(
     onSyncNow: (PairedDesktop) -> Unit,
     onUnpair: (PairedDesktop) -> Unit,
     onSendEverything: (PairedDesktop) -> Unit,
+    onGetEverything: (PairedDesktop) -> Unit,
 ) {
     val colors = OS11Theme.colors
     val spacing = OS11Theme.spacing
@@ -285,6 +311,9 @@ private fun DesktopRow(
             OSButton(onClick = { onUnpair(desktop) }, variant = OSButtonVariant.Ghost) { Text("Unpair") }
         }
         OSButton(onClick = { onSendEverything(desktop) }, variant = OSButtonVariant.Ghost) { Text("Send everything") }
+        OSButton(onClick = { onGetEverything(desktop) }, variant = OSButtonVariant.Ghost) {
+            Text("Get everything from the computer")
+        }
     }
 }
 

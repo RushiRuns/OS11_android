@@ -30,6 +30,20 @@ internal interface SyncQueueDao {
     @Query("SELECT COUNT(*) FROM sync_queue")
     suspend fun count(): Int
 
+    /** The lowest and highest outbox numbers left, null when the outbox is empty (SYNC.md section 8, retention). */
+    @Query("SELECT MIN(seq) FROM sync_queue")
+    suspend fun minSeq(): Long?
+
+    @Query("SELECT MAX(seq) FROM sync_queue")
+    suspend fun maxSeq(): Long?
+
+    /** The first row that is still young enough to be kept (an ISO time compares as text). */
+    @Query("SELECT MIN(seq) FROM sync_queue WHERE created_at >= :cutoffIso")
+    suspend fun minSeqCreatedAtOrAfter(cutoffIso: String): Long?
+
+    @Query("DELETE FROM sync_queue WHERE seq = :seq")
+    suspend fun deleteSeq(seq: Long)
+
     /** The newest outbox position, 0 when the outbox is empty. Re-emits on any change to the table. */
     @Query("SELECT COALESCE(MAX(seq), 0) FROM sync_queue")
     fun observeLatestSeq(): Flow<Long>
@@ -88,6 +102,9 @@ internal interface SyncLocalStateDao {
 internal interface SyncPeerStateDao {
     @Query("SELECT * FROM sync_peer_state WHERE peer_device_id = :peerDeviceId")
     suspend fun getPeerState(peerDeviceId: String): SyncPeerStateEntity?
+
+    @Query("SELECT * FROM sync_peer_state")
+    suspend fun getAll(): List<SyncPeerStateEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(state: SyncPeerStateEntity)

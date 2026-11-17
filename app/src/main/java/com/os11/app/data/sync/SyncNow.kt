@@ -71,9 +71,11 @@ class RoomPeerStoreFactory @Inject constructor(
     private val db: OS11Database,
     private val hlc: DefaultHlcClock,
     private val clock: Clock,
+    private val snapshot: QueueSnapshot,
+    private val marks: SnapshotMarks,
 ) : PeerStoreFactory {
     override fun create(ownDeviceId: String): SyncPeerStore =
-        RoomSyncPeerStore(db, ApplyRemoteWriter(db, hlc, clock), clock, ownDeviceId)
+        RoomSyncPeerStore(db, ApplyRemoteWriter(db, hlc, clock), clock, ownDeviceId, SnapshotSupport(snapshot, marks))
 }
 
 /** Counts what a session moved, for the result; passes everything through. */
@@ -107,6 +109,8 @@ class DefaultSyncNow @Inject constructor(
     private val own: OwnDevice,
     private val peers: PeerStoreFactory,
     private val transports: TransportFactory,
+    private val maintenance: OutboxMaintenance = OutboxMaintenance.None,
+    private val resync: ResyncRequests = ResyncRequests.None,
 ) : SyncNow,
     SyncActivity {
     private val running = Mutex()
@@ -120,10 +124,24 @@ class DefaultSyncNow @Inject constructor(
         try {
             val desktop = store.find(deviceId)
             val secret = store.secretOf(deviceId)
-            return if (desktop == null || secret == null) SyncResult.NotPaired else tryAddresses(desktop, secret)
+            if (desktop == null || secret == null) return SyncResult.NotPaired
+            cleanUpOutbox()
+            return tryAddresses(desktop, secret)
         } finally {
             activeDevice.value = null
             running.unlock()
+        }
+    }
+
+    /** Housekeeping only (SYNC.md section 8): a failure here must never stop a sync. */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun cleanUpOutbox() {
+        try {
+            maintenance.prune()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // the next session tries again
         }
     }
 
@@ -175,8 +193,13 @@ class DefaultSyncNow @Inject constructor(
         connection: SyncConnection,
     ): SyncResult = try {
         val counting = CountingPeerStore(peers.create(me.id))
-        val gate = ClientAuthGate(SyncSession(counting, desktop.deviceId), me.id, secret)
-        when (val outcome = SyncSessionRunner(gate, connection, SyncSessionRunner.Config()).run()) {
+        val askForEverything = resync.consume(desktop.deviceId)
+        val session = SyncSession(counting, desktop.deviceId, askForEverything = askForEverything)
+        val gate = ClientAuthGate(session, me.id, secret)
+        val outcome = SyncSessionRunner(gate, connection, SyncSessionRunner.Config()).run()
+        // A session that did not get to the end may not have delivered the request: it is asked again next time.
+        if (askForEverything && outcome != SyncSessionRunner.Outcome.Ended) resync.request(desktop.deviceId)
+        when (outcome) {
             SyncSessionRunner.Outcome.Ended -> {
                 store.markConnected(desktop.deviceId)
                 if (address.host != desktop.host || address.port != desktop.port) {

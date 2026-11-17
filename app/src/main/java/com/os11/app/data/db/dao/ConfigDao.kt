@@ -105,6 +105,9 @@ internal interface DeviceDao {
     @Query("SELECT * FROM devices ORDER BY created_at DESC")
     fun observeAll(): Flow<List<DeviceEntity>>
 
+    @Query("SELECT * FROM devices")
+    suspend fun getAll(): List<DeviceEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(device: DeviceEntity)
 

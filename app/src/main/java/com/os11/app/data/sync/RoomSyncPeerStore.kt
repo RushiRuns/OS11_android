@@ -31,6 +31,9 @@ internal suspend fun <R> OS11Database.inWriteTransaction(block: suspend () -> R)
     return result
 }
 
+/** What a snapshot needs: a way to queue one, and the memory of the last one queued for each computer. */
+internal class SnapshotSupport(val queue: QueueSnapshot, val marks: SnapshotMarks)
+
 /**
  * [SyncPeerStore] on the real database: the own outbox is `sync_queue`, the cursors live in `sync_peer_state`
  * (`last_received_seq` for what was applied from the peer, `last_sent_seq` for what the peer confirmed), and a batch
@@ -42,6 +45,8 @@ internal class RoomSyncPeerStore(
     private val writer: ApplyRemoteWriter,
     private val clock: Clock,
     override val deviceId: String,
+    /** What a snapshot needs; null where a store is made only to apply and send changes (most tests). */
+    private val snapshots: SnapshotSupport? = null,
 ) : SyncPeerStore {
     private val json = Json { ignoreUnknownKeys = true }
     private val fieldsSerializer = MapSerializer(String.serializer(), FieldWrite.serializer())
@@ -108,6 +113,60 @@ internal class RoomSyncPeerStore(
                 )
             }
         }
+    }
+
+    override suspend fun ensureOutboxCovers(peerId: String, peerCursor: Long): String? {
+        if (snapshots == null) return null
+        val highest = db.syncQueueDao().maxSeq() ?: 0L
+        val gone = (db.syncQueueDao().minSeq() ?: 1L) - 1
+        return when {
+            peerCursor > highest -> {
+                // This phone's data came back from an older copy: new rows would get numbers the computer already counts
+                // as applied and be ignored. The numbers are reserved first.
+                reserveOutboxNumbers(peerCursor)
+                "The computer says it has applied our changes up to $peerCursor, but our outbox ends at $highest: " +
+                    "numbers reserved up to $peerCursor, ${snapshotFor(peerId)}"
+            }
+            peerCursor < gone ->
+                "The computer is behind the part of the outbox that was cleaned up ($peerCursor < $gone): " +
+                    snapshotFor(peerId)
+            else -> null
+        }
+    }
+
+    override suspend fun resyncFor(peerId: String, reason: String): String? {
+        if (snapshots == null) return null
+        val why = if (reason.isEmpty()) "" else " ($reason)"
+        return "The computer asked for everything$why: ${snapshotFor(peerId)}"
+    }
+
+    /** The next outbox rows get numbers above [through]; the counter of the table only moves forward. */
+    private suspend fun reserveOutboxNumbers(through: Long) {
+        db.inWriteTransaction {
+            db.syncQueueDao().enqueue(
+                SyncQueueEntity(
+                    seq = through,
+                    id = UUID.randomUUID().toString(),
+                    operation = "upsert",
+                    entity = "reserved",
+                    entityId = "reserved",
+                    payload = "{}",
+                    createdAt = clock.nowIso(),
+                ),
+            )
+            db.syncQueueDao().deleteSeq(through)
+        }
+    }
+
+    /** Queues a snapshot unless one for this computer is still on its way. Returns a sentence for the log. */
+    private suspend fun snapshotFor(peerId: String): String {
+        val support = checkNotNull(snapshots)
+        val through = support.marks.get(peerId)
+        val sent = db.syncPeerStateDao().getPeerState(peerId)?.lastSentSeq ?: 0L
+        if (through != null && sent < through) return "a snapshot is already on its way"
+        val queued = support.queue.queue()
+        support.marks.set(peerId, db.syncQueueDao().maxSeq() ?: 0L)
+        return "snapshot queued ($queued changes)"
     }
 
     override suspend fun recordAcked(peerId: String, seq: Long) {

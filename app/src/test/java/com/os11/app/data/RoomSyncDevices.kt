@@ -8,7 +8,11 @@ import com.os11.app.data.db.DatabaseInitializer
 import com.os11.app.data.db.OS11Database
 import com.os11.app.data.db.entities.DeviceEntity
 import com.os11.app.data.sync.ApplyRemoteWriter
+import com.os11.app.data.sync.InMemorySnapshotMarks
+import com.os11.app.data.sync.QueueSnapshot
+import com.os11.app.data.sync.RoomOutboxMaintenance
 import com.os11.app.data.sync.RoomSyncPeerStore
+import com.os11.app.data.sync.SnapshotSupport
 import com.os11.app.data.sync.TrackedWriter
 import com.os11.domain.id.DefaultIdGenerator
 import com.os11.domain.logic.sync.DefaultHlcClock
@@ -27,7 +31,15 @@ internal class RoomDevice(val id: String, startMs: Long = 1_760_000_000_000L) {
     val clock = TestClock(startMs)
     private val hlc = DefaultHlcClock(clock, id)
     val writer = TrackedWriter(db, hlc, clock, DefaultIdGenerator())
-    val store = RoomSyncPeerStore(db, ApplyRemoteWriter(db, hlc, clock), clock, id)
+    val marks = InMemorySnapshotMarks()
+    val store = RoomSyncPeerStore(
+        db,
+        ApplyRemoteWriter(db, hlc, clock),
+        clock,
+        id,
+        SnapshotSupport(QueueSnapshot { writer.queueSnapshot() }, marks),
+    )
+    val maintenance = RoomOutboxMaintenance(db, clock)
 
     init {
         runBlocking { DatabaseInitializer.seedDefaults(db, clock) }
@@ -44,8 +56,8 @@ internal class RoomDevice(val id: String, startMs: Long = 1_760_000_000_000L) {
 }
 
 /** One session between two devices over a reliable, ordered link, run until both have nothing left to send. */
-internal fun sync(a: RoomDevice, b: RoomDevice) = runBlocking {
-    val sessionA = SyncSession(a.store, b.id)
+internal fun sync(a: RoomDevice, b: RoomDevice, aAsksForEverything: Boolean = false) = runBlocking {
+    val sessionA = SyncSession(a.store, b.id, askForEverything = aAsksForEverything)
     val sessionB = SyncSession(b.store, a.id)
     val toB = ArrayDeque<SyncFrame>(sessionA.start())
     val toA = ArrayDeque<SyncFrame>()

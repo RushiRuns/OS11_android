@@ -27,6 +27,19 @@ interface SyncPeerStore {
 
     /** [peerId] confirmed everything up to [seq] of the own outbox. */
     suspend fun recordAcked(peerId: String, seq: Long)
+
+    /**
+     * The cursor check after the handshake (SYNC.md section 8): [peerCursor] is what the peer says it has applied of
+     * the own outbox. When the outbox can no longer bring it up to date (the part it needs was cleaned up, or the peer
+     * is ahead of the own numbering) a snapshot is queued. Returns a sentence for the log when something was done.
+     */
+    suspend fun ensureOutboxCovers(peerId: String, peerCursor: Long): String? = null
+
+    /**
+     * The peer asked for everything: queues a snapshot of the own data. Returns a sentence for the log, or null when this
+     * store cannot make a snapshot (the session then answers `resync_unsupported`).
+     */
+    suspend fun resyncFor(peerId: String, reason: String): String? = null
 }
 
 /**
@@ -58,6 +71,10 @@ class SyncSession(
     private val syncSchemaVersion: Int = SyncProtocol.SYNC_SCHEMA_VERSION,
     private val maxBatchItems: Int = SyncProtocol.MAX_BATCH_ITEMS,
     private val maxBatchBytes: Int = SyncProtocol.MAX_BATCH_BYTES,
+    /** Ask the peer for everything it has, once, right after the handshake ("Get everything from the computer"). */
+    private val askForEverything: Boolean = false,
+    /** Told when something is done that the person may want in a log (a snapshot queued). */
+    private val note: (String) -> Unit = {},
 ) : SyncEndpoint {
     enum class State { NEW, HANDSHAKING, SYNCING, REFUSED, CLOSED }
 
@@ -66,6 +83,7 @@ class SyncSession(
 
     private var ackedUpTo = 0L
     private var inFlight: Changes? = null
+    private var asked = false
 
     /** True when the handshake is done, nothing is waiting for an ack and the own outbox has nothing more to send. */
     override suspend fun isIdle(): Boolean =
@@ -96,7 +114,7 @@ class SyncSession(
         is Ack -> if (state == State.SYNCING) onAck(frame) else emptyList()
         Ping -> listOf(Pong)
         Pong -> emptyList()
-        is ResyncRequest -> listOf(ErrorFrame("resync_unsupported", "Full resync is not built yet"))
+        is ResyncRequest -> if (state == State.SYNCING) onResyncRequest(frame) else emptyList()
         is ErrorFrame -> close(State.REFUSED)
         Bye -> close(State.CLOSED)
         // Pairing and the challenge belong to the auth gates in front of the session, never to the session itself.
@@ -127,7 +145,10 @@ class SyncSession(
     private suspend fun onHello(hello: Hello): List<SyncFrame> {
         check(hello.deviceId, hello.protocolVersion, hello.syncSchemaVersion)?.let { return it }
         // A repeated Hello (the answer was lost) is answered again without moving the send position backwards.
-        if (state != State.SYNCING) ackedUpTo = hello.cursor
+        if (state != State.SYNCING) {
+            ackedUpTo = hello.cursor
+            store.ensureOutboxCovers(peerId, hello.cursor)?.let(note)
+        }
         state = State.SYNCING
         val ack = HelloAck(store.deviceId, protocolVersion, syncSchemaVersion, store.cursorFrom(peerId))
         return listOf<SyncFrame>(ack) + (inFlight?.let { listOf(it) } ?: nextBatch())
@@ -138,6 +159,17 @@ class SyncSession(
         check(ack.deviceId, ack.protocolVersion, ack.syncSchemaVersion)?.let { return it }
         ackedUpTo = ack.cursor
         state = State.SYNCING
+        store.ensureOutboxCovers(peerId, ack.cursor)?.let(note)
+        val request = if (askForEverything && !asked) listOf(ResyncRequest(REASON_USER_ASKED)) else emptyList()
+        asked = asked || request.isNotEmpty()
+        return request + nextBatch()
+    }
+
+    /** The peer asked for everything: queue a snapshot and send it as ordinary batches. */
+    private suspend fun onResyncRequest(request: ResyncRequest): List<SyncFrame> {
+        val done = store.resyncFor(peerId, request.reason.take(MAX_REASON_CHARS))
+            ?: return listOf(ErrorFrame("resync_unsupported", "This side cannot send a full snapshot"))
+        note(done)
         return nextBatch()
     }
 
@@ -176,5 +208,10 @@ class SyncSession(
         )
         inFlight = batch
         return listOf(batch)
+    }
+
+    private companion object {
+        const val REASON_USER_ASKED = "user_asked"
+        const val MAX_REASON_CHARS = 100
     }
 }

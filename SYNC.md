@@ -274,12 +274,47 @@ The reminder definition (`task_id`, `remind_at`) syncs. Fired and snoozed state 
 
 ### Attachment blobs
 
-Metadata rows sync like anything else. File bytes move separately:
+Metadata rows sync like anything else. File bytes move separately, over the same connection, after the changes of both
+sides have been exchanged (**as built 2026-11-18, both sides; the frame fields below were not in the first version of this
+document and are defined here**):
 
-- Receiver sees an attachment row with no local file, sets `blob_state = 'pending'`, and asks for it.
-- Sender streams 64 KB binary chunks, receiver verifies SHA-256, then sets `blob_state = 'present'`.
-- Files over `sync_attachment_max_mb` (default 25) are not transferred. The row shows "Too large to sync."
-- Blob transfer runs after metadata sync and on unmetered connections only. It is resumable by offset.
+- **Which rows.** An `attachments` row with `is_link = 0` whose file is not on this device. The receiver sets
+  `blob_state = 'pending'` and asks for it. Links have no file.
+- **Where the file goes.** `<attachments folder>/<task id>/<attachment id><extension>`. The `filename` and `original_name` the
+  peer sent are never used as a path: only the extension is taken from `filename` (`[A-Za-z0-9]{1,10}` after the last
+  dot, else none). A task id or attachment id that is not `[A-Za-z0-9_-]{1,64}` is refused (nothing is written).
+- **Size limit.** A file over `sync_attachment_max_mb` (default 25 MB, the constant on the desktop) is not asked for and,
+  if asked for, not sent (`blob_offer` with `status: "too_large"`). The row shows "Too large to sync."
+- **One at a time.** A device has at most one download in flight per connection and answers one request at a time; both
+  directions can run at once (a phone downloads while it serves).
+- **Frames** (JSON text unless said):
+  - `blob_request` `{ attachmentId, offset }`, receiver to sender: send this file from byte `offset`. The first request has
+    `offset` 0, or the length of the partial file left by an interrupted transfer (resume by offset).
+  - `blob_offer` `{ attachmentId, status, sizeBytes, sha256, offset, length }`, sender to receiver, the answer to a request.
+    `status` is `ok`, `missing` (this device has no file for that row) or `too_large`. With `ok`: `sizeBytes` and `sha256`
+    (lowercase hex SHA-256 of the **whole** file) describe the file, and `length` bytes follow in chunks starting at
+    `offset`, where `length = min(1 MiB, sizeBytes - offset)`. With any other status no bytes follow and the other fields
+    are 0 or empty.
+  - **Chunk (binary frame):** byte 0 is `0x01`; byte 1 is `n`, the length of the attachment id in UTF-8 bytes (1 to 255);
+    then the `n` id bytes; then 8 bytes, the offset of the first data byte, big-endian; then 1 to 65,536 bytes of data. A
+    binary frame that does not start with `0x01` is ignored; one that is cut short or names an offset the receiver did not
+    ask for is ignored too (the retry timer asks again).
+  - `blob_done` `{ attachmentId, sizeBytes, sha256 }`, sender to receiver, after the last chunk of the file.
+  - The sender sends one window (`length` bytes, at most 1 MiB) per request and then waits. When the receiver has received
+    the window and the file is not complete it sends the next `blob_request` with the new offset. That is the flow control: a
+    slow peer is never sent more than 1 MiB at a time (OkHttp closes a connection whose send queue passes 16 MiB).
+- **Checking.** On `blob_done` the receiver hashes the whole partial file; if the size and SHA-256 are the ones announced it
+  moves the file into place and sets `blob_state = 'present'`. Otherwise it deletes the partial file, sets
+  `blob_state = 'missing'` and asks again in the next session. A file that changed on the sender while it was being sent
+  fails this check, so it is never kept half old and half new.
+- **Resume and loss.** A request or window that gets no answer is sent again by the same retry timer as batches (5 s).
+  A dropped connection leaves the partial file (`<id><extension>.part`); the next session continues at its length.
+- **Delete.** When an attachment row is deleted (by either device) its file is deleted on the device that applies it.
+- **When.** After the changes of both sides are exchanged and the session has nothing else to send; the session does not
+  end (no `bye`) while a transfer is in progress. Sync runs on Wi-Fi only (section 10), so a transfer never uses mobile data.
+- **State on the phone** (`blob_state`, local): `present`; `pending` (wanted, not here yet); `missing` (the other device said
+  it has no file, or the check failed). The strip shows "Not downloaded yet", "Not available on the other device" and
+  "Too large to sync (limit 25 MB)".
 
 ---
 
@@ -304,9 +339,39 @@ The version check compares `protocol_version` and `sync_schema_version`. `sync_s
 
 Both devices already hold data. The exchange is a **full snapshot**: every synced row as an upsert with its stored field clocks, plus all tombstones. Because the merge is per-field and idempotent, two non-empty databases simply combine. Seed rows have the seed HLC and deterministic IDs, so they collapse into one.
 
-**On the phone** the first-pairing snapshot is the "Send everything" button on the Sync screen: it queues every synced row (with the clocks it already has) and every tombstone as ordinary `changes`, so a computer that never saw them receives them. It is a button and not automatic because it sends whatever is on the phone, test data included. Sending twice changes nothing. A `resync_request` is still answered with `resync_unsupported`.
+**On the phone** the first-pairing snapshot is the "Send everything" button on the Sync screen: it queues every synced row (with the clocks it already has) and every tombstone as ordinary `changes`, so a computer that never saw them receives them. It is a button and not automatic because it sends whatever is on the phone, test data included. Sending twice changes nothing.
 
-A full resync also runs when a cursor is invalid (peer reinstalled, database restored from backup, tombstone window exceeded).
+#### Snapshot, `resync_request` and the cursor check (as built 2026-11-18, both sides)
+
+- **Snapshot.** Every synced row as an `upsert` with its stored field clocks, plus every tombstone as a `delete`, appended to
+  the sender's outbox as ordinary changes (so batching, acks and cursors work unchanged). Applying one twice changes nothing.
+  It goes to every peer that reads the outbox; with one phone and one desktop that is nobody else. A snapshot is not queued
+  again for a peer while an earlier one has not been fully acknowledged by it (the marker is `snapshot_through:<peer id>`: the
+  highest outbox number when it was queued).
+- **`resync_request`** `{ reason }` (`reason` is free text for logs, e.g. `user_asked`; a receiver must accept a frame
+  without it), either direction, sent once right after the handshake by the side that wants the other side's whole data.
+  The receiver queues a snapshot (with the rule above) and sends from the requester's cursor as usual. There is no answer
+  frame. `resync_unsupported` remains the answer of a build that does not know the request.
+- **Cursor check.** After the handshake each side compares the peer's cursor `c` (the `cursor` of its `hello` or `hello_ack`:
+  the highest number of *this side's* outbox that the peer says it has applied) with its own outbox:
+  - `c` below the pruned-through number (see "Outbox retention"): the changes the peer needs are gone, so a snapshot is queued;
+  - `c` above this side's highest outbox number: the peer is ahead of this side's numbering, which means this side's database
+    was restored from an older copy. New rows would get numbers the peer already counts as applied and be ignored, so the
+    outbox numbers are reserved up to `c` first, then a snapshot is queued;
+  - otherwise nothing.
+  This is also what brings a peer that was away for more than 90 days, or a newly paired device after the outbox was
+  pruned, up to date.
+- **When the user asks.** The Sync screen of the phone has "Get everything from the computer": the next session sends a
+  `resync_request` right after the handshake. The desktop answers it by queueing its snapshot.
+
+#### Outbox retention (as built 2026-11-18, both sides)
+
+`sync_queue` was never emptied. A row is deleted when **every paired peer has confirmed it** (its `seq` is at or below the
+lowest `last_sent_seq`) **and it is older than 14 days**. A peer that has not synced for more than 90 days does not hold the
+outbox back (it must be resynced when it returns, see the cursor check). With no paired peer nothing is deleted, because
+the outbox is what a first pairing sends. The newest row is never deleted, so the highest number never goes backwards.
+The *pruned-through* number is the lowest number left in the outbox minus one (0 for an empty outbox). Pruning runs when
+the app starts and at the start of every session, in one transaction. Tombstones follow section 5 (90 days and confirmed).
 
 **Reinstalling the Android app** creates a new `local_identity.id`, so the desktop sees a new device. The old entry is removed by the user in Settings. The data comes back through a full resync.
 
@@ -401,6 +466,11 @@ Field names (camelCase JSON keys; hex is lowercase):
 | `auth` | `mac` = hex of `HMAC-SHA256(deviceSecret bytes, nonce bytes || UTF-8 bytes of the phone's deviceId)` |
 | `changes` | `batchId` (`<sender device id>-<first seq>-<last seq>`), `fromSeq`, `toSeq`, `items`: a list of `{ seq, change }`, where `change` is `{ id, operation, entity, entityId, fields, deleteHlc }` (`fields` is `{ <field>: { value, hlc } }` for an upsert; `deleteHlc` only for a delete). At most 200 items or 256 KB per batch, one in flight |
 | `ack` | `batchId`, `upToSeq` (the highest `seq` of the batch, applied or already applied) |
+| `resync_request` | `reason` (free text; may be missing), see section 8 |
+| `blob_request` | `attachmentId`, `offset` |
+| `blob_offer` | `attachmentId`, `status` (`ok`, `missing`, `too_large`), `sizeBytes`, `sha256`, `offset`, `length` |
+| `blob_done` | `attachmentId`, `sizeBytes`, `sha256` |
+| chunk (binary) | `0x01`, id length (1 byte), id (UTF-8), offset (8 bytes, big-endian), data (1 to 65,536 bytes) |
 | `error` | `code`, `message`. Codes: `otp_invalid`, `otp_expired`, `unknown_peer`, `auth_required`, `auth_failed`, `version_mismatch`, `bad_frame` (a frame that is not part of the protocol or a batch that cannot be read), `clock_skew` (a change is more than 24 hours ahead of the receiver's clock; nothing of the batch was applied), `resync_unsupported` (the answer to a `resync_request` from a side that cannot send a snapshot) |
 
 Rules the desktop follows, which the Android reference (`ServerAuthGate`) and `vectors/sync/auth_vectors.json` pin down:

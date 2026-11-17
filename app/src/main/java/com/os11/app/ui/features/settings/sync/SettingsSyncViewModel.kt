@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.os11.app.data.sync.ManualSync
 import com.os11.app.data.sync.QueueSnapshot
+import com.os11.app.data.sync.ResyncRequests
+import com.os11.app.data.sync.SnapshotMarks
 import com.os11.app.data.sync.SyncActivity
 import com.os11.app.data.sync.SyncAttempt
 import com.os11.app.data.sync.SyncStatusStore
@@ -68,6 +70,8 @@ class SettingsSyncViewModel @Inject constructor(
     private val status: SyncStatusStore,
     private val activity: SyncActivity,
     private val snapshot: QueueSnapshot,
+    private val resync: ResyncRequests = ResyncRequests.None,
+    private val snapshotMarks: SnapshotMarks? = null,
 ) : ViewModel() {
 
     val desktops: StateFlow<List<PairedDesktop>> =
@@ -176,6 +180,17 @@ class SettingsSyncViewModel @Inject constructor(
         }
     }
 
+    /**
+     * The other direction: asks [desktop] to send everything it has (SYNC.md section 8, `resync_request`) and syncs now.
+     * For a phone that lost data, or that was paired after the computer's outbox was cleaned up. Nothing is deleted, and
+     * what is already the same changes nothing.
+     */
+    fun getEverything(desktop: PairedDesktop) {
+        resync.request(desktop.deviceId)
+        manualSync.start(desktop.deviceId)
+        mutableSnapshotMessage.value = "Asking ${desktop.name} to send everything it has. This can take a minute."
+    }
+
     fun dismissSnapshotMessage() {
         mutableSnapshotMessage.value = null
     }
@@ -185,6 +200,7 @@ class SettingsSyncViewModel @Inject constructor(
         viewModelScope.launch {
             store.remove(deviceId)
             status.forget(deviceId)
+            snapshotMarks?.clear(deviceId)
             mutableLookups.update { it - deviceId }
         }
     }
