@@ -2,6 +2,7 @@
 
 package com.os11.app.data
 
+import androidx.room.useWriterConnection
 import com.os11.app.data.db.entities.TagEntity
 import com.os11.app.data.db.entities.TaskEntity
 import com.os11.domain.id.DeterministicIds
@@ -183,5 +184,59 @@ class TagCollisionAndPartialChangeTest {
         val t = runBlocking { a.db.taskDao().getById("t1")!! }
         assertEquals("Mine", t.title)
         assertEquals("2026-11-17", t.myDayDate)
+    }
+
+    @Test
+    fun `a change with only a title for a task never received waits and does not fail the batch`() {
+        // what the real desktop sent on 2026-11-17: a title edit of a task that another phone had created
+        partial(a, "sync-mobile", 1, mapOf("title" to "Sync mobile 1"), "1760000100000-0000-bbbb0002")
+        assertNull(runBlocking { a.db.taskDao().getById("sync-mobile") })
+        assertEquals(0, runBlocking { a.db.syncConflictLogDao().getConflictsForEntity("tasks", "sync-mobile").size })
+    }
+
+    @Test
+    fun `a change the tables refuse is set aside and the rest of the batch still applies`() {
+        // a database that refuses one task, as a table that refuses a value does
+        runBlocking {
+            a.db.useWriterConnection { connection ->
+                connection.usePrepared(
+                    "CREATE TRIGGER refuse_bad BEFORE INSERT ON tasks WHEN NEW.title = 'Bad' " +
+                        "BEGIN SELECT RAISE(ABORT, 'refused'); END",
+                ) { it.step() }
+            }
+        }
+        val hlc = "1760000100000-0000-bbbb0002"
+        val bad = SyncItem(
+            1,
+            Change(
+                id = "c-bad",
+                operation = Operation.UPSERT,
+                entity = "tasks",
+                entityId = "bad",
+                fields = mapOf(
+                    "title" to FieldWrite(JsonPrimitive("Bad"), hlc),
+                    "workspace_id" to FieldWrite(JsonPrimitive(ws), hlc),
+                ),
+            ),
+        )
+        val good = SyncItem(
+            2,
+            Change(
+                id = "c-good",
+                operation = Operation.UPSERT,
+                entity = "tasks",
+                entityId = "good",
+                fields = mapOf(
+                    "title" to FieldWrite(JsonPrimitive("Good"), hlc),
+                    "workspace_id" to FieldWrite(JsonPrimitive(ws), hlc),
+                ),
+            ),
+        )
+        runBlocking { a.store.applyFromPeer("bbbb0002", listOf(bad, good), 2) }
+
+        assertNotNull(runBlocking { a.db.taskDao().getById("good") })
+        assertEquals(2L, runBlocking { a.store.cursorFrom("bbbb0002") }) // the batch went through: no endless retry
+        val logged = runBlocking { a.db.syncConflictLogDao().getConflictsForEntity("tasks", "bad") }
+        assertEquals(listOf("__rejected__"), logged.map { it.field })
     }
 }

@@ -3,9 +3,11 @@ package com.os11.app.data.sync
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 import com.os11.app.data.db.OS11Database
+import com.os11.app.data.db.entities.SyncConflictLogEntity
 import com.os11.app.data.db.entities.SyncPeerStateEntity
 import com.os11.app.data.db.entities.SyncQueueEntity
 import com.os11.domain.logic.sync.Change
+import com.os11.domain.logic.sync.ClockSkewException
 import com.os11.domain.logic.sync.FieldWrite
 import com.os11.domain.logic.sync.Operation
 import com.os11.domain.logic.sync.SyncItem
@@ -16,6 +18,8 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Runs [block] in one IMMEDIATE write transaction on the driver connection and tells Room's invalidation tracker
@@ -42,6 +46,13 @@ internal class RoomSyncPeerStore(
     private val json = Json { ignoreUnknownKeys = true }
     private val fieldsSerializer = MapSerializer(String.serializer(), FieldWrite.serializer())
 
+    private companion object {
+        /** `sync_conflict_log.field` of a whole change that could not be applied (as on the desktop). */
+        const val REJECTED = "__rejected__"
+        const val MAX_LOGGED_CHANGE = 4000
+        const val MAX_LOGGED_MESSAGE = 500
+    }
+
     override suspend fun outboxAfter(afterSeq: Long, limit: Int): List<SyncItem> =
         db.syncQueueDao().getAfter(afterSeq, limit).mapNotNull { row -> toChange(row)?.let { SyncItem(row.seq, it) } }
 
@@ -49,8 +60,11 @@ internal class RoomSyncPeerStore(
         db.syncPeerStateDao().getPeerState(peerId)?.lastReceivedSeq ?: 0
 
     override suspend fun applyFromPeer(peerId: String, items: List<SyncItem>, throughSeq: Long) {
+        // Each change in a transaction of its own, then the cursor. A change that fails rolls back only itself and the rest
+        // of the batch goes on. A crash between the changes and the cursor is harmless: the batch comes again and applying
+        // a change twice changes nothing (the merge is idempotent), so "applied together with its cursor" is not needed.
+        items.forEach { applyOrSetAside(peerId, it) }
         db.inWriteTransaction {
-            items.forEach { writer.apply(it.change) }
             val state = db.syncPeerStateDao().getPeerState(peerId) ?: SyncPeerStateEntity(peerId)
             db.syncPeerStateDao().upsert(
                 state.copy(
@@ -60,6 +74,39 @@ internal class RoomSyncPeerStore(
                     lastSyncedAt = clock.nowIso(),
                 ),
             )
+        }
+    }
+
+    /**
+     * One change that cannot be applied (a value the tables refuse) is set aside in `sync_conflict_log` and the rest of the
+     * batch goes on. Before, it threw, the whole batch was rolled back, the same batch came again in every session and the
+     * phone said "Something went wrong while syncing" for good (found with the real desktop, 2026-11-17). A clock too
+     * far ahead still refuses the whole batch (SYNC.md section 4), and a cancelled sync is not a failure.
+     * The change runs in its own transaction, so a refused statement cannot leave the batch's transaction unusable.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun applyOrSetAside(peerId: String, item: SyncItem) {
+        try {
+            db.inWriteTransaction { writer.apply(item.change) }
+        } catch (e: ClockSkewException) {
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            db.inWriteTransaction {
+                db.syncConflictLogDao().insert(
+                    SyncConflictLogEntity(
+                        id = UUID.randomUUID().toString(),
+                        entity = item.change.entity,
+                        entityId = item.change.entityId,
+                        field = REJECTED,
+                        losingValue = json.encodeToString(Change.serializer(), item.change).take(MAX_LOGGED_CHANGE),
+                        winningValue = (e.message ?: e::class.simpleName)?.take(MAX_LOGGED_MESSAGE),
+                        losingDeviceId = peerId,
+                        occurredAt = clock.nowIso(),
+                    ),
+                )
+            }
         }
     }
 

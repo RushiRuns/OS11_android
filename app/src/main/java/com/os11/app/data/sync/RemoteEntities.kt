@@ -101,7 +101,7 @@ private class WorkspaceRef(private val db: OS11Database) : RemoteEntity {
 
 private class TaskRemote(private val db: OS11Database) : RemoteEntity {
     override val name = "tasks"
-    override val requiredFields = setOf("title")
+    override val requiredFields = setOf("title", "workspace_id")
     override suspend fun load(id: String) = db.taskDao().getById(id)?.let(SyncedFields::task)
 
     override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
@@ -133,7 +133,7 @@ private class TaskRemote(private val db: OS11Database) : RemoteEntity {
 
 private class AreaRemote(private val db: OS11Database) : RemoteEntity {
     override val name = "areas"
-    override val requiredFields = setOf("name")
+    override val requiredFields = setOf("name", "workspace_id")
     override suspend fun load(id: String) = db.areaDao().getById(id)?.let(SyncedFields::area)
 
     override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
@@ -155,7 +155,7 @@ private class AreaRemote(private val db: OS11Database) : RemoteEntity {
 
 private class ProjectRemote(private val db: OS11Database) : RemoteEntity {
     override val name = "projects"
-    override val requiredFields = setOf("name")
+    override val requiredFields = setOf("name", "workspace_id")
     override suspend fun load(id: String) = db.projectDao().getById(id)?.let(SyncedFields::project)
 
     override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
@@ -180,7 +180,7 @@ private class ProjectRemote(private val db: OS11Database) : RemoteEntity {
 
 private class SectionRemote(private val db: OS11Database) : RemoteEntity {
     override val name = "sections"
-    override val requiredFields = setOf("name")
+    override val requiredFields = setOf("name", "project_id")
     override suspend fun load(id: String) = db.sectionDao().getById(id)?.let(SyncedFields::section)
 
     override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
@@ -218,7 +218,7 @@ private class TagRemote(private val db: OS11Database) : RemoteEntity {
 
 private class MilestoneRemote(private val db: OS11Database) : RemoteEntity {
     override val name = "milestones"
-    override val requiredFields = setOf("title")
+    override val requiredFields = setOf("title", "project_id")
     override suspend fun load(id: String) = db.milestoneDao().getById(id)?.let(SyncedFields::milestone)
 
     override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
@@ -240,6 +240,7 @@ private class MilestoneRemote(private val db: OS11Database) : RemoteEntity {
 
 private class ReminderRemote(private val db: OS11Database) : RemoteEntity {
     override val name = "reminders"
+    override val requiredFields = setOf("task_id", "remind_at")
     override suspend fun load(id: String) = db.reminderDao().getById(id)?.let(SyncedFields::reminder)
 
     override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
@@ -256,6 +257,7 @@ private class ReminderRemote(private val db: OS11Database) : RemoteEntity {
 
 private class AttachmentRemote(private val db: OS11Database) : RemoteEntity {
     override val name = "attachments"
+    override val requiredFields = setOf("task_id", "filename")
     override suspend fun load(id: String) = db.attachmentDao().getById(id)?.let(SyncedFields::attachment)
 
     override suspend fun save(id: String, fields: Map<String, JsonElement>, nowIso: String) {
