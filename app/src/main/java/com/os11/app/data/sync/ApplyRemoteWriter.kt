@@ -41,7 +41,10 @@ internal class ApplyRemoteWriter(
 
     private class Local(val state: RowState, val tombstone: SyncTombstoneEntity?)
 
-    suspend fun apply(change: Change) = applyOne(change, depth = 0)
+    suspend fun apply(change: Change) {
+        hlcClock.bindToIdentity(db)
+        applyOne(change, depth = 0)
+    }
 
     private suspend fun applyOne(change: Change, depth: Int) {
         val adapter = entities.get(change.entity) ?: return // an entity this build does not know

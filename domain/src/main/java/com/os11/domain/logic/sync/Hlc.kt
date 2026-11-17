@@ -62,29 +62,67 @@ interface HlcClock {
     fun tick(): Hlc
     fun receive(remote: Hlc): Hlc
     fun current(): Hlc
+
+    /** True once the clock knows which device it stamps for. A clock made with a fixed device id always is. */
+    val isBound: Boolean get() = true
+
+    /**
+     * Tells the clock which device it stamps for, and where it left off ([last] is the value it stored). Used once at
+     * start-up: the id is not known when the clock is made (it is read from `local_identity`). Does nothing if the clock
+     * already has a device id.
+     */
+    fun bindDevice(deviceId: String, last: Hlc? = null) {}
 }
 
 /**
  * Standard implementation of HlcClock maintaining the latest HLC state.
  */
-class DefaultHlcClock(private val clock: Clock, val deviceId: String, initialHlc: Hlc = Hlc.SEED) : HlcClock {
+class DefaultHlcClock(private val clock: Clock, deviceId: String?, initialHlc: Hlc = Hlc.SEED) : HlcClock {
     private var last: Hlc = initialHlc
+    private var device: String? = deviceId
+
+    /** The device part this clock stamps with, or null before [bindDevice]. */
+    val deviceId: String? get() = device
+
+    override val isBound: Boolean @Synchronized get() = device != null
+
+    /**
+     * The real id of this device (the first 8 hex characters of `local_identity.id`, SYNC.md section 4), known only after
+     * the database is open. Until then the clock refuses to stamp: a placeholder here once became the device part of every
+     * change the phone sent (`localdev`), which a strict receiver rejects. [deviceId] must be a UUID or 8 or more hex
+     * characters, so a name cannot slip in again.
+     */
+    @Synchronized
+    override fun bindDevice(deviceId: String, last: Hlc?) {
+        if (device != null) return
+        val hex = deviceId.replace("-", "").lowercase(Locale.US)
+        require(hex.length >= Hlc.DEVICE_HEX_LENGTH && hex.all { it in '0'..'9' || it in 'a'..'f' }) {
+            "A device id must be a UUID or hex text, not '$deviceId'."
+        }
+        device = deviceId
+        if (last != null && last > this.last) this.last = last
+    }
+
+    private fun requireDevice(): String =
+        device ?: throw IllegalStateException("The sync clock has no device id yet: bindDevice() comes first.")
 
     @Synchronized
     override fun tick(): Hlc {
+        val device = requireDevice()
         val now = clock.wallMs()
         val (wall, counter) = if (now > last.wallMs) {
             now to 0
         } else {
             last.wallMs to (last.counter + 1)
         }
-        val next = Hlc.format(wall, counter, deviceId)
+        val next = Hlc.format(wall, counter, device)
         last = next
         return next
     }
 
     @Synchronized
     override fun receive(remote: Hlc): Hlc {
+        val device = requireDevice()
         val now = clock.wallMs()
         if (Hlc.isSkewed(remote, now)) {
             throw ClockSkewException(
@@ -99,7 +137,7 @@ class DefaultHlcClock(private val clock: Clock, val deviceId: String, initialHlc
             wall == remote.wallMs -> remote.counter + 1
             else -> 0
         }
-        val next = Hlc.format(wall, counter, deviceId)
+        val next = Hlc.format(wall, counter, device)
         last = next
         return next
     }

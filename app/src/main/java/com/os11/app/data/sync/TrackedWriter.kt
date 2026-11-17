@@ -648,7 +648,10 @@ class TrackedWriter(
      * (which calls beginTransaction() and needs a SupportSQLiteOpenHelper) throws IllegalStateException.
      * DAO calls made inside [block] join this transaction because they share the coroutine's connection.
      */
-    private suspend fun <R> inTransaction(block: suspend () -> R): R = db.inWriteTransaction(block)
+    private suspend fun <R> inTransaction(block: suspend () -> R): R {
+        hlcClock.bindToIdentity(db) // outside the transaction: it reads the database
+        return db.inWriteTransaction(block)
+    }
 
     /**
      * A link between two rows has one field, "present", so that it has a clock like everything else: a re-add after a

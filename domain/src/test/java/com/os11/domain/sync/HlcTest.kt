@@ -92,4 +92,51 @@ class HlcTest {
         assertTrue(Hlc.SEED < realHlc)
         assertFalse(Hlc.isSkewed(realHlc, 1000L))
     }
+
+    // --- the device part (a placeholder once became "localdev" on every change the phone sent) ---
+
+    @Test
+    fun a_clock_without_a_device_id_refuses_to_stamp_until_it_is_bound() {
+        val hlcClock = DefaultHlcClock(TestClock(1000L), null)
+        assertFalse(hlcClock.isBound)
+        assertThrowsIllegalState { hlcClock.tick() }
+        assertThrowsIllegalState { hlcClock.receive(Hlc.format(500L, 0, "9f3c21ab")) }
+
+        hlcClock.bindDevice("f8413eef-0f37-4e15-be1d-4cc9d40dc711")
+        assertTrue(hlcClock.isBound)
+        assertEquals("1000".padStart(13, '0') + "-0000-f8413eef", hlcClock.tick().raw)
+    }
+
+    @Test
+    fun binding_picks_up_where_the_clock_left_off_and_never_goes_back() {
+        val hlcClock = DefaultHlcClock(TestClock(1000L), null)
+        hlcClock.bindDevice("f8413eef-0f37-4e15-be1d-4cc9d40dc711", Hlc.format(5000L, 7, "f8413eef"))
+        // the wall clock (1000) is behind what was stored (5000): the clock goes on from the stored value
+        assertEquals(Hlc.format(5000L, 8, "f8413eef"), hlcClock.tick())
+    }
+
+    @Test
+    fun binding_twice_keeps_the_first_device_id() {
+        val hlcClock = DefaultHlcClock(TestClock(1000L), null)
+        hlcClock.bindDevice("f8413eef-0f37-4e15-be1d-4cc9d40dc711")
+        hlcClock.bindDevice("aaaaaaaa-0000-0000-0000-000000000000")
+        assertEquals("f8413eef", hlcClock.tick().deviceId)
+    }
+
+    @Test
+    fun a_name_is_not_a_device_id_and_a_clock_made_with_one_keeps_working_for_tests() {
+        val hlcClock = DefaultHlcClock(TestClock(1000L), null)
+        for (name in listOf("local-device", "localdev", "device", "", "zzzzzzzz-zzzz")) {
+            val failed = runCatching { hlcClock.bindDevice(name) }.exceptionOrNull()
+            assertTrue("'$name' must be refused", failed is IllegalArgumentException)
+            assertFalse(hlcClock.isBound)
+        }
+        // the constructor with a fixed id is unchanged (tests and fakes use it)
+        assertEquals("0000dev1", DefaultHlcClock(TestClock(1000L), "dev1").tick().deviceId) // padded, as before
+    }
+
+    private fun assertThrowsIllegalState(block: () -> Unit) {
+        val failed = runCatching(block).exceptionOrNull()
+        assertTrue("expected IllegalStateException but got $failed", failed is IllegalStateException)
+    }
 }

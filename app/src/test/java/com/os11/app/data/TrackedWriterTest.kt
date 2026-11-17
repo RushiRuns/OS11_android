@@ -262,4 +262,31 @@ class TrackedWriterTest {
             )
         }
     }
+
+    @Test
+    fun a_clock_made_without_a_device_id_stamps_with_the_phones_real_identity() = runBlocking {
+        // How the app makes it (DatabaseModule): no id yet; the writer binds it to local_identity before it stamps.
+        val unbound = DefaultHlcClock(testClock, null)
+        val writer = TrackedWriter(db, unbound, testClock, DefaultIdGenerator())
+        val identity = db.localIdentityDao().get()!!.id
+        val expected = identity.replace("-", "").lowercase().take(8)
+
+        val taskId = UUID.randomUUID().toString()
+        writer.writeTask(
+            TaskEntity(
+                id = taskId,
+                title = "Stamped for real",
+                workspaceId = DeterministicIds.defaultWorkspaceId(),
+                sortOrder = 1.0,
+                createdAt = testClock.nowIso(),
+                updatedAt = testClock.nowIso(),
+            ),
+        )
+
+        assertTrue(unbound.isBound)
+        val clocks = db.syncFieldClockDao().getClocksForEntity("tasks", taskId)
+        assertTrue(clocks.isNotEmpty())
+        clocks.forEach { assertEquals("a clock of ${it.field}", expected, it.hlc.substringAfterLast('-')) }
+        assertTrue("never the placeholder", clocks.none { it.hlc.endsWith("localdev") })
+    }
 }
