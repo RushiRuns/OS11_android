@@ -260,6 +260,13 @@ Two devices inserting between the same neighbors can produce equal `sort_order`.
 
 If both devices complete a recurring task before syncing, both would create the next occurrence. The next occurrence's ID is `uuidv5(OS11_NAMESPACE, "occurrence:" + sourceTaskId + ":" + occurrenceDate)`. Both devices generate the **same ID**, so the two creates merge into one row.
 
+**Which date `occurrenceDate` is.** Both apps must compute it the same way, or the IDs differ and the task appears twice. It is the new occurrence's `due_date`, worked out on calendar dates (`YYYY-MM-DD`) only, never on instants or UTC dates:
+
+- `fixed`: the first date of the rule after the completed task's `due_date`.
+- `after_completion`: the first date of the rule after the **local calendar date of the completion**, on the completing device: its own time zone, with the day changing at midnight. The `day_starts_at` setting does not apply here, so that the result never depends on whether a setting has synced.
+
+Example: a daily `after_completion` task completed at 02:00 on 25 November in India (24 November in UTC) is next due on 26 November.
+
 ### Device ID placeholder
 
 Rows written with `created_by_device = 'local'`, `author_device_id = 'local'`, or `reactor_device_id = 'local'` are rewritten to the real `local_identity.id` before the first send.

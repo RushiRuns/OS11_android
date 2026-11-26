@@ -37,6 +37,7 @@ class TaskSchedulingServiceTest {
     @Before
     fun setup() {
         coEvery { clock.today() } returns "2026-10-11"
+        coEvery { clock.localDate(any()) } returns "2026-10-11"
         coEvery { clock.nowIso() } returns "2026-10-11T10:00:00.000Z"
         coEvery { idGenerator.randomId() } returns "random-id-123"
         coEvery { idGenerator.deterministicId(any(), any()) } answers {

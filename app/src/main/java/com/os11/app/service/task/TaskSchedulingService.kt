@@ -354,14 +354,15 @@ class TaskSchedulingService @Inject constructor(
                 ?: return@withContext AppResult.err(AppError.Validation("dueDate", "Recurring task has no due date"))
 
             val basis = existing.recurrenceBasis ?: RecurrenceBasis.FIXED.value
-            val today = clock.today()
+            // The local calendar date, not today(): the computer must reach the same next date (SYNC.md)
+            val completedDate = clock.localDate()
             val nowIso = clock.nowIso()
 
             val nextResult = RecurrenceEngine.getNextOccurrence(
                 recurrenceRule = rule,
                 recurrenceBasis = basis,
                 currentDueDate = currentDue,
-                completedDate = today,
+                completedDate = completedDate,
                 sourceTaskId = taskId,
             ) ?: return@withContext AppResult.err(AppError.Validation("recurrenceRule", "Recurrence ended"))
 

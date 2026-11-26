@@ -1,6 +1,7 @@
 package com.os11.domain.time
 
 import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Clock abstraction for testable time across pure domain and services.
@@ -9,6 +10,12 @@ interface Clock {
     fun wallMs(): Long
     fun nowInstant(): Instant = Instant.ofEpochMilli(wallMs())
     fun nowIso(): String = nowInstant().toString()
+
+    /**
+     * The calendar date in [zone], by default the device's time zone, with the day changing at midnight. A recurring
+     * task counts its next date from this, as the computer does (SYNC.md, "Recurring tasks").
+     */
+    fun localDate(zone: ZoneId = ZoneId.systemDefault()): String = nowInstant().atZone(zone).toLocalDate().toString()
 
     fun today(dayStartsAt: String = "04:00"): String {
         val instant = nowInstant()
