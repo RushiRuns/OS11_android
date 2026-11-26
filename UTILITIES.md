@@ -45,7 +45,8 @@ Each of these exists exactly once. A second copy is a bug.
 
 | Name | Location | Purpose | Phase | Status |
 |---|---|---|---|---|
-| `Clock`, `SystemClock`, `TestClock` | `domain/time/Clock.kt` | Deterministic time abstractions for domain and tests. `localDate()` is the device's calendar date (midnight boundary), used for the next date of a recurring task; `today()` still works in UTC | 3 | Built |
+| `Clock`, `SystemClock`, `TestClock` | `domain/time/Clock.kt` | Deterministic time abstractions for domain and tests. `today(dayStartsAt, zone)` is the user's date in the device's zone (midnight unless a day start is passed); `localDate()` is the calendar date, used for the next date of a recurring task | 3 | Built |
+| `DayBounds` | `domain/time/DayBounds.kt` | A local day's first and last moment as stored (UTC) timestamps, and the local day of a stored timestamp | 12 | Built |
 | `Hlc`, `DefaultHlcClock` | `domain/logic/sync/Hlc.kt` | Parse, format, compare, tick, receive hybrid clocks (<13 wall>-<4 counter>-<8 dev>) | 3 | Built |
 | `mergeField`, `MergeResult` | `domain/logic/sync/Merge.kt` | Per-field last-write-wins by merge group with tombstone resurrection rules | 3 | Built |
 | `MergeGroups` | `domain/logic/sync/MergeGroups.kt` | Field-to-group table from SYNC.md section 5 | 3 | Built |

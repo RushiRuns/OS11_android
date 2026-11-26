@@ -5,6 +5,7 @@ import com.os11.app.di.IoDispatcher
 import com.os11.domain.result.AppError
 import com.os11.domain.result.AppResult
 import com.os11.domain.time.Clock
+import com.os11.domain.time.DayBounds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
@@ -26,11 +27,10 @@ class DashboardService @Inject constructor(
 
     fun observeDashboardData(range: DateRangeOption, today: String = clock.today()): Flow<DashboardData> {
         val todayDate = parseLocalDate(today)
-        val endDateIso = "${today}T23:59:59.999Z"
+        val endDateIso = DayBounds.endOf(todayDate)
 
         val startDateIso = range.days?.let { days ->
-            val start = todayDate.minusDays((days - 1).toLong())
-            "${start}T00:00:00.000Z"
+            DayBounds.startOf(todayDate.minusDays((days - 1).toLong()))
         }
 
         return combine(

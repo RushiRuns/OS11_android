@@ -15,6 +15,7 @@ import com.os11.domain.id.IdGenerator
 import com.os11.domain.result.AppError
 import com.os11.domain.result.AppResult
 import com.os11.domain.time.Clock
+import com.os11.domain.time.DayBounds
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -63,12 +65,12 @@ class PomodoroService @Inject constructor(
         pomodoroRepository.observeByTask(taskId).map { list -> list.map { it.toItem() } }
 
     fun observeTodayCompletedSessions(): Flow<Int> {
-        val todayStartIso = clock.today() + "T00:00:00.000Z"
+        val todayStartIso = DayBounds.startOf(LocalDate.parse(clock.today()))
         return pomodoroRepository.observeTodayCompletedCount(todayStartIso)
     }
 
     fun observeTodayFocusMinutes(): Flow<Int> {
-        val todayStartIso = clock.today() + "T00:00:00.000Z"
+        val todayStartIso = DayBounds.startOf(LocalDate.parse(clock.today()))
         return pomodoroRepository.observeTodayFocusSeconds(todayStartIso).map { seconds ->
             seconds / SECONDS_PER_MINUTE
         }

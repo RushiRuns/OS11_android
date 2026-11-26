@@ -48,20 +48,17 @@ internal interface DashboardDao {
     )
     fun observePriorityDistribution(startDate: String?, endDate: String?): Flow<List<PriorityCountRaw>>
 
+    /** The stored (UTC) completion times: only the repository knows which local day each one falls on. */
     @Query(
         """
-        SELECT
-            substr(completed_at, 1, 10) AS date,
-            COUNT(*) AS count
+        SELECT completed_at
         FROM tasks
         WHERE is_trashed = 0
           AND is_completed = 1
           AND completed_at IS NOT NULL
           AND (:startDate IS NULL OR completed_at >= :startDate)
           AND (:endDate IS NULL OR completed_at <= :endDate)
-        GROUP BY substr(completed_at, 1, 10)
-        ORDER BY date ASC
         """,
     )
-    fun observeDailyCompletions(startDate: String?, endDate: String?): Flow<List<DailyCountRaw>>
+    fun observeCompletionTimes(startDate: String?, endDate: String?): Flow<List<String>>
 }

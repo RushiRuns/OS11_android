@@ -17,20 +17,22 @@ interface Clock {
      */
     fun localDate(zone: ZoneId = ZoneId.systemDefault()): String = nowInstant().atZone(zone).toLocalDate().toString()
 
-    fun today(dayStartsAt: String = "04:00"): String {
-        val instant = nowInstant()
-        val zone = java.time.ZoneOffset.UTC
-        val zdt = instant.atZone(zone)
+    /**
+     * The date the user would call today: the date on the clock in [zone] (by default the device's), or the day before
+     * while that clock has not reached [dayStartsAt] (`HH:mm`) yet. Pass the `day_starts_at` setting where it is known.
+     */
+    fun today(dayStartsAt: String = DEFAULT_DAY_STARTS_AT, zone: ZoneId = ZoneId.systemDefault()): String {
         val parts = dayStartsAt.split(":")
-        val hour = parts.getOrNull(0)?.toIntOrNull() ?: DEFAULT_DAY_START_HOUR
-        val minute = parts.getOrNull(1)?.toIntOrNull() ?: 0
-        val cutoff = zdt.toLocalDate().atTime(hour, minute).atZone(zone)
-        val effectiveDate = if (zdt.isBefore(cutoff)) zdt.toLocalDate().minusDays(1) else zdt.toLocalDate()
-        return effectiveDate.toString()
+        val hours = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+        val minutes = parts.getOrNull(1)?.toLongOrNull() ?: 0L
+        val sinceDayStart = nowInstant().atZone(zone).toLocalDateTime().minusMinutes(hours * MINUTES_PER_HOUR + minutes)
+        return sinceDayStart.toLocalDate().toString()
     }
 
     companion object {
-        const val DEFAULT_DAY_START_HOUR = 4
+        /** The default of the `day_starts_at` setting, here and on the computer. */
+        const val DEFAULT_DAY_STARTS_AT = "00:00"
+        private const val MINUTES_PER_HOUR = 60
     }
 }
 
