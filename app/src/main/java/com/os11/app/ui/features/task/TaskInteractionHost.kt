@@ -128,6 +128,8 @@ interface TaskInteractionCallbacks {
     fun onAddReminder(taskId: String, choice: ReminderChoice) = Unit
     fun onDeleteReminder(reminderId: String) = Unit
     fun onRecurrenceRuleChange(taskId: String, rule: String?) = Unit
+
+    fun onRepeatWithTimeChange(taskId: String, rule: String, time: String?) = Unit
     fun onCloseDetail() = Unit
 
     // Actions sheet
@@ -245,6 +247,7 @@ fun TaskInteractionContent(state: TaskInteractionState, callbacks: TaskInteracti
             attachments = state.detailAttachments,
             recurrenceRule = detail.recurrenceRule,
             onRecurrenceRuleChange = { callbacks.onRecurrenceRuleChange(detail.id, it) },
+            onRepeatWithTimeChange = { rule, time -> callbacks.onRepeatWithTimeChange(detail.id, rule, time) },
             keyResultOptions = state.keyResultOptions,
             keyResultId = state.keyResultByTask[detail.id],
             keyResultLabel = state.keyResultByTask[detail.id]?.let { state.keyResultLabels[it] },
@@ -376,6 +379,9 @@ private class ViewModelCallbacks(
     override fun onDeleteReminder(reminderId: String) = viewModel.deleteReminder(reminderId)
 
     override fun onRecurrenceRuleChange(taskId: String, rule: String?) = viewModel.setRecurrence(taskId, rule)
+
+    override fun onRepeatWithTimeChange(taskId: String, rule: String, time: String?) =
+        viewModel.setRepeatWithTime(taskId, rule, time)
 
     override fun onCloseDetail() = viewModel.closeDetail()
 

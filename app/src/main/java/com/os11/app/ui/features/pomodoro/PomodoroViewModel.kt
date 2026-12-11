@@ -49,7 +49,7 @@ class PomodoroViewModel @Inject constructor(
 
     val rawTimerState: StateFlow<PomodoroState> = pomodoroService.timerState
 
-    val availableTasks: StateFlow<List<TaskItem>> = taskService.observeAllTasks()
+    val availableTasks: StateFlow<List<TaskItem>> = taskService.observeAllWorkingTasks()
         .combine(taskService.observeInboxTasks()) { all, inbox ->
             (inbox + all).distinctBy { it.id }.filter { !it.isCompleted }
         }

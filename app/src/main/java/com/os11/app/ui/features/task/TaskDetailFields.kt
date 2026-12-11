@@ -154,7 +154,13 @@ internal fun WhenField(
 }
 
 @Composable
-internal fun RepeatField(recurrenceRule: String?, hasDueDate: Boolean, onRecurrenceRuleChange: ((String?) -> Unit)?) {
+internal fun RepeatField(
+    recurrenceRule: String?,
+    hasDueDate: Boolean,
+    onRecurrenceRuleChange: ((String?) -> Unit)?,
+    dueTime: String? = null,
+    onRepeatWithTimeChange: ((rule: String, time: String?) -> Unit)? = null,
+) {
     val colors = OS11Theme.colors
     val type = OS11Theme.type
     var showPicker by remember { mutableStateOf(false) }
@@ -163,7 +169,8 @@ internal fun RepeatField(recurrenceRule: String?, hasDueDate: Boolean, onRecurre
     val label = if (onRecurrenceRuleChange != null && !hasDueDate && recurrenceRule == null) {
         "Set a date first"
     } else {
-        RecurrenceRules.label(recurrenceRule)
+        val time = TaskDetailFormat.timeLabel(dueTime).takeIf { recurrenceRule != null }
+        RecurrenceRules.label(recurrenceRule) + if (time != null) " at $time" else ""
     }
 
     FieldRow(label = "Repeat", onClick = if (canEdit) ({ showPicker = true }) else null) {
@@ -187,6 +194,13 @@ internal fun RepeatField(recurrenceRule: String?, hasDueDate: Boolean, onRecurre
                 onRecurrenceRuleChange(rule)
             },
             onDismissRequest = { showPicker = false },
+            currentTime = dueTime,
+            onSelectWithTime = onRepeatWithTimeChange?.let { change ->
+                { rule, time ->
+                    showPicker = false
+                    change(rule, time)
+                }
+            },
         )
     }
 }

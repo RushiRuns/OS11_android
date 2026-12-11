@@ -86,6 +86,7 @@ fun TaskDetailSheet(
     onCreateTag: ((String, String?) -> Unit)? = null,
     recurrenceRule: String? = null,
     onRecurrenceRuleChange: ((String?) -> Unit)? = null,
+    onRepeatWithTimeChange: ((String, String?) -> Unit)? = null,
     keyResultOptions: List<KeyResultOption> = emptyList(),
     keyResultId: String? = null,
     keyResultLabel: String? = null,
@@ -177,6 +178,8 @@ fun TaskDetailSheet(
                 recurrenceRule = recurrenceRule,
                 hasDueDate = dueDate != null,
                 onRecurrenceRuleChange = onRecurrenceRuleChange,
+                dueTime = dueTime,
+                onRepeatWithTimeChange = onRepeatWithTimeChange,
             )
 
             PriorityField(

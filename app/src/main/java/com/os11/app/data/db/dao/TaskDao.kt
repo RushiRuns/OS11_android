@@ -155,7 +155,12 @@ internal interface TaskDao {
                bucket, waiting_on as waitingOn, waiting_since as waitingSince, follow_up_date as followUpDate,
                is_trashed as isTrashed, created_at as createdAt, updated_at as updatedAt
         FROM tasks
-        WHERE my_day_date = :date AND is_trashed = 0
+        WHERE is_trashed = 0
+          AND (my_day_date = :date OR (due_date = :date AND (
+              (recurrence_rule IS NOT NULL AND due_time IS NOT NULL AND all_day = 0)
+              OR NOT EXISTS (SELECT 1 FROM settings
+                             WHERE `key` = 'show_due_today_in_my_day' AND REPLACE(value, '"', '') = 'false')
+            )))
         ORDER BY sort_order ASC, id ASC
         """,
     )
@@ -230,10 +235,25 @@ internal interface TaskDao {
         WHERE is_trashed = 0 AND is_completed = 0
           AND (my_day_date IS NULL OR my_day_date != :today)
           AND (due_date <= :today OR is_starred = 1 OR priority >= 3)
+          AND NOT (COALESCE(due_date, '') = :today AND (
+              (recurrence_rule IS NOT NULL AND due_time IS NOT NULL AND all_day = 0)
+              OR NOT EXISTS (SELECT 1 FROM settings
+                             WHERE `key` = 'show_due_today_in_my_day' AND REPLACE(value, '"', '') = 'false')
+            ))
         ORDER BY due_date ASC, priority DESC, is_starred DESC, sort_order ASC
         """,
     )
     fun observeMyDaySuggestions(today: String): Flow<List<SlimTask>>
+
+    /** Open repeating tasks that have a time of day. */
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE is_trashed = 0 AND is_completed = 0 AND recurrence_rule IS NOT NULL
+          AND due_date IS NOT NULL AND due_time IS NOT NULL AND all_day = 0
+        """,
+    )
+    fun observeTimedRepeats(): Flow<List<TaskEntity>>
 
     @Query(
         """

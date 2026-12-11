@@ -278,6 +278,50 @@ class TaskSchedulingService @Inject constructor(
         }
     }
 
+    /**
+     * Sets the repeat rule together with the time of day the task appears at (SYNC.md, "Repeating tasks with a
+     * time"). A null [time] takes the time away. The task needs a due date.
+     */
+    suspend fun setRepeatWithTime(taskId: String, recurrenceRule: String, time: String?): AppResult<UndoToken> =
+        withContext(ioDispatcher) {
+            try {
+                val existing = taskRepository.getById(taskId)
+                    ?: return@withContext AppResult.err(AppError.NotFound)
+
+                val previousState = extractScheduleState(existing)
+                val basis = existing.recurrenceBasis ?: RecurrenceBasis.FIXED.value
+                val transition = SchedulingTransitions.transition(
+                    current = previousState,
+                    action = SchedulingAction.SetRecurrence(recurrenceRule, basis),
+                    referenceDate = clock.today(),
+                    referenceTimestamp = clock.nowIso(),
+                )
+
+                if (!transition.isSuccess) {
+                    return@withContext AppResult.err(
+                        AppError.Validation("recurrenceRule", transition.errors.first().message),
+                    )
+                }
+
+                val timed = transition.state.copy(dueTime = time, allDay = time == null)
+                taskRepository.saveTask(applyScheduleState(existing, timed))
+                reminderService.reconcileAlarms()
+
+                val token = undoManager.registerUndo(description = "Recurrence updated") {
+                    val current = taskRepository.getById(taskId)
+                        ?: return@registerUndo AppResult.err(AppError.NotFound)
+                    taskRepository.saveTask(applyScheduleState(current, previousState))
+                    reminderService.reconcileAlarms()
+                    AppResult.ok(Unit)
+                }
+                AppResult.ok(token)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppResult.err(AppError.Unexpected(e))
+            }
+        }
+
     suspend fun clearRecurrence(taskId: String): AppResult<UndoToken> = withContext(ioDispatcher) {
         try {
             val existing = taskRepository.getById(taskId)

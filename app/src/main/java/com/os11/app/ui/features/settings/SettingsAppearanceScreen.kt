@@ -258,6 +258,28 @@ fun SettingsAppearanceScreen(
                             contentDescription = "Haptic Feedback",
                         )
                     }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Show tasks due today in My Day",
+                                style = type.body.copy(color = colors.textPrimary),
+                            )
+                            Text(
+                                text = "Tasks with today's date appear in My Day without adding them",
+                                style = type.meta.copy(color = colors.textSecondary),
+                            )
+                        }
+                        OSSwitch(
+                            checked = state.appearance.showDueTodayInMyDay,
+                            onCheckedChange = { viewModel.setShowDueTodayInMyDay(it) },
+                            contentDescription = "Show tasks due today in My Day",
+                        )
+                    }
                 }
             }
         }

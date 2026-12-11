@@ -299,6 +299,16 @@ class TaskViewModel @Inject constructor(
         }
     }
 
+    /** Sets the repeat rule of [taskId] with the time it appears at, then refreshes the open sheet. */
+    fun setRepeatWithTime(taskId: String, rule: String, time: String?) {
+        viewModelScope.launch {
+            taskSchedulingService?.setRepeatWithTime(taskId, rule, time)
+            if (_selectedDetailTask.value?.id == taskId) {
+                _selectedDetailTask.value = taskService.getTaskItemById(taskId)
+            }
+        }
+    }
+
     fun deleteReminder(reminderId: String) {
         viewModelScope.launch {
             reminderService?.deleteReminder(reminderId)

@@ -86,6 +86,8 @@ class SettingsService @Inject constructor(
         val haptics = map["haptics_enabled"]?.toBooleanStrictOrNull() ?: true
 
         AppearanceSettings(
+            // The My Day queries read this key too; on unless it was switched off
+            showDueTodayInMyDay = map["show_due_today_in_my_day"] != "false",
             themeMode = OS11ThemeMode.fromDbValue(map["appearance_mode"]),
             accentColorHex = accent,
             fontStep = fontStep,
@@ -119,6 +121,10 @@ class SettingsService @Inject constructor(
             lastBackupTimestamp = map["last_backup_timestamp"],
         )
     }
+
+    /** This phone only, like the same switch on the computer. */
+    suspend fun setShowDueTodayInMyDay(enabled: Boolean): AppResult<Unit> =
+        setSetting("show_due_today_in_my_day", enabled.toString())
 
     suspend fun setAutoBackupEnabled(enabled: Boolean): AppResult<Unit> =
         setSetting("auto_backup_enabled", enabled.toString())

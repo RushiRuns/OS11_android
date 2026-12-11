@@ -39,6 +39,7 @@ import com.os11.app.MainActivity
 import com.os11.app.R
 import com.os11.app.data.db.dao.SlimTask
 import com.os11.app.platform.shortcuts.AppShortcutManager
+import com.os11.app.service.task.observeWaitingRepeats
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.flow.first
 
@@ -64,7 +65,10 @@ class MyDayWidget : GlanceAppWidget() {
         val today = entryPoint.clock().today()
         val tasks = if (!isLocked) {
             try {
+                val waiting = entryPoint.taskRepository().observeWaitingRepeats(entryPoint.clock()).first()
+                    .mapTo(HashSet()) { it.id }
                 entryPoint.taskRepository().observeMyDaySlim(today).first()
+                    .filterNot { it.id in waiting || it.parentTaskId in waiting }
             } catch (_: Exception) {
                 emptyList()
             }

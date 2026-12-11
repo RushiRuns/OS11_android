@@ -27,7 +27,11 @@ internal interface CountsDao {
         SELECT
             COALESCE(SUM(CASE WHEN area_id IS NULL AND project_id IS NULL AND parent_task_id IS NULL
                           AND due_date IS NULL AND is_trashed = 0 AND is_completed = 0 THEN 1 ELSE 0 END), 0) as inboxCount,
-            COALESCE(SUM(CASE WHEN my_day_date = :today AND is_trashed = 0 AND is_completed = 0 THEN 1 ELSE 0 END), 0) as myDayCount,
+            COALESCE(SUM(CASE WHEN (my_day_date = :today OR (due_date = :today AND (
+                              (recurrence_rule IS NOT NULL AND due_time IS NOT NULL AND all_day = 0)
+                              OR NOT EXISTS (SELECT 1 FROM settings
+                                             WHERE `key` = 'show_due_today_in_my_day' AND REPLACE(value, '"', '') = 'false'))))
+                          AND is_trashed = 0 AND is_completed = 0 THEN 1 ELSE 0 END), 0) as myDayCount,
             COALESCE(SUM(CASE WHEN due_date IS NOT NULL AND is_trashed = 0 AND is_completed = 0 THEN 1 ELSE 0 END), 0) as plannedCount,
             COALESCE(SUM(CASE WHEN is_starred = 1 AND is_trashed = 0 AND is_completed = 0 THEN 1 ELSE 0 END), 0) as importantCount,
             COALESCE(SUM(CASE WHEN bucket = 'anytime' AND is_trashed = 0 AND is_completed = 0 THEN 1 ELSE 0 END), 0) as anytimeCount,

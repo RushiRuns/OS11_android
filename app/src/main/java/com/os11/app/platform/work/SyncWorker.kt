@@ -16,6 +16,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.os11.app.data.sync.BackgroundSync
 import com.os11.app.data.sync.SyncScheduler
+import com.os11.app.service.reminder.ReminderService
 import com.os11.domain.logic.sync.SyncTriggerPolicy
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -39,12 +40,14 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     @InstallIn(SingletonComponent::class)
     interface SyncWorkerEntryPoint {
         fun backgroundSync(): BackgroundSync
+        fun reminderService(): ReminderService
     }
 
     override suspend fun doWork(): Result {
-        val results = EntryPointAccessors.fromApplication(applicationContext, SyncWorkerEntryPoint::class.java)
-            .backgroundSync()
-            .runAll()
+        val entryPoint = EntryPointAccessors.fromApplication(applicationContext, SyncWorkerEntryPoint::class.java)
+        val results = entryPoint.backgroundSync().runAll()
+        // Changes from the computer can move the next reminder or repeat time
+        entryPoint.reminderService().reconcileAlarms()
         // Only a session that was cut off is tried again (WorkManager's own backoff, 30 s and doubling, at most 3
         // times); everything else is a success as far as WorkManager is concerned.
         return if (BackgroundSync.shouldRetry(results.values, runAttemptCount)) Result.retry() else Result.success()

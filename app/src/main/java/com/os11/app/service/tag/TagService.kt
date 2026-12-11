@@ -6,7 +6,9 @@ import com.os11.app.data.repository.TagRepository
 import com.os11.app.data.repository.TaskRepository
 import com.os11.app.di.IoDispatcher
 import com.os11.app.service.task.TaskItem
+import com.os11.app.service.task.observeWaitingRepeats
 import com.os11.app.service.task.toTaskItem
+import com.os11.app.service.task.withoutWaiting
 import com.os11.app.service.undo.UndoManager
 import com.os11.app.service.undo.UndoToken
 import com.os11.domain.id.IdGenerator
@@ -50,8 +52,9 @@ class TagService @Inject constructor(
         }
     }
 
-    fun observeTasksByTag(tagId: String): Flow<List<TaskItem>> =
-        taskRepository.observeTasksByTagSlim(tagId).map { tasks -> tasks.map { it.toTaskItem() } }
+    fun observeTasksByTag(tagId: String): Flow<List<TaskItem>> = taskRepository.observeTasksByTagSlim(tagId)
+        .map { tasks -> tasks.map { it.toTaskItem() } }
+        .withoutWaiting(taskRepository.observeWaitingRepeats(clock))
 
     suspend fun getOrCreateTag(name: String, color: String? = null, parentTagId: String? = null): AppResult<TagItem> =
         withContext(ioDispatcher) {

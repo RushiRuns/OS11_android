@@ -35,6 +35,7 @@ class ReminderService @Inject constructor(
     private val clock: Clock,
     private val idGenerator: IdGenerator,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val repeatAlerts: RepeatAlertService? = null,
 ) {
     private val serviceScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
@@ -163,6 +164,7 @@ class ReminderService @Inject constructor(
             if (earliestReminder != null) {
                 alarmScheduler.scheduleExactAlarm(earliestTriggerEpoch, earliestReminder.id)
             }
+            repeatAlerts?.reconcile()
 
             AppResult.ok(Unit)
         } catch (e: CancellationException) {
@@ -170,6 +172,11 @@ class ReminderService @Inject constructor(
         } catch (e: Exception) {
             AppResult.err(AppError.Unexpected(e))
         }
+    }
+
+    /** Runs for as long as the app does: keeps the alarm for repeat times right. */
+    suspend fun watchRepeatTimes() {
+        repeatAlerts?.watch()
     }
 
     private fun parseTimeToEpochMillis(isoString: String): Long = try {

@@ -64,7 +64,8 @@ object TaskDetailFormat {
         return if (time == null) day else "$day · $time"
     }
 
-    private fun timeLabel(dueTime: String?, locale: Locale): String? {
+    /** "19:00" as the phone writes times. Null for no time. */
+    fun timeLabel(dueTime: String?, locale: Locale = Locale.getDefault()): String? {
         if (dueTime.isNullOrBlank()) return null
         return try {
             LocalTime.parse(dueTime).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))

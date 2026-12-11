@@ -153,6 +153,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setShowDueTodayInMyDay(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsService.setShowDueTodayInMyDay(enabled)
+        }
+    }
+
     fun setAppLockEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsService.setAppLockEnabled(enabled)

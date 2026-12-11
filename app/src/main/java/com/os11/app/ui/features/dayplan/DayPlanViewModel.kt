@@ -56,7 +56,7 @@ class DayPlanViewModel @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     private val dataFlow = logicalToday.flatMapLatest { today ->
         combine(
-            taskService.observeMyDayTasks(today),
+            taskService.observeDayPlanTasks(today),
             dayStartMin,
             settingsService.observeModuleEnabled("agenda"),
             areaService.observeAreaItems(DeterministicIds.defaultWorkspaceId()),

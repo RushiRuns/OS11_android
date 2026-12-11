@@ -19,6 +19,7 @@ import com.os11.domain.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -54,17 +55,26 @@ class TaskService @Inject constructor(
     fun observeTrashSlim(): Flow<List<SlimTask>> = taskRepository.observeTrashSlim()
     fun observeActiveTaskCount(): Flow<Int> = taskRepository.observeActiveTaskCount()
 
-    fun observeInboxTasks(): Flow<List<TaskItem>> =
-        taskRepository.observeInboxSlim().map { list -> list.map { it.toTaskItem() } }
+    fun observeInboxTasks(): Flow<List<TaskItem>> = taskRepository.observeInboxSlim().asWorkingList()
 
     fun observeAllTasks(): Flow<List<TaskItem>> =
         taskRepository.observeAllSlim().map { list -> list.map { it.toTaskItem() } }
 
+    /** [observeAllTasks] without the repeating tasks that are still waiting for their time. */
+    fun observeAllWorkingTasks(): Flow<List<TaskItem>> = taskRepository.observeAllSlim().asWorkingList()
+
+    /** My Day for the day plan, which also shows tasks that are waiting for their time. */
+    fun observeDayPlanTasks(date: String = clock.today()): Flow<List<TaskItem>> =
+        taskRepository.observeMyDaySlim(date).map { list -> list.map { it.toTaskItem() } }
+
+    /** A list the user works from: a repeating task with a time is not in it until then. */
+    private fun Flow<List<SlimTask>>.asWorkingList(): Flow<List<TaskItem>> =
+        map { list -> list.map { it.toTaskItem() } }.withoutWaiting(taskRepository.observeWaitingRepeats(clock))
+
     fun observeTrashTasks(): Flow<List<TaskItem>> =
         taskRepository.observeTrashSlim().map { list -> list.map { it.toTaskItem() } }
 
-    fun observeImportantTasks(): Flow<List<TaskItem>> =
-        taskRepository.observeImportantSlim().map { list -> list.map { it.toTaskItem() } }
+    fun observeImportantTasks(): Flow<List<TaskItem>> = taskRepository.observeImportantSlim().asWorkingList()
 
     fun observePlannedTasks(): Flow<List<TaskItem>> =
         taskRepository.observePlannedSlim().map { list -> list.map { it.toTaskItem() } }
@@ -73,27 +83,29 @@ class TaskService @Inject constructor(
         taskRepository.observeCompletedSlim().map { list -> list.map { it.toTaskItem() } }
 
     fun observeMyDayTasks(date: String = clock.today()): Flow<List<TaskItem>> =
-        taskRepository.observeMyDaySlim(date).map { list -> list.map { it.toTaskItem() } }
+        taskRepository.observeMyDaySlim(date).asWorkingList()
 
     fun observeMyDaySuggestions(today: String = clock.today()): Flow<List<TaskItem>> =
-        taskRepository.observeMyDaySuggestions(today).map { list -> list.map { it.toTaskItem() } }
+        taskRepository.observeMyDaySuggestions(today).asWorkingList()
 
     fun observeTasksByProject(projectId: String): Flow<List<TaskItem>> =
-        taskRepository.observeByProjectSlim(projectId).map { list -> list.map { it.toTaskItem() } }
+        taskRepository.observeByProjectSlim(projectId).asWorkingList()
 
     fun observeTasksByArea(areaId: String): Flow<List<TaskItem>> =
-        taskRepository.observeByAreaSlim(areaId).map { list -> list.map { it.toTaskItem() } }
+        taskRepository.observeByAreaSlim(areaId).asWorkingList()
 
     fun observeBrowseCounts(today: String = clock.today()): Flow<BrowseCountsItem> =
-        countsRepository.observeBrowseCounts(today).map { counts ->
+        countsRepository.observeBrowseCounts(today).combine(
+            taskRepository.observeWaitingRepeats(clock),
+        ) { counts, waiting ->
             BrowseCountsItem(
                 inboxCount = counts.inboxCount,
-                myDayCount = counts.myDayCount,
+                myDayCount = counts.myDayCount - waiting.count { it.myDayDate == today || it.dueDate == today },
                 plannedCount = counts.plannedCount,
-                importantCount = counts.importantCount,
+                importantCount = counts.importantCount - waiting.count { it.isStarred },
                 anytimeCount = counts.anytimeCount,
                 somedayCount = counts.somedayCount,
-                waitingForCount = counts.waitingForCount,
+                waitingForCount = counts.waitingForCount - waiting.count { it.waitingSince != null },
                 completedCount = counts.completedCount,
                 trashCount = counts.trashCount,
             )
@@ -103,10 +115,9 @@ class TaskService @Inject constructor(
         taskRepository.observeSubtasksSlim(parentId).map { list -> list.map { it.toTaskItem() } }
 
     fun observeBucketTasks(bucket: String): Flow<List<TaskItem>> =
-        taskRepository.observeBucketSlim(bucket).map { list -> list.map { it.toTaskItem() } }
+        taskRepository.observeBucketSlim(bucket).asWorkingList()
 
-    fun observeWaitingTasks(): Flow<List<TaskItem>> =
-        taskRepository.observeWaitingSlim().map { list -> list.map { it.toTaskItem() } }
+    fun observeWaitingTasks(): Flow<List<TaskItem>> = taskRepository.observeWaitingSlim().asWorkingList()
 
     suspend fun addToMyDay(taskId: String, date: String = clock.today()): AppResult<UndoToken> =
         withContext(ioDispatcher) {
@@ -645,7 +656,10 @@ class TaskService @Inject constructor(
     suspend fun updateDueDate(id: String, dueDate: String?, dueTime: String? = null): AppResult<UndoToken> {
         if (taskSchedulingService != null) {
             return if (dueDate != null) {
-                taskSchedulingService.scheduleDate(id, dueDate, dueTime)
+                // A repeating task keeps its time of day when only its date is changed
+                val time = dueTime
+                    ?: taskRepository.getById(id)?.takeIf { it.recurrenceRule != null && !it.allDay }?.dueTime
+                taskSchedulingService.scheduleDate(id, dueDate, time)
             } else {
                 taskSchedulingService.clearSchedule(id)
             }

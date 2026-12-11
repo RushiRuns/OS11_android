@@ -50,6 +50,9 @@ class DeferredStartupManager @Inject constructor(
             return
         }
 
+        // Never finishes, so it has its own coroutine
+        scope.launch { reminderService.watchRepeatTimes() }
+
         scope.launch {
             try {
                 // 0. Perf build only: fill the database with realistic volume for measuring

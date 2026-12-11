@@ -18,6 +18,7 @@ data class AppearanceSettings(
     val density: OS11Density = OS11Density.Comfortable,
     val reduceMotion: Boolean = false,
     val hapticsEnabled: Boolean = true,
+    val showDueTodayInMyDay: Boolean = true,
 )
 
 data class NotificationSettings(

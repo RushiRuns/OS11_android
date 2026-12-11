@@ -54,7 +54,7 @@ class AllTasksViewModel @Inject constructor(
     private val workspaceId = DeterministicIds.defaultWorkspaceId()
 
     val tasks: StateFlow<List<TaskUiModel>> = combine(
-        taskService.observeAllTasks(),
+        taskService.observeAllWorkingTasks(),
         areaService.observeAreaItems(workspaceId),
         projectService.observeProjectItems(workspaceId),
     ) { tasks, areas, projects ->

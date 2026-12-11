@@ -23,6 +23,7 @@ interface TaskRepository {
     fun observePlannedSlim(): Flow<List<SlimTask>>
     fun observeCompletedSlim(): Flow<List<SlimTask>>
     fun observeMyDaySuggestions(today: String): Flow<List<SlimTask>>
+    fun observeTimedRepeats(): Flow<List<TaskEntity>>
     fun observeTrashSlim(): Flow<List<SlimTask>>
     fun observeTasksByTagSlim(tagId: String): Flow<List<SlimTask>>
     fun observeActiveTaskCount(): Flow<Int>
@@ -76,6 +77,8 @@ internal class TaskRepositoryImpl(
     override fun observeCompletedSlim(): Flow<List<SlimTask>> = taskDao.observeCompletedSlim()
 
     override fun observeMyDaySuggestions(today: String): Flow<List<SlimTask>> = taskDao.observeMyDaySuggestions(today)
+
+    override fun observeTimedRepeats(): Flow<List<TaskEntity>> = taskDao.observeTimedRepeats()
 
     override fun observeTrashSlim(): Flow<List<SlimTask>> = taskDao.observeTrashSlim()
 

@@ -267,6 +267,17 @@ If both devices complete a recurring task before syncing, both would create the 
 
 Example: a daily `after_completion` task completed at 02:00 on 25 November in India (24 November in UTC) is next due on 26 November.
 
+### Repeating tasks with a time
+
+A task is a repeating task with a time when it has `recurrence_rule`, `due_date` and `due_time`, and `all_day = 0`. No other field or table is involved, so nothing new syncs. `due_time` is a wall-clock time, `HH:mm` or `HH:mm:ss`; both apps read both.
+
+- While the task is open and the device's local date and time are before `due_date` + `due_time`, it and its subtasks are left out of the working lists (My Day, Inbox, areas, projects, tags and the like). Planned, search and calendar views still show it.
+- On its due date it is in My Day even when "Show tasks due today in My Day" is off.
+- When the moment arrives, **each device raises its own notification**. No `reminders` row is written, so the two devices cannot create duplicates.
+- Completing it creates the next occurrence as above, with the same `due_time` and `all_day`.
+
+"Show tasks due today in My Day" is a per-device setting and does not sync.
+
 ### Device ID placeholder
 
 Rows written with `created_by_device = 'local'`, `author_device_id = 'local'`, or `reactor_device_id = 'local'` are rewritten to the real `local_identity.id` before the first send.
