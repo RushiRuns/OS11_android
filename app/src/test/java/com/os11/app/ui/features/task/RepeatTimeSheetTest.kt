@@ -1,5 +1,7 @@
 package com.os11.app.ui.features.task
 
+import android.Manifest
+import android.app.NotificationManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -12,6 +14,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** The time row of the Repeat sheet. */
@@ -54,6 +57,22 @@ class RepeatTimeSheetTest {
 
         assertEquals(listOf<Pair<String, String?>>("FREQ=DAILY" to "09:00"), timed)
         assertEquals(emptyList<String?>(), rules)
+    }
+
+    @Test
+    fun `setting a time asks to allow notifications when they are off`() {
+        val activity = composeTestRule.activity
+        shadowOf(activity.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        show(rule = null, time = null)
+
+        click("Add time")
+        click("Set time")
+        composeTestRule.waitForIdle()
+
+        assertEquals(
+            listOf(Manifest.permission.POST_NOTIFICATIONS),
+            shadowOf(activity).lastRequestedPermission?.requestedPermissions?.toList(),
+        )
     }
 
     @Test

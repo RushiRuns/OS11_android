@@ -1,6 +1,10 @@
 package com.os11.app.ui.features.task
 
+import android.Manifest
+import android.os.Build
 import android.text.format.DateFormat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.app.NotificationManagerCompat
 import com.os11.app.ui.components.OSButton
 import com.os11.app.ui.components.OSButtonVariant
 import com.os11.app.ui.components.OSChip
@@ -92,6 +97,7 @@ fun RecurrencePickerSheet(
         time = newTime
         if (currentRule != null) onSelectWithTime?.invoke(currentRule, newTime)
     }
+    val setTime = rememberAskForNotificationsThen(changeTime)
 
     OSSheet(onDismissRequest = onDismissRequest) {
         Column(
@@ -185,10 +191,33 @@ fun RecurrencePickerSheet(
             initialTime = time,
             onConfirm = {
                 showTimeDialog = false
-                changeTime(it)
+                setTime(it)
             },
             onDismiss = { showTimeDialog = false },
         )
+    }
+}
+
+/**
+ * Android 13+ shows no notification until the person allows it, so a time that is set while notifications are off
+ * asks for that first. [save] gets the time whatever the answer is.
+ */
+@Composable
+private fun rememberAskForNotificationsThen(save: (String) -> Unit): (String) -> Unit {
+    val context = LocalContext.current
+    var waitingTime by remember { mutableStateOf<String?>(null) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        waitingTime?.let(save)
+        waitingTime = null
+    }
+    return { time ->
+        val off = !NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (off && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            waitingTime = time
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            save(time)
+        }
     }
 }
 
