@@ -37,8 +37,11 @@ import com.os11.app.service.project.SectionItem
 import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIcons
 import com.os11.app.ui.components.OSInlineAddRow
+import com.os11.app.ui.features.task.CompletedToggleRow
 import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.TaskUiModel
+import com.os11.app.ui.features.task.rememberTickedRows
+import com.os11.app.ui.features.task.splitByCompletion
 import com.os11.app.ui.theme.OS11Theme
 
 private val ListBottomSpace = 96.dp
@@ -79,8 +82,18 @@ fun ProjectListView(
     header: (@Composable () -> Unit)? = null,
 ) {
     var showCompleted by rememberSaveable { mutableStateOf(false) }
-    val doneCount = tasks.count { it.isCompleted }
-    val unsectioned = tasks.filter { it.sectionId == null }
+    val ticked = rememberTickedRows()
+    val shown = ticked.apply(tasks)
+    val doneCount = shown.count { it.isCompleted && it.id !in ticked.ids }
+    val unsectioned = shown.filter { it.sectionId == null }
+    val visible = { list: List<TaskUiModel> ->
+        val split = splitByCompletion(list, ticked.ids)
+        if (showCompleted) split.open + split.done else split.open
+    }
+    val onCompletedChange = { id: String, completed: Boolean ->
+        ticked.mark(shown, id, completed)
+        actions.onCompletedChange(id, completed)
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -106,9 +119,9 @@ fun ProjectListView(
         }
 
         if (sections.isEmpty()) {
-            taskRows(visibleTasks(tasks, showCompleted), actions)
+            taskRows(visible(shown), actions, onCompletedChange)
         } else if (unsectioned.isNotEmpty()) {
-            val general = visibleTasks(unsectioned, showCompleted)
+            val general = visible(unsectioned)
             item(key = "unsectioned_header", contentType = "section_header") {
                 SectionHeaderRow(
                     title = "General",
@@ -118,11 +131,11 @@ fun ProjectListView(
                     menu = { SectionMenu(null, isFirst = true, isLast = true, actions = actions) },
                 )
             }
-            taskRows(general, actions)
+            taskRows(general, actions, onCompletedChange)
         }
 
         sections.forEachIndexed { index, section ->
-            val inSection = tasks.filter { it.sectionId == section.id }
+            val inSection = shown.filter { it.sectionId == section.id }
             item(key = "section_${section.id}", contentType = "section_header") {
                 SectionHeaderRow(
                     title = section.name,
@@ -139,14 +152,15 @@ fun ProjectListView(
                     },
                 )
             }
-            if (!section.isCollapsed) taskRows(visibleTasks(inSection, showCompleted), actions)
+            if (!section.isCollapsed) taskRows(visible(inSection), actions, onCompletedChange)
         }
 
         if (doneCount > 0) {
             item(key = "completed_toggle") {
-                QuietLine(
-                    label = if (showCompleted) "Hide completed" else "Show $doneCount completed",
-                    onClick = { showCompleted = !showCompleted },
+                CompletedToggleRow(
+                    count = doneCount,
+                    shown = showCompleted,
+                    onToggle = { showCompleted = !showCompleted },
                 )
             }
         }
@@ -162,20 +176,16 @@ fun ProjectListView(
             )
         }
         item(key = "add_section") {
-            QuietLine(label = "+ Add Section", onClick = actions.onAddSectionClick, accent = true)
+            QuietLine(label = "+ Add Section", onClick = actions.onAddSectionClick)
         }
     }
 }
 
-private fun visibleTasks(tasks: List<TaskUiModel>, showCompleted: Boolean): List<TaskUiModel> = if (showCompleted) {
-    tasks.filter {
-        !it.isCompleted
-    } + tasks.filter { it.isCompleted }
-} else {
-    tasks.filter { !it.isCompleted }
-}
-
-private fun LazyListScope.taskRows(tasks: List<TaskUiModel>, actions: ProjectListActions) {
+private fun LazyListScope.taskRows(
+    tasks: List<TaskUiModel>,
+    actions: ProjectListActions,
+    onCompletedChange: (String, Boolean) -> Unit,
+) {
     items(
         items = tasks,
         key = { it.id },
@@ -183,7 +193,7 @@ private fun LazyListScope.taskRows(tasks: List<TaskUiModel>, actions: ProjectLis
     ) { task ->
         TaskRow(
             task = task,
-            onCompletedChange = { actions.onCompletedChange(task.id, it) },
+            onCompletedChange = { onCompletedChange(task.id, it) },
             onClick = { actions.onTaskClick(task) },
             onLongClick = { actions.onTaskLongClick(task) },
             onStarClick = { actions.onToggleStar(task.id) },
@@ -192,9 +202,9 @@ private fun LazyListScope.taskRows(tasks: List<TaskUiModel>, actions: ProjectLis
     }
 }
 
-/** A quiet line in the list: "Show 3 completed" in the secondary colour, "+ Add Section" in the accent. */
+/** A quiet line in the list: "+ Add Section" in the accent. */
 @Composable
-private fun QuietLine(label: String, onClick: () -> Unit, accent: Boolean = false) {
+private fun QuietLine(label: String, onClick: () -> Unit) {
     val colors = OS11Theme.colors
     val type = OS11Theme.type
 
@@ -208,11 +218,7 @@ private fun QuietLine(label: String, onClick: () -> Unit, accent: Boolean = fals
     ) {
         Text(
             text = label,
-            style = if (accent) {
-                type.rowMeta.copy(color = colors.accentText, fontWeight = FontWeight.Medium)
-            } else {
-                type.rowMeta.copy(color = colors.textSecondary)
-            },
+            style = type.rowMeta.copy(color = colors.accentText, fontWeight = FontWeight.Medium),
         )
     }
 }

@@ -21,10 +21,6 @@ object MyDayFormat {
         else -> "${total - completed} left"
     }
 
-    /** "Show 2 completed" or "Hide completed". */
-    fun completedToggleLabel(completed: Int, shown: Boolean): String =
-        if (shown) "Hide completed" else "Show $completed completed"
-
     /** "Wed 11 Nov · a new day": the small line above "Fresh start". */
     fun freshStartDateLine(iso: String, locale: Locale = Locale.getDefault()): String =
         "${dateLabel(iso, locale)} · a new day"

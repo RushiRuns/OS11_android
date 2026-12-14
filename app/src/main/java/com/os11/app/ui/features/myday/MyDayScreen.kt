@@ -41,10 +41,11 @@ import com.os11.app.ui.components.OSInlineAddRow
 import com.os11.app.ui.components.OSLargeTitle
 import com.os11.app.ui.components.OSScreenActions
 import com.os11.app.ui.features.task.TaskInteractionHost
-import com.os11.app.ui.features.task.TaskInteractions
 import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.TaskUiModel
+import com.os11.app.ui.features.task.completedSection
 import com.os11.app.ui.features.task.rememberTaskInteractions
+import com.os11.app.ui.features.task.rememberTickedRows
 import com.os11.app.ui.navigation.LocalNavigateToRoute
 import com.os11.app.ui.navigation.LocalOpenProfileMenu
 import com.os11.app.ui.navigation.OS11Route
@@ -70,8 +71,21 @@ fun MyDayScreen(modifier: Modifier = Modifier, viewModel: MyDayViewModel = hiltV
     var quickAddText by rememberSaveable { mutableStateOf("") }
     var showCompleted by rememberSaveable { mutableStateOf(false) }
     val interactions = rememberTaskInteractions()
-    val openTasks = state.tasks.filter { !it.isCompleted }
-    val doneTasks = state.tasks.filter { it.isCompleted }
+    val ticked = rememberTickedRows()
+    val split = ticked.split(state.tasks)
+    val row: @Composable (TaskUiModel) -> Unit = { task ->
+        TaskRow(
+            task = task,
+            onCompletedChange = {
+                ticked.mark(state.tasks, task.id, it)
+                viewModel.setCompleted(task.id, it)
+            },
+            onClick = { interactions.openDetail(task.id) },
+            onLongClick = { interactions.openActions(task) },
+            onStarClick = { viewModel.toggleStar(task.id) },
+            onWhenClick = { interactions.openDatePicker(task.id) },
+        )
+    }
 
     Column(
         modifier = modifier
@@ -89,7 +103,7 @@ fun MyDayScreen(modifier: Modifier = Modifier, viewModel: MyDayViewModel = hiltV
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = ListBottomSpace),
             ) {
-                taskRows(tasks = openTasks, viewModel = viewModel, interactions = interactions)
+                items(items = split.open, key = { it.id }, contentType = { "task_row" }) { row(it) }
                 if (state.tasks.isEmpty()) {
                     item(key = "empty") {
                         Box(
@@ -107,15 +121,7 @@ fun MyDayScreen(modifier: Modifier = Modifier, viewModel: MyDayViewModel = hiltV
                         }
                     }
                 }
-                if (doneTasks.isNotEmpty()) {
-                    item(key = "completed_toggle") {
-                        QuietRow(
-                            label = MyDayFormat.completedToggleLabel(doneTasks.size, showCompleted),
-                            onClick = { showCompleted = !showCompleted },
-                        )
-                    }
-                    if (showCompleted) taskRows(tasks = doneTasks, viewModel = viewModel, interactions = interactions)
-                }
+                completedSection(split.done, showCompleted, { showCompleted = !showCompleted }, row)
                 item(key = "inline_add") {
                     OSInlineAddRow(
                         value = quickAddText,
@@ -165,28 +171,7 @@ private fun headerSubtitle(state: MyDayUiState): AnnotatedString? {
     }
 }
 
-private fun LazyListScope.taskRows(
-    tasks: List<TaskUiModel>,
-    viewModel: MyDayViewModel,
-    interactions: TaskInteractions,
-) {
-    items(
-        items = tasks,
-        key = { it.id },
-        contentType = { "task_row" },
-    ) { task ->
-        TaskRow(
-            task = task,
-            onCompletedChange = { viewModel.setCompleted(task.id, it) },
-            onClick = { interactions.openDetail(task.id) },
-            onLongClick = { interactions.openActions(task) },
-            onStarClick = { viewModel.toggleStar(task.id) },
-            onWhenClick = { interactions.openDatePicker(task.id) },
-        )
-    }
-}
-
-/** A quiet line in the list ("Show 2 completed", "Suggestions (3)"), with an optional chevron at the end. */
+/** A quiet line in the list ("Suggestions (3)"), with an optional chevron at the end. */
 @Composable
 private fun QuietRow(label: String, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val colors = OS11Theme.colors

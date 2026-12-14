@@ -31,6 +31,7 @@ import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.TaskTreeFlattener
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.features.task.rememberTaskInteractions
+import com.os11.app.ui.features.task.rememberTickedRows
 import com.os11.app.ui.theme.OS11Theme
 import com.os11.domain.id.DeterministicIds
 import com.os11.domain.time.Clock
@@ -106,6 +107,8 @@ fun ImportantScreen(
 
     var quickAddText by remember { mutableStateOf("") }
     val interactions = rememberTaskInteractions()
+    val ticked = rememberTickedRows()
+    val shown = ticked.apply(tasks)
 
     Column(
         modifier = modifier
@@ -127,7 +130,7 @@ fun ImportantScreen(
                 }
             },
         )
-        if (tasks.isEmpty()) {
+        if (shown.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -141,10 +144,13 @@ fun ImportantScreen(
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(items = tasks, key = { it.id }, contentType = { "task_row" }) { task ->
+                items(items = shown, key = { it.id }, contentType = { "task_row" }) { task ->
                     TaskRow(
                         task = task,
-                        onCompletedChange = { viewModel.setCompleted(task.id, it) },
+                        onCompletedChange = {
+                            ticked.mark(shown, task.id, it)
+                            viewModel.setCompleted(task.id, it)
+                        },
                         onClick = { interactions.openDetail(task.id) },
                         onLongClick = { interactions.openActions(task) },
                         onStarClick = { viewModel.toggleStar(task.id) },

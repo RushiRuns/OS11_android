@@ -9,12 +9,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.calendar.WeekStrip
 import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.TaskUiModel
+import com.os11.app.ui.features.task.completedSection
+import com.os11.app.ui.features.task.rememberTickedRows
 import com.os11.app.ui.theme.OS11Theme
 import java.time.LocalDate
 
@@ -43,6 +49,22 @@ fun ProjectCalendarView(
         tasks.filter { it.dueDate == dateString }
     } else {
         tasks.filter { it.dueDate != null }
+    }
+    var showCompleted by rememberSaveable { mutableStateOf(false) }
+    val ticked = rememberTickedRows()
+    val split = ticked.split(filteredTasks)
+    val row: @Composable (TaskUiModel) -> Unit = { task ->
+        TaskRow(
+            task = task,
+            onCompletedChange = {
+                ticked.mark(filteredTasks, task.id, it)
+                onCompletedChange(task.id, it)
+            },
+            onClick = { onTaskClick(task) },
+            onLongClick = { onTaskLongClick(task) },
+            onStarClick = { onToggleStar(task.id) },
+            onWhenClick = { onTaskWhen(task.id) },
+        )
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -81,20 +103,8 @@ fun ProjectCalendarView(
                         )
                     }
                 }
-                items(
-                    items = filteredTasks,
-                    key = { it.id },
-                    contentType = { "task_row" },
-                ) { task ->
-                    TaskRow(
-                        task = task,
-                        onCompletedChange = { onCompletedChange(task.id, it) },
-                        onClick = { onTaskClick(task) },
-                        onLongClick = { onTaskLongClick(task) },
-                        onStarClick = { onToggleStar(task.id) },
-                        onWhenClick = { onTaskWhen(task.id) },
-                    )
-                }
+                items(items = split.open, key = { it.id }, contentType = { "task_row" }) { row(it) }
+                completedSection(split.done, showCompleted, { showCompleted = !showCompleted }, row)
             }
         }
     }

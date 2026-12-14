@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.os11.app.service.project.SectionItem
 import com.os11.app.ui.components.OSCheckbox
@@ -44,11 +45,17 @@ import com.os11.app.ui.components.OSIconButton
 import com.os11.app.ui.components.OSPriority
 import com.os11.app.ui.components.OSPriorityBar
 import com.os11.app.ui.components.doneDescription
+import com.os11.app.ui.features.task.TaskSplit
 import com.os11.app.ui.features.task.TaskUiModel
+import com.os11.app.ui.features.task.rememberTickedRows
 import com.os11.app.ui.theme.OS11Theme
 import kotlinx.coroutines.launch
 
-data class BoardColumn(val id: String?, val name: String)
+data class BoardColumn(val id: String?, val name: String, val isDone: Boolean = false) {
+    /** The open tasks of this column's section, or for the Done column every finished task. */
+    fun tasksOf(split: TaskSplit): List<TaskUiModel> =
+        if (isDone) split.done else split.open.filter { it.sectionId == id }
+}
 
 @Composable
 @Suppress("LongParameterList")
@@ -66,8 +73,11 @@ fun ProjectBoardView(
     val spacing = OS11Theme.spacing
     val type = OS11Theme.type
     val scope = rememberCoroutineScope()
+    val ticked = rememberTickedRows()
+    val split = ticked.split(tasks)
+    val hasDone = split.done.isNotEmpty()
 
-    val columns = remember(sections, tasks) {
+    val columns = remember(sections, tasks, hasDone) {
         val list = mutableListOf<BoardColumn>()
         val hasUnsectioned = tasks.any { it.sectionId == null }
         if (hasUnsectioned || sections.isEmpty()) {
@@ -76,6 +86,7 @@ fun ProjectBoardView(
         sections.forEach { section ->
             list.add(BoardColumn(id = section.id, name = section.name))
         }
+        if (hasDone) list.add(BoardColumn(id = null, name = "Done", isDone = true))
         list
     }
 
@@ -107,7 +118,7 @@ fun ProjectBoardView(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 columns.forEachIndexed { index, col ->
-                    val taskCount = tasks.count { it.sectionId == col.id }
+                    val taskCount = col.tasksOf(split).size
                     Tab(
                         selected = pagerState.currentPage == index,
                         onClick = {
@@ -132,13 +143,16 @@ fun ProjectBoardView(
             pageSpacing = spacing.s3,
         ) { page ->
             val col = columns[page]
-            val colTasks = tasks.filter { it.sectionId == col.id }
+            val colTasks = col.tasksOf(split)
 
             BoardColumnContent(
                 column = col,
                 tasks = colTasks,
                 allColumns = columns,
-                onCompletedChange = onCompletedChange,
+                onCompletedChange = { id, completed ->
+                    ticked.mark(tasks, id, completed)
+                    onCompletedChange(id, completed)
+                },
                 onTaskClick = onTaskClick,
                 onTaskLongClick = onTaskLongClick,
                 onMoveTaskToSection = onMoveTaskToSection,
@@ -193,15 +207,17 @@ private fun BoardColumnContent(
                     style = type.meta.copy(color = colors.textTertiary),
                 )
             }
-            OSIconButton(
-                onClick = onAddTask,
-                contentDescription = "Add task to ${column.name}",
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    tint = colors.accent,
-                )
+            if (!column.isDone) {
+                OSIconButton(
+                    onClick = onAddTask,
+                    contentDescription = "Add task to ${column.name}",
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        tint = colors.accent,
+                    )
+                }
             }
         }
 
@@ -231,7 +247,8 @@ private fun BoardColumnContent(
                     BoardTaskCard(
                         task = task,
                         currentColumnId = column.id,
-                        allColumns = allColumns,
+                        // A finished task stays in Done, so it has no column to move to.
+                        allColumns = if (column.isDone) emptyList() else allColumns.filterNot { it.isDone },
                         onCompletedChange = { onCompletedChange(task.id, it) },
                         onClick = { onTaskClick(task) },
                         onLongClick = { onTaskLongClick(task) },
@@ -291,7 +308,10 @@ private fun BoardTaskCard(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = task.title,
-                style = type.taskTitle.copy(color = colors.textPrimary),
+                style = type.taskTitle.copy(
+                    color = if (task.isCompleted) colors.textSecondary else colors.textPrimary,
+                    textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
+                ),
                 maxLines = 2,
             )
             if (task.formattedDueDate != null) {

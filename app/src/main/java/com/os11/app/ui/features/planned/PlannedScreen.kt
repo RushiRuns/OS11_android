@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,11 +49,14 @@ import com.os11.app.ui.components.calendar.WeekDayStrip
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.TaskUiModel
+import com.os11.app.ui.features.task.completedSection
 import com.os11.app.ui.features.task.rememberTaskInteractions
+import com.os11.app.ui.features.task.rememberTickedRows
 import com.os11.app.ui.navigation.LocalNavigateToRoute
 import com.os11.app.ui.navigation.LocalOpenProfileMenu
 import com.os11.app.ui.navigation.OS11Route
 import com.os11.app.ui.theme.OS11Theme
+import kotlinx.collections.immutable.toImmutableList
 import java.time.LocalDate
 
 private val ListBottomSpace = 96.dp
@@ -85,9 +89,45 @@ fun PlannedScreen(modifier: Modifier = Modifier, viewModel: PlannedViewModel = h
     var quickAddText by remember { mutableStateOf("") }
     val today = remember { LocalDate.now() }
     val activeDate = state.selectedDate ?: today
+    var showCompleted by rememberSaveable { mutableStateOf(false) }
+
+    val ticked = rememberTickedRows()
+    val overdue = ticked.split(state.overdueTasks, "overdue")
+    val dueToday = ticked.split(state.todayTasks, "today")
+    val dueTomorrow = ticked.split(state.tomorrowTasks, "tomorrow")
+    val upcoming = ticked.split(state.upcomingTasks, "upcoming")
+    val picked = ticked.split(state.filteredTasks, "picked")
+    // The sections show what is still open; what is finished waits together at the end of the list.
+    val openState = state.copy(
+        overdueTasks = overdue.open.toImmutableList(),
+        todayTasks = dueToday.open.toImmutableList(),
+        tomorrowTasks = dueTomorrow.open.toImmutableList(),
+        upcomingTasks = upcoming.open.toImmutableList(),
+        filteredTasks = picked.open.toImmutableList(),
+    )
+    val done = if (state.selectedDate != null) {
+        picked.done
+    } else {
+        overdue.done + dueToday.done + dueTomorrow.done + upcoming.done
+    }
+    val onCompletedChange = { id: String, completed: Boolean ->
+        val sections = if (state.selectedDate != null) {
+            listOf("picked" to openState.filteredTasks)
+        } else {
+            listOf(
+                "overdue" to openState.overdueTasks,
+                "today" to openState.todayTasks,
+                "tomorrow" to openState.tomorrowTasks,
+                "upcoming" to openState.upcomingTasks,
+            )
+        }
+        val section = sections.firstOrNull { (_, tasks) -> tasks.any { it.id == id } }
+        ticked.mark(section?.second.orEmpty(), id, completed, section?.first.orEmpty())
+        viewModel.setCompleted(id, completed)
+    }
 
     val actions = PlannedRowActions(
-        onCompletedChange = { id, completed -> viewModel.setCompleted(id, completed) },
+        onCompletedChange = onCompletedChange,
         onSelect = { interactions.openDetail(it.id) },
         onActions = interactions::openActions,
         onToggleStar = { viewModel.toggleStar(it) },
@@ -127,7 +167,8 @@ fun PlannedScreen(modifier: Modifier = Modifier, viewModel: PlannedViewModel = h
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = ListBottomSpace),
             ) {
-                plannedContent(state = state, today = today, actions = actions)
+                plannedContent(state = openState, today = today, actions = actions)
+                completedSection(done, showCompleted, { showCompleted = !showCompleted }) { PlannedRow(it, actions) }
                 item(key = "inline_add") {
                     OSInlineAddRow(
                         value = quickAddText,
@@ -280,16 +321,21 @@ private fun LazyListScope.sectionRows(tasks: List<TaskUiModel>, actions: Planned
         key = { it.id },
         contentType = { "task_row" },
     ) { task ->
-        TaskRow(
-            task = task,
-            onCompletedChange = { actions.onCompletedChange(task.id, it) },
-            onClick = { actions.onSelect(task) },
-            onLongClick = { actions.onActions(task) },
-            onStarClick = { actions.onToggleStar(task.id) },
-            onWhenClick = { actions.onWhen(task.id) },
-            showAreaColor = true,
-        )
+        PlannedRow(task, actions)
     }
+}
+
+@Composable
+private fun PlannedRow(task: TaskUiModel, actions: PlannedRowActions) {
+    TaskRow(
+        task = task,
+        onCompletedChange = { actions.onCompletedChange(task.id, it) },
+        onClick = { actions.onSelect(task) },
+        onLongClick = { actions.onActions(task) },
+        onStarClick = { actions.onToggleStar(task.id) },
+        onWhenClick = { actions.onWhen(task.id) },
+        showAreaColor = true,
+    )
 }
 
 /** A coloured label on the left (Overdue red, Today in the accent) and a quiet count or date on the right. */

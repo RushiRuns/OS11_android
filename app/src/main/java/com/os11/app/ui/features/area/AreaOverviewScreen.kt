@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +43,10 @@ import com.os11.app.ui.components.OSMoreButton
 import com.os11.app.ui.components.countText
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
+import com.os11.app.ui.features.task.TaskUiModel
+import com.os11.app.ui.features.task.completedSection
 import com.os11.app.ui.features.task.rememberTaskInteractions
+import com.os11.app.ui.features.task.rememberTickedRows
 import com.os11.app.ui.theme.OS11Theme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,6 +68,22 @@ fun AreaOverviewScreen(
     var showEditDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     val message by viewModel.message.collectAsStateWithLifecycle()
+    var showCompleted by rememberSaveable { mutableStateOf(false) }
+    val ticked = rememberTickedRows()
+    val split = ticked.split(state.looseTasks)
+    val row: @Composable (TaskUiModel) -> Unit = { task ->
+        TaskRow(
+            task = task,
+            onCompletedChange = {
+                ticked.mark(state.looseTasks, task.id, it)
+                viewModel.setCompleted(task.id, it)
+            },
+            onClick = { interactions.openDetail(task.id) },
+            onLongClick = { interactions.openActions(task) },
+            onStarClick = { viewModel.toggleStar(task.id) },
+            onWhenClick = { interactions.openDatePicker(task.id) },
+        )
+    }
 
     Column(
         modifier = modifier
@@ -156,20 +176,8 @@ fun AreaOverviewScreen(
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(
-                    items = state.looseTasks,
-                    key = { it.id },
-                    contentType = { "task_row" },
-                ) { task ->
-                    TaskRow(
-                        task = task,
-                        onCompletedChange = { viewModel.setCompleted(task.id, it) },
-                        onClick = { interactions.openDetail(task.id) },
-                        onLongClick = { interactions.openActions(task) },
-                        onStarClick = { viewModel.toggleStar(task.id) },
-                        onWhenClick = { interactions.openDatePicker(task.id) },
-                    )
-                }
+                items(items = split.open, key = { it.id }, contentType = { "task_row" }) { row(it) }
+                completedSection(split.done, showCompleted, { showCompleted = !showCompleted }, row)
             }
         }
     }

@@ -131,7 +131,10 @@ class DayPlanViewModel @Inject constructor(
                 )
             }
         val layoutBlocks = DayPlanLaneCalculator.computeLanes(scheduledRaw)
-        val unscheduled = tasks.filter { it.scheduledStartMin == null || it.scheduledDurationMin == null }
+        // A finished task has nothing left to schedule; its block, if it had one, stays on the day.
+        val unscheduled = tasks.filter {
+            !it.isCompleted && (it.scheduledStartMin == null || it.scheduledDurationMin == null)
+        }
 
         return DayPlanUiState(
             date = today,

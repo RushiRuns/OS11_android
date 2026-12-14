@@ -46,6 +46,7 @@ import com.os11.app.ui.features.task.TaskSortFilterSheet
 import com.os11.app.ui.features.task.TaskSortOption
 import com.os11.app.ui.features.task.TaskViewModel
 import com.os11.app.ui.features.task.rememberTaskInteractions
+import com.os11.app.ui.features.task.rememberTickedRows
 import com.os11.app.ui.navigation.LocalAddButtonHidden
 import com.os11.app.ui.navigation.LocalNavigateToRoute
 import com.os11.app.ui.navigation.LocalOpenProfileMenu
@@ -86,9 +87,15 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
     var newTaskText by remember { mutableStateOf("") }
 
     // The card takes the first task that has not been sent to Anytime or Someday yet (those stay in the Inbox list).
-    val triage = if (isSelectionMode) null else tasks.firstOrNull { it.bucket == null && !it.isCompleted }
-    val listTasks = remember(tasks, triage?.id) {
-        if (triage == null) tasks else tasks.filter { it.id != triage.id }.toImmutableList()
+    val ticked = rememberTickedRows()
+    val shown = ticked.apply(tasks)
+    val triage = if (isSelectionMode) {
+        null
+    } else {
+        shown.firstOrNull { it.bucket == null && (!it.isCompleted || it.id in ticked.ids) }
+    }
+    val listTasks = remember(shown, triage?.id) {
+        shown.filter { it.id != triage?.id }.toImmutableList()
     }
     val toSortCount = tasks.count { it.bucket == null && !it.isCompleted }
     val now = remember { Instant.now() }
@@ -123,7 +130,11 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
 
             ReorderableTaskList(
                 tasks = listTasks,
-                onCompletedChange = { task, completed -> viewModel.toggleCompleted(task.id, completed) },
+                onCompletedChange = { task, completed ->
+                    // Its place in the whole list, which still counts the task on the card above.
+                    ticked.mark(shown, task.id, completed)
+                    viewModel.toggleCompleted(task.id, completed)
+                },
                 onClick = { task ->
                     if (isSelectionMode) viewModel.toggleSelect(task.id) else interactions.openDetail(task.id)
                 },
@@ -150,7 +161,10 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
                                 onSomeday = { viewModel.moveToBucket(top.id, "someday") },
                                 onProject = { interactions.openMovePicker(listOf(top.id)) },
                             ),
-                            onCompletedChange = { viewModel.toggleCompleted(top.id, it) },
+                            onCompletedChange = {
+                                ticked.mark(shown, top.id, it)
+                                viewModel.toggleCompleted(top.id, it)
+                            },
                             onOpen = { interactions.openDetail(top.id) },
                             onLongClick = { interactions.openActions(top) },
                         )

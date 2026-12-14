@@ -35,6 +35,7 @@ import com.os11.app.ui.features.task.TaskRow
 import com.os11.app.ui.features.task.TaskTreeFlattener
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.features.task.rememberTaskInteractions
+import com.os11.app.ui.features.task.rememberTickedRows
 import com.os11.app.ui.theme.OS11Theme
 import com.os11.domain.id.DeterministicIds
 import com.os11.domain.time.Clock
@@ -136,6 +137,8 @@ fun BucketTasksScreen(
     val interactions = rememberTaskInteractions()
     var newTaskTitle by remember { mutableStateOf("") }
     var waitingOnName by remember { mutableStateOf("") }
+    val ticked = rememberTickedRows()
+    val shown = ticked.apply(tasks)
 
     val screenTitle = when (bucketType) {
         "waiting" -> "Waiting For"
@@ -182,7 +185,7 @@ fun BucketTasksScreen(
         }
 
         // Task list
-        if (tasks.isEmpty()) {
+        if (shown.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -201,12 +204,13 @@ fun BucketTasksScreen(
                     .padding(horizontal = spacing.s4),
             ) {
                 items(
-                    items = tasks,
+                    items = shown,
                     key = { it.id },
                 ) { task ->
                     TaskRow(
                         task = task,
                         onCompletedChange = { completed ->
+                            ticked.mark(shown, task.id, completed)
                             viewModel.setCompleted(task.id, completed)
                         },
                         onClick = { interactions.openDetail(task.id) },

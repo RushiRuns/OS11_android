@@ -28,12 +28,6 @@ class MyDayFormatTest {
     }
 
     @Test
-    fun `the completed toggle names the count or hides`() {
-        assertEquals("Show 2 completed", MyDayFormat.completedToggleLabel(2, shown = false))
-        assertEquals("Hide completed", MyDayFormat.completedToggleLabel(2, shown = true))
-    }
-
-    @Test
     fun `the fresh start line adds a new day to the date`() {
         assertEquals("Wed 11 Nov · a new day", MyDayFormat.freshStartDateLine("2026-11-11", Locale.US))
     }

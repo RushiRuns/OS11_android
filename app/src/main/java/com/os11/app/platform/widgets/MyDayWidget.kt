@@ -76,6 +76,9 @@ class MyDayWidget : GlanceAppWidget() {
             emptyList()
         }
 
+        // The widget lists what is left to do; finished tasks are in the app, under "Show n completed".
+        val openTasks = tasks.filterNot { it.isCompleted }
+
         provideContent {
             val bgSurface = ColorProvider(Color(0xFF1C1C1C))
             val cardSurface = ColorProvider(Color(0xFF262626))
@@ -114,7 +117,7 @@ class MyDayWidget : GlanceAppWidget() {
                             ),
                         )
                         if (!isLocked) {
-                            val activeCount = tasks.count { !it.isCompleted }
+                            val activeCount = openTasks.size
                             Text(
                                 text = if (activeCount > 0) "$activeCount remaining" else "All done",
                                 style = TextStyle(
@@ -174,7 +177,7 @@ class MyDayWidget : GlanceAppWidget() {
                             }
                         }
                     }
-                    tasks.isEmpty() -> {
+                    openTasks.isEmpty() -> {
                         Box(
                             modifier = GlanceModifier
                                 .fillMaxSize()
@@ -186,7 +189,7 @@ class MyDayWidget : GlanceAppWidget() {
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = "No tasks for today",
+                                    text = if (tasks.isEmpty()) "No tasks for today" else "All done for today",
                                     style = TextStyle(
                                         color = textSecondary,
                                         fontSize = 13.sp,
@@ -205,7 +208,7 @@ class MyDayWidget : GlanceAppWidget() {
                     }
                     else -> {
                         LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
-                            items(tasks) { task ->
+                            items(openTasks) { task ->
                                 TaskWidgetRow(
                                     task = task,
                                     cardSurface = cardSurface,
