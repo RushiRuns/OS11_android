@@ -87,6 +87,68 @@ class TaskSchedulingServiceTest {
     }
 
     @Test
+    fun `setRecurrence on a task with no date saves the rule and invents no date`() = runTest {
+        coEvery { taskRepository.getById("task-1") } returns sampleTask()
+        val slot = slot<TaskEntity>()
+        coEvery { taskRepository.saveTask(capture(slot)) } answers { slot.captured }
+
+        val result = schedulingService.setRecurrence("task-1", "FREQ=DAILY")
+        assertTrue(result.isOk)
+
+        assertEquals("FREQ=DAILY", slot.captured.recurrenceRule)
+        assertNull(slot.captured.dueDate)
+        assertTrue(slot.captured.allDay)
+    }
+
+    @Test
+    fun `a repeat with no time on a task in Someday keeps it there, as on the computer`() = runTest {
+        coEvery { taskRepository.getById("task-1") } returns sampleTask(bucket = "someday")
+        val slot = slot<TaskEntity>()
+        coEvery { taskRepository.saveTask(capture(slot)) } answers { slot.captured }
+
+        val result = schedulingService.setRepeatWithTime("task-1", "FREQ=WEEKLY", null)
+        assertTrue(result.isOk)
+
+        assertEquals("someday", slot.captured.bucket)
+        assertNull(slot.captured.dueDate)
+        assertEquals("FREQ=WEEKLY", slot.captured.recurrenceRule)
+        assertTrue(slot.captured.allDay)
+    }
+
+    @Test
+    fun `skipOccurrence on a repeat with no date counts from today and takes it out of Someday`() = runTest {
+        val task = sampleTask(bucket = "someday", recurrenceRule = "FREQ=DAILY")
+        coEvery { taskRepository.getById("task-1") } returns task
+        val slot = slot<TaskEntity>()
+        coEvery { taskRepository.saveTask(capture(slot)) } answers { slot.captured }
+
+        val result = schedulingService.skipOccurrence("task-1")
+        assertTrue(result.isOk)
+
+        assertEquals("2026-10-12", slot.captured.dueDate)
+        assertNull(slot.captured.bucket)
+    }
+
+    @Test
+    fun `completeRecurringTask on a repeat with no date makes the next one from the day it was completed`() = runTest {
+        val task = sampleTask(id = "task-rec", bucket = "anytime", recurrenceRule = "FREQ=DAILY")
+        coEvery { taskRepository.getById("task-rec") } returns task
+        val savedTasks = mutableListOf<TaskEntity>()
+        coEvery { taskRepository.saveTask(capture(savedTasks)) } answers { firstArg() }
+        coEvery { tagRepository.getTagsForTasks(listOf("task-rec")) } returns emptyList()
+
+        val result = schedulingService.completeRecurringTask("task-rec")
+        assertTrue(result.isOk)
+
+        assertEquals(2, savedTasks.size)
+        assertTrue(savedTasks[0].isCompleted)
+        val next = savedTasks[1]
+        assertEquals("2026-10-12", next.dueDate)
+        assertEquals(DeterministicIds.recurringOccurrenceId("task-rec", "2026-10-12"), next.id)
+        assertNull(next.bucket)
+    }
+
+    @Test
     fun `moveToBucket clears due date and sets bucket`() = runTest {
         val task = sampleTask(dueDate = "2026-10-15", recurrenceRule = "FREQ=DAILY")
         coEvery { taskRepository.getById("task-1") } returns task

@@ -66,14 +66,6 @@ class RepeatTimeTest {
 
         taskRepository = TaskRepositoryImpl(db, trackedWriter, clock)
         settingsRepository = SettingsRepositoryImpl(db, trackedWriter)
-        taskService = TaskService(
-            taskRepository = taskRepository,
-            countsRepository = CountsRepositoryImpl(db),
-            undoManager = UndoManager(),
-            clock = clock,
-            idGenerator = idGenerator,
-            ioDispatcher = Dispatchers.Unconfined,
-        )
         schedulingService = TaskSchedulingService(
             taskRepository = taskRepository,
             tagRepository = mockk(relaxed = true),
@@ -81,6 +73,15 @@ class RepeatTimeTest {
             undoManager = UndoManager(),
             clock = clock,
             ioDispatcher = Dispatchers.Unconfined,
+        )
+        taskService = TaskService(
+            taskRepository = taskRepository,
+            countsRepository = CountsRepositoryImpl(db),
+            undoManager = UndoManager(),
+            clock = clock,
+            idGenerator = idGenerator,
+            ioDispatcher = Dispatchers.Unconfined,
+            taskSchedulingService = schedulingService,
         )
         repeatAlerts = RepeatAlertService(
             taskRepository = taskRepository,
@@ -172,6 +173,35 @@ class RepeatTimeTest {
         val untimed = taskRepository.getById("plants")!!
         assertEquals(null, untimed.dueTime)
         assertEquals(true, untimed.allDay)
+    }
+
+    @Test
+    fun `a time on a repeat with no date picks the first day and takes it out of Someday`() = runBlocking {
+        save(task("idea", dueDate = TODAY).copy(dueDate = null, bucket = "someday"))
+
+        // It is 12:00: 19:00 is still ahead today, 09:00 is not
+        schedulingService.setRepeatWithTime("idea", "FREQ=DAILY", "19:00")
+        val ahead = taskRepository.getById("idea")!!
+        assertEquals(TODAY, ahead.dueDate)
+        assertEquals(null, ahead.bucket)
+        assertEquals("19:00", ahead.dueTime)
+        assertEquals(false, ahead.allDay)
+
+        save(ahead.copy(dueDate = null, dueTime = null, allDay = true, bucket = "someday"))
+        schedulingService.setRepeatWithTime("idea", "FREQ=DAILY", "09:00")
+        assertEquals(TOMORROW, taskRepository.getById("idea")!!.dueDate)
+    }
+
+    @Test
+    fun `completing a repeat with no date makes tomorrow's copy`() = runBlocking {
+        save(task("idea", dueDate = TODAY).copy(dueDate = null, recurrenceRule = "FREQ=DAILY"))
+
+        taskService.setCompleted("idea", true)
+
+        assertEquals(true, taskRepository.getById("idea")!!.isCompleted)
+        val next = taskRepository.getById(DeterministicIds.recurringOccurrenceId("idea", TOMORROW))!!
+        assertEquals(TOMORROW, next.dueDate)
+        assertEquals(false, next.isCompleted)
     }
 
     private suspend fun myDay(): List<String> = taskService.observeMyDayTasks(TODAY).first().map { it.id }

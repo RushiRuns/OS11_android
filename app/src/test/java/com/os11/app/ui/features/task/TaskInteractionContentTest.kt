@@ -157,10 +157,11 @@ class TaskInteractionContentTest {
     }
 
     @Test
-    fun `a task with no date says a date is needed before it can repeat`() {
+    fun `a task with no date can still be given a repeat`() {
         show(TaskInteractionState(detail = plainTask(dueDate = null)))
 
-        composeTestRule.onNodeWithText("Set a date first").assertExists()
+        composeTestRule.onNodeWithText("Does not repeat").assertExists()
+        composeTestRule.onNodeWithText("Set a date first").assertDoesNotExist()
     }
 
     @Test

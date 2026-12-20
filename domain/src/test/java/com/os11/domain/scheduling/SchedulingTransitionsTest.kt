@@ -87,6 +87,22 @@ class SchedulingTransitionsTest {
     }
 
     @Test
+    fun `a repeat can be set on a task with no date, or one in a bucket, and changes nothing else`() {
+        for (initial in listOf(ScheduleState(), ScheduleState(bucket = "someday"))) {
+            val result = SchedulingTransitions.transition(
+                current = initial,
+                action = SchedulingAction.SetRecurrence("FREQ=DAILY"),
+                referenceDate = "2026-10-11",
+                referenceTimestamp = "2026-10-11T10:00:00.000Z",
+            )
+            assertTrue(result.isSuccess)
+            assertEquals("FREQ=DAILY", result.state.recurrenceRule)
+            assertEquals(initial.bucket, result.state.bucket)
+            assertEquals(null, result.state.dueDate)
+        }
+    }
+
+    @Test
     fun `clear waiting removes waiting_since and follow_up`() {
         val initial = ScheduleState(
             waitingOn = "Sam",

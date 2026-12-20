@@ -156,7 +156,6 @@ internal fun WhenField(
 @Composable
 internal fun RepeatField(
     recurrenceRule: String?,
-    hasDueDate: Boolean,
     onRecurrenceRuleChange: ((String?) -> Unit)?,
     dueTime: String? = null,
     onRepeatWithTimeChange: ((rule: String, time: String?) -> Unit)? = null,
@@ -164,14 +163,10 @@ internal fun RepeatField(
     val colors = OS11Theme.colors
     val type = OS11Theme.type
     var showPicker by remember { mutableStateOf(false) }
-    // A repeat rule needs a due date to count from, so with no date there is nothing to pick yet.
-    val canEdit = onRecurrenceRuleChange != null && (hasDueDate || recurrenceRule != null)
-    val label = if (onRecurrenceRuleChange != null && !hasDueDate && recurrenceRule == null) {
-        "Set a date first"
-    } else {
-        val time = TaskDetailFormat.timeLabel(dueTime).takeIf { recurrenceRule != null }
-        RecurrenceRules.label(recurrenceRule) + if (time != null) " at $time" else ""
-    }
+    // With no date, picking a repeat starts it today (TaskSchedulingService), so the row is always open.
+    val canEdit = onRecurrenceRuleChange != null
+    val time = TaskDetailFormat.timeLabel(dueTime).takeIf { recurrenceRule != null }
+    val label = RecurrenceRules.label(recurrenceRule) + if (time != null) " at $time" else ""
 
     FieldRow(label = "Repeat", onClick = if (canEdit) ({ showPicker = true }) else null) {
         if (recurrenceRule != null && onRecurrenceRuleChange != null) {

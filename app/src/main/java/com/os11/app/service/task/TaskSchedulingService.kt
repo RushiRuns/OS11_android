@@ -8,6 +8,7 @@ import com.os11.app.service.reminder.ReminderService
 import com.os11.app.service.undo.UndoManager
 import com.os11.app.service.undo.UndoToken
 import com.os11.domain.logic.recurrence.RecurrenceEngine
+import com.os11.domain.logic.recurrence.RepeatTime
 import com.os11.domain.logic.scheduling.BucketType
 import com.os11.domain.logic.scheduling.RecurrenceBasis
 import com.os11.domain.logic.scheduling.ScheduleState
@@ -20,6 +21,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -280,7 +283,9 @@ class TaskSchedulingService @Inject constructor(
 
     /**
      * Sets the repeat rule together with the time of day the task appears at (SYNC.md, "Repeating tasks with a
-     * time"). A null [time] takes the time away. The task needs a due date.
+     * time"). A null [time] takes the time away. A time needs a day to fall on, so a task with no date gets the first
+     * day that fits (the computer's rule, [RepeatTime.firstDay]) and leaves its bucket. With no time, a task with no
+     * date keeps none: the rule is saved alone and the first date comes when the task is completed or skipped.
      */
     suspend fun setRepeatWithTime(taskId: String, recurrenceRule: String, time: String?): AppResult<UndoToken> =
         withContext(ioDispatcher) {
@@ -303,7 +308,17 @@ class TaskSchedulingService @Inject constructor(
                     )
                 }
 
-                val timed = transition.state.copy(dueTime = time, allDay = time == null)
+                val repeating = transition.state
+                val timed = when {
+                    time == null -> repeating.copy(dueTime = null, allDay = true)
+                    repeating.dueDate == null -> repeating.copy(
+                        bucket = null,
+                        dueDate = RepeatTime.firstDay(recurrenceRule, time, localNow()),
+                        dueTime = time,
+                        allDay = false,
+                    )
+                    else -> repeating.copy(dueTime = time, allDay = false)
+                }
                 taskRepository.saveTask(applyScheduleState(existing, timed))
                 reminderService.reconcileAlarms()
 
@@ -359,8 +374,8 @@ class TaskSchedulingService @Inject constructor(
 
             val rule = existing.recurrenceRule
                 ?: return@withContext AppResult.err(AppError.Validation("recurrenceRule", "Task does not recur"))
-            val currentDue = existing.dueDate
-                ?: return@withContext AppResult.err(AppError.Validation("dueDate", "Recurring task has no due date"))
+            // A repeat with no date counts from today, like the computer's skip; the task then gets its first date
+            val currentDue = existing.dueDate ?: clock.localDate()
 
             val nextDue = RecurrenceEngine.skipOccurrence(rule, currentDue)
                 ?: return@withContext AppResult.err(
@@ -369,7 +384,8 @@ class TaskSchedulingService @Inject constructor(
 
             val previousState = extractScheduleState(existing)
             val transition = SchedulingTransitions.transition(
-                current = previousState,
+                // A date and a bucket never coexist, so a task parked in Anytime or Someday leaves it
+                current = previousState.copy(bucket = null),
                 action = SchedulingAction.AdvanceRecurrence(nextDue),
                 referenceDate = clock.today(),
                 referenceTimestamp = clock.nowIso(),
@@ -394,12 +410,11 @@ class TaskSchedulingService @Inject constructor(
 
             val rule = existing.recurrenceRule
                 ?: return@withContext AppResult.err(AppError.Validation("recurrenceRule", "Task does not recur"))
-            val currentDue = existing.dueDate
-                ?: return@withContext AppResult.err(AppError.Validation("dueDate", "Recurring task has no due date"))
-
             val basis = existing.recurrenceBasis ?: RecurrenceBasis.FIXED.value
             // The local calendar date, not today(): the computer must reach the same next date (SYNC.md)
             val completedDate = clock.localDate()
+            // A repeat with no date counts from the day it is completed, as on the computer
+            val currentDue = existing.dueDate ?: completedDate
             val nowIso = clock.nowIso()
 
             val nextResult = RecurrenceEngine.getNextOccurrence(
@@ -421,6 +436,8 @@ class TaskSchedulingService @Inject constructor(
             // 2. Spawn next occurrence with deterministic UUIDv5 ID
             val nextTask = existing.copy(
                 id = nextResult.occurrenceId,
+                // The next one has a date, so it leaves Anytime or Someday if the finished one was parked there
+                bucket = null,
                 dueDate = nextResult.nextDueDate,
                 isCompleted = false,
                 completedAt = null,
@@ -517,6 +534,8 @@ class TaskSchedulingService @Inject constructor(
             }
             .map { it.toTaskItem() }
     }
+
+    private fun localNow(): LocalDateTime = clock.nowInstant().atZone(ZoneId.systemDefault()).toLocalDateTime()
 
     private fun extractScheduleState(task: TaskEntity): ScheduleState = ScheduleState(
         bucket = task.bucket,

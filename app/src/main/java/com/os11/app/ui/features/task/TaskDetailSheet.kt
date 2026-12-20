@@ -176,7 +176,6 @@ fun TaskDetailSheet(
 
             RepeatField(
                 recurrenceRule = recurrenceRule,
-                hasDueDate = dueDate != null,
                 onRecurrenceRuleChange = onRecurrenceRuleChange,
                 dueTime = dueTime,
                 onRepeatWithTimeChange = onRepeatWithTimeChange,

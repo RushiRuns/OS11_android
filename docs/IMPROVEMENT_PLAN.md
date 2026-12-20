@@ -215,8 +215,8 @@ no UI caller and Inbox bulk "Move" is `{ }`; swipe-left "When" is wired only in 
       weeks" saved and shown; completing that task (dated 2026-11-16) left one new copy dated 2026-12-14, exactly 28 days
       later, and it kept the task's "waiting on" state. The Repeat row opens `RecurrencePickerSheet`
       (does not repeat, every day/week/month/year, or custom "every N days/weeks/months/years", N up to 99), saved
-      through `TaskSchedulingService.setRecurrence` / `clearRecurrence` (so Undo works). A repeat needs a due date, so
-      with no date the row says "set a date first". `RecurrenceRules` builds and reads the rules; a test feeds every rule
+      through `TaskSchedulingService.setRecurrence` / `clearRecurrence` (so Undo works). (Changed later: a repeat now works with no date, as on the desktop.) Then a repeat needed a due date, so
+      with no date the row said "set a date first". `RecurrenceRules` builds and reads the rules; a test feeds every rule
       the picker can build to the real `RecurrenceEngine`. Completing a recurring task was already covered by
       `TaskSchedulingServiceTest` (next copy with the deterministic ID). Not built: "after completion" basis and weekday
       rules (the service supports the basis; the picker does not offer it yet). Tests: `RecurrenceRulesTest` (8),

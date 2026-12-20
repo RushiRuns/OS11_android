@@ -446,7 +446,8 @@ class TaskService @Inject constructor(
             val existing = taskRepository.getById(id)
                 ?: return@withContext AppResult.err(AppError.NotFound)
 
-            val isRecurring = existing.recurrenceRule != null && existing.dueDate != null
+            // A repeat with no date (the computer can save one) still makes the next copy
+            val isRecurring = existing.recurrenceRule != null
             if (completed && isRecurring && taskSchedulingService != null) {
                 val recurringResult = taskSchedulingService.completeRecurringTask(id)
                 if (recurringResult.isOk) {

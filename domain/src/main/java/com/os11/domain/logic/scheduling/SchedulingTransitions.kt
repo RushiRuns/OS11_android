@@ -183,18 +183,8 @@ object SchedulingTransitions {
     }
 
     private fun applySetRecurrence(current: ScheduleState, action: SchedulingAction.SetRecurrence): TransitionResult {
-        // Recurrence requires a due date and cannot exist in a bucket
-        val errors = mutableListOf<TaskValidationError>()
-        if (current.dueDate == null) {
-            errors.add(TaskValidationError.BlankTitle) // We will treat missing due date as invalid
-        }
-        if (current.bucket != null) {
-            errors.add(TaskValidationError.BucketDueDateConflict)
-        }
-        if (errors.isNotEmpty()) {
-            return TransitionResult(current, errors)
-        }
-
+        // The desktop saves a repeat on a task with no date or in a bucket as the rule alone, and the first date comes
+        // when the task is completed or skipped. Both apps write the same rows, so this does the same.
         val newState = current.copy(
             recurrenceRule = action.recurrenceRule,
             recurrenceBasis = action.recurrenceBasis,
