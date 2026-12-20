@@ -21,10 +21,19 @@ import com.os11.domain.logic.sync.SyncPeerStore
 import com.os11.domain.logic.sync.SyncSession
 import com.os11.domain.time.Clock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -62,6 +71,37 @@ sealed interface SyncResult {
 /** One sync with one paired desktop, now (SYNC.md section 10, "Manual"). */
 fun interface SyncNow {
     suspend fun syncNow(deviceId: String): SyncResult
+}
+
+/** A connection that stays open while the app is on screen (SYNC.md section 10, "app in foreground"). */
+fun interface LiveSessions {
+    /**
+     * Connects to [deviceId] and stays connected until the connection ends, the caller cancels or somebody asks for a
+     * session of their own ([LiveConnection.interrupt]). [localWrites] emits after something was written here.
+     * [onInStep] is called every time both sides have nothing left to send; its `received` counts what came in since
+     * the call before.
+     */
+    suspend fun stayConnected(
+        deviceId: String,
+        localWrites: Flow<Unit>,
+        onInStep: suspend (SyncResult.Synced) -> Unit,
+    ): SyncResult
+}
+
+/** The open connection, as the rest of the app sees it. */
+interface LiveConnection {
+    /** The computer this phone is connected to right now, or null. */
+    val connected: StateFlow<String?>
+
+    /** Closes the open connection, and returns once another session can start. */
+    suspend fun interrupt()
+
+    /** Where there is never an open connection (tests). */
+    object None : LiveConnection {
+        override val connected: StateFlow<String?> = MutableStateFlow(null)
+
+        override suspend fun interrupt() = Unit
+    }
 }
 
 /** Makes this device's side of a session: its outbox, its cursors, and the writer for what the desktop sends. */
@@ -109,8 +149,12 @@ private class CountingPeerStore(private val inner: SyncPeerStore) : SyncPeerStor
  * session. Up to [MAX_ADDRESSES] addresses are tried in order (what discovery found, then the saved one); an
  * address that is not the paired computer fails at the TLS handshake and the next is tried. A successful session
  * records when it happened and, if it was not the saved address, remembers the one that worked.
+ *
+ * A session that stays ([stayConnected]) tries the saved address first, without waiting for a search, and searches the
+ * network only if nothing answers there. One session runs at a time, whichever kind.
  */
 @Singleton
+@Suppress("TooManyFunctions") // one session, from finding the computer to what it ended in, in its two forms
 class DefaultSyncNow @Inject constructor(
     private val store: PairedDesktopStore,
     private val locator: LocateDesktop,
@@ -121,13 +165,62 @@ class DefaultSyncNow @Inject constructor(
     private val resync: ResyncRequests = ResyncRequests.None,
     private val blobs: BlobPortProvider = BlobPortProvider.None,
 ) : SyncNow,
-    SyncActivity {
+    SyncActivity,
+    LiveSessions,
+    LiveConnection {
     private val running = Mutex()
     private val activeDevice = MutableStateFlow<String?>(null)
+    private val connectedDevice = MutableStateFlow<String?>(null)
+
+    /** The session that is staying open, so that it can be ended from outside; [ended] once the next may start. */
+    private class Open(val deviceId: String, val session: Job) {
+        val ended = CompletableDeferred<Unit>()
+    }
+
+    @Volatile
+    private var open: Open? = null
 
     override val active: StateFlow<String?> = activeDevice.asStateFlow()
 
+    override val connected: StateFlow<String?> = connectedDevice.asStateFlow()
+
+    override suspend fun interrupt() {
+        val current = open ?: return
+        current.session.cancel()
+        current.ended.await()
+    }
+
+    override suspend fun stayConnected(
+        deviceId: String,
+        localWrites: Flow<Unit>,
+        onInStep: suspend (SyncResult.Synced) -> Unit,
+    ): SyncResult {
+        if (!running.tryLock()) return SyncResult.AlreadyRunning
+        var mine: Open? = null
+        try {
+            return coroutineScope {
+                val session =
+                    async(start = CoroutineStart.LAZY) { connectAndStay(deviceId, Stay(localWrites, onInStep)) }
+                mine = Open(deviceId, session).also { open = it }
+                try {
+                    session.await()
+                } catch (_: CancellationException) {
+                    ensureActive() // the caller was cancelled: pass that on
+                    SyncResult.Interrupted // otherwise it was interrupt()
+                }
+            }
+        } finally {
+            open = null
+            activeDevice.value = null
+            connectedDevice.value = null
+            running.unlock()
+            mine?.ended?.complete(Unit)
+        }
+    }
+
     override suspend fun syncNow(deviceId: String): SyncResult {
+        // an open connection to another computer makes way, or this one would not be synced while the app is open
+        if (open?.let { it.deviceId != deviceId } == true) interrupt()
         if (!running.tryLock()) return SyncResult.AlreadyRunning
         activeDevice.value = deviceId
         try {
@@ -157,11 +250,43 @@ class DefaultSyncNow @Inject constructor(
         }
     }
 
+    /** Everything about the computer a session is with. */
+    private class Target(val desktop: PairedDesktop, val secret: ByteArray, val me: OwnDevice.Identity)
+
+    /** What a session that stays open needs on top of a short one. */
+    private class Stay(val localWrites: Flow<Unit>, val onInStep: suspend (SyncResult.Synced) -> Unit)
+
     private suspend fun tryAddresses(desktop: PairedDesktop, secret: ByteArray): SyncResult {
-        val me = own.identity()
-        var lastFailure: TransportException.Kind? = null
-        for (candidate in locator.locate(desktop).candidates.take(MAX_ADDRESSES)) {
-            when (val attempt = attempt(desktop, secret, me, candidate)) {
+        val target = Target(desktop, secret, own.identity())
+        return tryEach(target, locator.locate(desktop).candidates, stay = null)
+    }
+
+    private suspend fun connectAndStay(deviceId: String, stay: Stay): SyncResult {
+        val desktop = store.find(deviceId)
+        val secret = store.secretOf(deviceId)
+        if (desktop == null || secret == null) return SyncResult.NotPaired
+        cleanUpOutbox()
+        val target = Target(desktop, secret, own.identity())
+        // the address that worked last time first: nothing to wait for, so an opened app is connected at once
+        val saved = DesktopAddress(desktop.host, desktop.port)
+        val first = attempt(target, saved, stay)
+        return if (first is Attempt.Finished) {
+            first.result
+        } else {
+            tryEach(target, locator.locate(desktop).candidates.filter { it.address != saved }, stay, first)
+        }
+    }
+
+    /** Tries [candidates] in order until one connects. [before] is how an attempt made already went. */
+    private suspend fun tryEach(
+        target: Target,
+        candidates: List<CandidateAddress>,
+        stay: Stay?,
+        before: Attempt? = null,
+    ): SyncResult {
+        var lastFailure = (before as? Attempt.NotReached)?.kind
+        for (candidate in candidates.take(MAX_ADDRESSES)) {
+            when (val attempt = attempt(target, candidate.address, stay)) {
                 is Attempt.Finished -> return attempt.result
                 is Attempt.NotReached -> lastFailure = attempt.kind
             }
@@ -175,19 +300,13 @@ class DefaultSyncNow @Inject constructor(
         data class NotReached(val kind: TransportException.Kind) : Attempt
     }
 
-    private suspend fun attempt(
-        desktop: PairedDesktop,
-        secret: ByteArray,
-        me: OwnDevice.Identity,
-        candidate: CandidateAddress,
-    ): Attempt {
-        val address = candidate.address
+    private suspend fun attempt(target: Target, address: DesktopAddress, stay: Stay?): Attempt {
         val connection = try {
-            transports.create(address.host, address.port, desktop.fingerprint).connect()
+            transports.create(address.host, address.port, target.desktop.fingerprint).connect()
         } catch (e: TransportException) {
             return Attempt.NotReached(e.kind)
         }
-        return Attempt.Finished(runSession(desktop, secret, me, address, connection))
+        return Attempt.Finished(runSession(target, address, connection, stay))
     }
 
     /**
@@ -198,31 +317,38 @@ class DefaultSyncNow @Inject constructor(
      */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun runSession(
-        desktop: PairedDesktop,
-        secret: ByteArray,
-        me: OwnDevice.Identity,
+        target: Target,
         address: DesktopAddress,
         connection: SyncConnection,
+        stay: Stay?,
     ): SyncResult = try {
-        val counting = CountingPeerStore(peers.create(me.id))
+        val desktop = target.desktop
+        val counting = CountingPeerStore(peers.create(target.me.id))
         val askForEverything = resync.consume(desktop.deviceId)
         val session = SyncSession(counting, desktop.deviceId, askForEverything = askForEverything)
-        val gate = ClientAuthGate(session, me.id, secret)
+        val gate = ClientAuthGate(session, target.me.id, target.secret)
         // Attachment files follow the changes over the same connection (SYNC.md section 7).
         val endpoint = blobs.get()?.let { BlobEndpoint(gate, BlobEngine(it, ready = { gate.isIdle() })) } ?: gate
-        val outcome = SyncSessionRunner(endpoint, connection, SyncSessionRunner.Config()).run()
-        // A session that did not get to the end may not have delivered the request: it is asked again next time.
-        if (askForEverything && outcome != SyncSessionRunner.Outcome.Ended) resync.request(desktop.deviceId)
-        when (outcome) {
-            SyncSessionRunner.Outcome.Ended -> {
-                store.markConnected(desktop.deviceId)
-                if (address.host != desktop.host || address.port != desktop.port) {
-                    store.updateAddress(desktop.deviceId, address.host, address.port)
-                }
-                SyncResult.Synced(counting.received, counting.sentUpTo)
+        var delivered = false
+        try {
+            val outcome = if (stay == null) {
+                SyncSessionRunner(endpoint, connection, SyncSessionRunner.Config()).run()
+            } else {
+                val runner = SyncSessionRunner(endpoint, connection, STAYING)
+                runStaying(runner, desktop, address, counting, stay) { delivered = true }
             }
-            is SyncSessionRunner.Outcome.Refused -> SyncResult.Refused(outcome.code)
-            is SyncSessionRunner.Outcome.Disconnected -> SyncResult.Interrupted
+            when (outcome) {
+                SyncSessionRunner.Outcome.Ended -> {
+                    delivered = true
+                    remember(desktop, address)
+                    SyncResult.Synced(counting.received, counting.sentUpTo)
+                }
+                is SyncSessionRunner.Outcome.Refused -> SyncResult.Refused(outcome.code)
+                is SyncSessionRunner.Outcome.Disconnected -> SyncResult.Interrupted
+            }
+        } finally {
+            // A session that did not get to the end may not have delivered the request: it is asked again next time.
+            if (askForEverything && !delivered) resync.request(desktop.deviceId)
         }
     } catch (_: ClockSkewException) {
         SyncResult.ClockMismatch
@@ -232,7 +358,58 @@ class DefaultSyncNow @Inject constructor(
         SyncResult.Failed
     }
 
+    /**
+     * Runs a session that stays. Each time both sides have nothing left to send, the computer counts as connected,
+     * [inStep] is called and [stay] is told what came in since the time before.
+     */
+    private suspend fun runStaying(
+        runner: SyncSessionRunner,
+        desktop: PairedDesktop,
+        address: DesktopAddress,
+        counting: CountingPeerStore,
+        stay: Stay,
+        inStep: () -> Unit,
+    ): SyncSessionRunner.Outcome {
+        activeDevice.value = desktop.deviceId
+        var reported = 0
+        var wasInStep = false
+        return try {
+            runner.run(stay.localWrites) {
+                if (wasInStep) store.markConnected(desktop.deviceId) else remember(desktop, address)
+                wasInStep = true
+                inStep()
+                activeDevice.value = null
+                connectedDevice.value = desktop.deviceId
+                val arrived = counting.received - reported
+                reported = counting.received
+                stay.onInStep(SyncResult.Synced(arrived, counting.sentUpTo))
+            }
+        } finally {
+            // "Synced 2 min ago" counts from when the connection was closed, not from the last change
+            if (wasInStep) withContext(NonCancellable) { store.markConnected(desktop.deviceId) }
+        }
+    }
+
+    /** A session got through: when it was, and the address that worked if it was not the saved one. */
+    private suspend fun remember(desktop: PairedDesktop, address: DesktopAddress) {
+        store.markConnected(desktop.deviceId)
+        if (address.host != desktop.host || address.port != desktop.port) {
+            store.updateAddress(desktop.deviceId, address.host, address.port)
+        }
+    }
+
     companion object {
         const val MAX_ADDRESSES = 3
+
+        /**
+         * A session that stays: looked at twice a second, and a local change goes out after half a second of quiet.
+         * The quiet time is longer than the tick, or a short exchange between two ticks would not be reported.
+         */
+        private val STAYING = SyncSessionRunner.Config(
+            tickMs = 500,
+            quietMs = 1_000,
+            pushDebounceMs = 500,
+            stopWhenIdle = false,
+        )
     }
 }

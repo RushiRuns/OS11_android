@@ -1,6 +1,7 @@
 package com.os11.app.ui.features.settings.sync
 
 import com.os11.app.data.sync.FakeActivity
+import com.os11.app.data.sync.FakeLiveConnection
 import com.os11.app.data.sync.ManualSync
 import com.os11.app.data.sync.MemoryStatusStore
 import com.os11.app.data.sync.SyncAttempt
@@ -80,12 +81,13 @@ class SettingsSyncViewModelTest {
     private val status = MemoryStatusStore()
     private var queued = 0
     private val activity = FakeActivity()
+    private val live = FakeLiveConnection()
 
     // The real one runs in a scope of its own; here that scope is the test's main dispatcher.
     private val manualSync = ManualSync { id -> CoroutineScope(Dispatchers.Main).launch { syncResult(id) } }
 
     private fun viewModel(store: FakeStore = FakeStore()) =
-        SettingsSyncViewModel(pairing, { located(it) }, manualSync, store, status, activity, { queued })
+        SettingsSyncViewModel(pairing, { located(it) }, manualSync, store, status, activity, { queued }, live = live)
 
     @Test
     fun `a code is ignored unless the camera is open`() {
@@ -297,6 +299,23 @@ class SettingsSyncViewModelTest {
         assertEquals(SyncUi.Running, vm.syncStates.value["desk-1"])
 
         activity.current.value = null
+        assertEquals(SyncUi.Done(SyncAttempt(RECORDED_AT, SyncResult.Failed)), vm.syncStates.value["desk-1"])
+    }
+
+    @Test
+    fun `an open connection shows as connected, and as running while it is being set up`() = runTest {
+        status.record("desk-1", SyncAttempt(RECORDED_AT, SyncResult.Failed))
+        val vm = viewModel(FakeStore(listOf(desk)))
+        watchSyncStates(vm)
+
+        activity.current.value = "desk-1"
+        assertEquals(SyncUi.Running, vm.syncStates.value["desk-1"])
+
+        live.current.value = "desk-1"
+        activity.current.value = null
+        assertEquals(SyncUi.Connected, vm.syncStates.value["desk-1"])
+
+        live.current.value = null
         assertEquals(SyncUi.Done(SyncAttempt(RECORDED_AT, SyncResult.Failed)), vm.syncStates.value["desk-1"])
     }
 

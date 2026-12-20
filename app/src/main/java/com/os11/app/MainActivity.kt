@@ -20,6 +20,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.os11.app.platform.biometrics.AppLockManager
+import com.os11.app.platform.startup.AppScreenState
 import com.os11.app.platform.startup.DeferredStartupManager
 import com.os11.app.service.settings.AppearanceSettings
 import com.os11.app.service.settings.SettingsService
@@ -49,6 +50,9 @@ class MainActivity : FragmentActivity() {
 
     @Inject
     lateinit var appLockManager: AppLockManager
+
+    @Inject
+    lateinit var appScreenState: AppScreenState
 
     @Inject
     lateinit var settingsService: SettingsService
@@ -162,11 +166,13 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         appLockManager.onAppForegrounded()
+        appScreenState.onActivityStarted()
     }
 
     override fun onStop() {
         super.onStop()
         appLockManager.onAppBackgrounded()
+        appScreenState.onActivityStopped()
     }
 
     private fun holdSplashUntilAppearanceLoaded(splash: SplashScreen) {

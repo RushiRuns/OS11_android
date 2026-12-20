@@ -18,10 +18,18 @@ class TestDesk(val deviceId: String, val phoneId: String, val otp: String, val s
     var secret: ByteArray? = null
     private var tokenUsed = false
 
+    /** Sends what was added to the desktop's outbox over the connection that is open, as after a local write. */
+    @Volatile
+    var push: () -> Unit = {}
+        private set
+
     fun listener(garbageOnOpen: Boolean = false) = object : WebSocketListener() {
         private val gate = ServerAuthGate(SyncSession(store, phoneId), { id -> if (id == phoneId) secret else null })
 
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            push = {
+                synchronized(gate) { runBlocking { gate.poll() } }.forEach { webSocket.send(SyncCodec.encode(it)) }
+            }
             if (garbageOnOpen) webSocket.send("this is not json")
         }
 
@@ -31,7 +39,11 @@ class TestDesk(val deviceId: String, val phoneId: String, val otp: String, val s
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             val frame = SyncCodec.decode(text)
-            val replies = if (frame is PairRequest) pair(frame) else runBlocking { gate.receive(frame) }
+            val replies = if (frame is PairRequest) {
+                pair(frame)
+            } else {
+                synchronized(gate) { runBlocking { gate.receive(frame) } }
+            }
             replies.forEach { webSocket.send(SyncCodec.encode(it)) }
             if (gate.finished || replies.any { it is ErrorFrame }) webSocket.close(1000, "done")
         }

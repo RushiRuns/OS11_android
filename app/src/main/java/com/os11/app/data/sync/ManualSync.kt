@@ -24,6 +24,7 @@ fun interface ManualSync {
 class AppScopeManualSync @Inject constructor(
     private val syncNow: SyncNow,
     @IoDispatcher dispatcher: CoroutineDispatcher,
+    private val live: LiveConnection = LiveConnection.None,
 ) : ManualSync {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
@@ -33,6 +34,8 @@ class AppScopeManualSync @Inject constructor(
     override fun start(deviceId: String) {
         scope.launch {
             try {
+                // the person's request runs as a session of its own, so an open connection makes way for it
+                live.interrupt()
                 syncNow.syncNow(deviceId)
             } catch (e: CancellationException) {
                 throw e

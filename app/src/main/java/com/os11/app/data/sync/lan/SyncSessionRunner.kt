@@ -55,21 +55,25 @@ class SyncSessionRunner(
     private val quietForMs = AtomicLong()
     private val sinceRetryMs = AtomicLong()
 
-    /** Runs until the session ends. Cancelling the caller closes the connection. */
-    suspend fun run(localWrites: Flow<Unit> = emptyFlow()): Outcome = coroutineScope {
-        val done = CompletableDeferred<Outcome>()
-        val scope = this
-        try {
-            sendAll(lock.withLock { endpoint.start() })
-            launch { read(done) }
-            launch { tick(done) }
-            launch { push(localWrites) }
-            done.await()
-        } finally {
-            connection.close()
-            scope.coroutineContext.cancelChildren()
+    /**
+     * Runs until the session ends. Cancelling the caller closes the connection. [onSettled] is called each time the
+     * two sides reach "nothing left to send or wait for" (again after every later exchange, on a session that stays).
+     */
+    suspend fun run(localWrites: Flow<Unit> = emptyFlow(), onSettled: suspend () -> Unit = {}): Outcome =
+        coroutineScope {
+            val done = CompletableDeferred<Outcome>()
+            val scope = this
+            try {
+                sendAll(lock.withLock { endpoint.start() })
+                launch { read(done) }
+                launch { tick(done, onSettled) }
+                launch { push(localWrites) }
+                done.await()
+            } finally {
+                connection.close()
+                scope.coroutineContext.cancelChildren()
+            }
         }
-    }
 
     private suspend fun read(done: CompletableDeferred<Outcome>) {
         try {
@@ -89,20 +93,26 @@ class SyncSessionRunner(
         }
     }
 
-    private suspend fun tick(done: CompletableDeferred<Outcome>) {
+    private suspend fun tick(done: CompletableDeferred<Outcome>, onSettled: suspend () -> Unit) {
+        var wasSettled = false
         while (true) {
             delay(config.tickMs)
             val quiet = quietForMs.addAndGet(config.tickMs)
             val sinceRetry = sinceRetryMs.addAndGet(config.tickMs)
             val idle = lock.withLock { endpoint.isIdle() }
-            if (!idle && sinceRetry >= config.retryEveryMs) {
+            // The wait for an answer starts when something is unanswered, not when the session started.
+            if (idle) {
+                sinceRetryMs.set(0)
+            } else if (sinceRetry >= config.retryEveryMs) {
                 sinceRetryMs.set(0)
                 sendAll(lock.withLock { endpoint.retry() })
             }
+            val settled = idle && quiet >= config.quietMs
+            if (settled && !wasSettled) onSettled()
+            wasSettled = settled
             // Decide first, then say bye: a fast peer closes the moment it hears bye, and that close must not be
             // recorded as a disconnect. complete() is true only for the call that decided the outcome.
-            val finishedQuietly = idle && config.stopWhenIdle && quiet >= config.quietMs
-            if (finishedQuietly && done.complete(Outcome.Ended)) connection.send(Bye)
+            if (settled && config.stopWhenIdle && done.complete(Outcome.Ended)) connection.send(Bye)
         }
     }
 

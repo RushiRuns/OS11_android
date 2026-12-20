@@ -109,7 +109,7 @@ class SyncTriggers @Inject constructor(
 }
 
 /** Passes on only the values that are higher than the one before; the first value is a starting point, not a write. */
-private fun Flow<Long>.increases(): Flow<Long> = flow {
+internal fun Flow<Long>.increases(): Flow<Long> = flow {
     var previous: Long? = null
     collect { value ->
         val before = previous

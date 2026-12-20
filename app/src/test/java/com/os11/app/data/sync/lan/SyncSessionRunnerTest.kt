@@ -153,6 +153,24 @@ class SyncSessionRunnerTest {
     }
 
     @Test
+    fun `settling is reported once, and again after the next exchange`() = runTest {
+        val (endpoint, conn, config) = setUp()
+        endpoint.idle = true
+        var settled = 0
+        val result = async { SyncSessionRunner(endpoint, conn, config.copy(stopWhenIdle = false)).run { settled++ } }
+
+        advanceTimeBy(400)
+        assertEquals("not quiet for long enough yet", 0, settled)
+        advanceTimeBy(5_000)
+        assertEquals(1, settled)
+
+        conn.channel.trySend(Pong)
+        advanceTimeBy(1_000)
+        assertEquals(2, settled)
+        result.cancel()
+    }
+
+    @Test
     fun `local writes are pushed once after the debounce`() = runTest {
         val (endpoint, conn, config) = setUp()
         val writes = MutableSharedFlow<Unit>(extraBufferCapacity = 8)

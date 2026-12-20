@@ -6,11 +6,23 @@ import com.os11.domain.logic.sync.Operation
 import com.os11.domain.logic.sync.SyncItem
 import com.os11.domain.logic.sync.SyncPeerStore
 import kotlinx.serialization.json.JsonPrimitive
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** A [SyncPeerStore] in memory, for tests of the transport: an outbox, cursors, and a record of what was applied. */
 class MemoryPeerStore(override val deviceId: String, titles: List<String> = emptyList()) : SyncPeerStore {
-    private val outbox = titles.mapIndexed { index, title ->
-        SyncItem(
+    private val outbox = CopyOnWriteArrayList<SyncItem>()
+    private val cursors = mutableMapOf<String, Long>()
+    val acked = mutableMapOf<String, Long>()
+    val applied = CopyOnWriteArrayList<SyncItem>()
+
+    init {
+        titles.forEach(::add)
+    }
+
+    /** One more task in the outbox, as a local write would add it. */
+    fun add(title: String) {
+        val index = outbox.size
+        outbox += SyncItem(
             index + 1L,
             Change(
                 id = "$deviceId-$index",
@@ -21,9 +33,6 @@ class MemoryPeerStore(override val deviceId: String, titles: List<String> = empt
             ),
         )
     }
-    private val cursors = mutableMapOf<String, Long>()
-    val acked = mutableMapOf<String, Long>()
-    val applied = mutableListOf<SyncItem>()
 
     override suspend fun outboxAfter(afterSeq: Long, limit: Int): List<SyncItem> =
         outbox.filter { it.seq > afterSeq }.take(limit)

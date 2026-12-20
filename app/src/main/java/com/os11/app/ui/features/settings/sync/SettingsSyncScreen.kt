@@ -259,8 +259,8 @@ private fun PairedList(
                 OSButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) { Text("Scan pairing code") }
                 Text(
                     text = "The camera is used only to read this code. Once paired, OS11 syncs by itself on Wi-Fi " +
-                        "(never on mobile data): every 15 minutes, when the phone joins a network, and a moment " +
-                        "after you change something. Sync now does it right away.",
+                        "(never on mobile data). While the app is open it stays connected to your computer, so " +
+                        "changes arrive within seconds. When it is closed it syncs every 15 minutes.",
                     style = type.meta.copy(color = colors.textTertiary),
                 )
             }
@@ -298,14 +298,19 @@ private fun DesktopRow(
         val now = System.currentTimeMillis()
         val result = (sync as? SyncUi.Done)?.attempt.visibleResult(now)
         val failed = result != null && result !is SyncResult.Synced
-        Text(
-            text = SyncMessages.statusLine(lastSyncedMs, now, sync == SyncUi.Running, result),
-            style = type.meta.copy(color = if (failed) colors.danger else colors.textSecondary),
-        )
-        Text(
-            text = lookupText(lookup),
-            style = type.meta.copy(color = if (lookup is Lookup.Found) colors.success else colors.textTertiary),
-        )
+        if (sync == SyncUi.Connected) {
+            // what the network search found says nothing more once there is a connection
+            Text(SyncMessages.CONNECTED, style = type.meta.copy(color = colors.success))
+        } else {
+            Text(
+                text = SyncMessages.statusLine(lastSyncedMs, now, sync == SyncUi.Running, result),
+                style = type.meta.copy(color = if (failed) colors.danger else colors.textSecondary),
+            )
+            Text(
+                text = lookupText(lookup),
+                style = type.meta.copy(color = if (lookup is Lookup.Found) colors.success else colors.textTertiary),
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
             OSButton(onClick = { onSyncNow(desktop) }, enabled = sync != SyncUi.Running) { Text("Sync now") }
             OSButton(onClick = { onUnpair(desktop) }, variant = OSButtonVariant.Ghost) { Text("Unpair") }

@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import com.os11.app.data.sync.NetworkEvents
+import com.os11.app.data.sync.UnmeteredNetwork
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -22,7 +23,15 @@ import javax.inject.Singleton
  */
 @Singleton
 class ConnectivityNetworkEvents @Inject constructor(@param:ApplicationContext private val context: Context) :
-    NetworkEvents {
+    NetworkEvents,
+    UnmeteredNetwork {
+    @Suppress("TooGenericExceptionCaught")
+    override fun isUp(): Boolean = try {
+        context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false
+    } catch (_: RuntimeException) {
+        false
+    }
+
     override fun unmeteredAvailable(): Flow<Unit> = callbackFlow {
         val manager = context.getSystemService(ConnectivityManager::class.java)
         val callback = object : ConnectivityManager.NetworkCallback() {

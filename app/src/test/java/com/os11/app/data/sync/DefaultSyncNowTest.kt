@@ -21,8 +21,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -264,6 +267,102 @@ class DefaultSyncNowTest {
         assertEquals(SyncResult.AlreadyRunning, second)
         assertTrue(first.await() is SyncResult.Synced)
         assertNull("done", sync.active.value)
+    }
+
+    @Test
+    fun `a connection that stays moves changes as they are made, both ways`() = real {
+        val desk = desk()
+        accept(desk)
+        val store = RecordingStore(desktop(), secret)
+        val sync = service(store, candidates(server.hostName to server.port))
+        val writes = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+        val inStep = Channel<SyncResult.Synced>(Channel.UNLIMITED)
+
+        val staying = async { sync.stayConnected("desk-1", writes) { inStep.send(it) } }
+
+        assertEquals(SyncResult.Synced(received = 2, sentUpTo = 1), inStep.receive())
+        assertEquals("desk-1", sync.connected.value)
+        assertNull("nothing is moving, so nothing is shown as running", sync.active.value)
+        assertTrue(store.connected > 0)
+        assertEquals(SyncResult.AlreadyRunning, sync.syncNow("desk-1"))
+
+        phoneStore.add("written on the phone later")
+        writes.emit(Unit)
+        assertEquals(SyncResult.Synced(received = 0, sentUpTo = 2), inStep.receive())
+        assertEquals("written on the phone later", deskStore.appliedTitles().last())
+
+        deskStore.add("written on the desk later")
+        desk.push()
+        assertEquals(1, inStep.receive().received)
+        assertEquals("written on the desk later", phoneStore.appliedTitles().last())
+
+        // past the time allowed for connecting: a connection that stays is not cut off by it
+        delay(4_000)
+        assertTrue(staying.isActive)
+
+        sync.interrupt()
+        assertEquals(SyncResult.Interrupted, staying.await())
+        assertNull(sync.connected.value)
+
+        accept()
+        assertTrue("the next sync can start at once", sync.syncNow("desk-1") is SyncResult.Synced)
+    }
+
+    @Test
+    fun `a connection that stays does not search the network when the saved address answers`() = real {
+        accept()
+        var searches = 0
+        val sync = service(RecordingStore(desktop(), secret), Located(emptyList()), locate = {
+            searches++
+            Located(emptyList())
+        })
+        val inStep = CompletableDeferred<Unit>()
+
+        val staying = async { sync.stayConnected("desk-1", emptyFlow()) { inStep.complete(Unit) } }
+        inStep.await()
+        sync.interrupt()
+        staying.await()
+
+        assertEquals(0, searches)
+    }
+
+    @Test
+    fun `with nothing at the saved address the search finds the computer and its address is remembered`() = real {
+        accept()
+        val dead = ServerSocket(0).use { it.localPort }
+        val store = RecordingStore(desktop(port = dead), secret)
+        val sync = service(store, candidates(server.hostName to server.port))
+        val inStep = CompletableDeferred<Unit>()
+
+        val staying = async { sync.stayConnected("desk-1", emptyFlow()) { inStep.complete(Unit) } }
+        inStep.await()
+        assertEquals(DesktopAddress(server.hostName, server.port), store.updatedTo)
+        sync.interrupt()
+        staying.await()
+    }
+
+    @Test
+    fun `a computer that is not there is not reached, and nothing stays open`() = real {
+        val dead = ServerSocket(0).use { it.localPort }
+        val sync = service(RecordingStore(desktop(port = dead), secret), Located(emptyList()))
+
+        val result = sync.stayConnected("desk-1", emptyFlow()) { error("never in step") }
+
+        assertEquals(SyncResult.NotReached(Kind.UNREACHABLE), result)
+        assertNull(sync.connected.value)
+        assertNull(sync.active.value)
+    }
+
+    @Test
+    fun `a sync for another computer ends the open connection first`() = real {
+        accept()
+        val sync = service(RecordingStore(desktop(), secret), Located(emptyList()))
+        val inStep = CompletableDeferred<Unit>()
+        val staying = async { sync.stayConnected("desk-1", emptyFlow()) { inStep.complete(Unit) } }
+        inStep.await()
+
+        assertEquals(SyncResult.NotPaired, sync.syncNow("desk-2"))
+        assertEquals(SyncResult.Interrupted, staying.await())
     }
 
     @Test

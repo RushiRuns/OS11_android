@@ -31,6 +31,22 @@ class ManualSyncTest {
     }
 
     @Test
+    fun `an open connection makes way before the person's sync runs`() = runTest {
+        val order = mutableListOf<String>()
+        val syncNow = SyncNow { id ->
+            order += "sync $id"
+            SyncResult.Synced(0, 0)
+        }
+        val live = FakeLiveConnection { order += "interrupt" }
+        val manual = AppScopeManualSync(syncNow, StandardTestDispatcher(testScheduler), live)
+
+        manual.start("desk-1")
+        testScheduler.runCurrent()
+
+        assertEquals(listOf("interrupt", "sync desk-1"), order)
+    }
+
+    @Test
     fun `a sync that blows up does not end the app or stop the next one`() = runTest {
         val ran = mutableListOf<String>()
         val syncNow = SyncNow { id ->

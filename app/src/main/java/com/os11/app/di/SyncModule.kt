@@ -1,12 +1,15 @@
 package com.os11.app.di
 
 import com.os11.app.data.sync.AppBlobPortProvider
+import com.os11.app.data.sync.AppOnScreen
 import com.os11.app.data.sync.AppScopeManualSync
 import com.os11.app.data.sync.AttachmentFiles
 import com.os11.app.data.sync.BlobPortProvider
 import com.os11.app.data.sync.DefaultQueueSnapshot
 import com.os11.app.data.sync.DefaultSyncNow
 import com.os11.app.data.sync.InMemoryResyncRequests
+import com.os11.app.data.sync.LiveConnection
+import com.os11.app.data.sync.LiveSessions
 import com.os11.app.data.sync.ManualSync
 import com.os11.app.data.sync.NetworkEvents
 import com.os11.app.data.sync.OutboxMaintenance
@@ -23,9 +26,11 @@ import com.os11.app.data.sync.RoomPeerStoreFactory
 import com.os11.app.data.sync.SnapshotMarks
 import com.os11.app.data.sync.StorageAttachmentFiles
 import com.os11.app.data.sync.SyncActivity
+import com.os11.app.data.sync.SyncArrivals
 import com.os11.app.data.sync.SyncNow
 import com.os11.app.data.sync.SyncScheduler
 import com.os11.app.data.sync.SyncStatusStore
+import com.os11.app.data.sync.UnmeteredNetwork
 import com.os11.app.data.sync.pairing.DefaultPairedDesktopStore
 import com.os11.app.data.sync.pairing.DesktopLocator
 import com.os11.app.data.sync.pairing.LanTransportFactory
@@ -39,6 +44,8 @@ import com.os11.app.data.sync.pairing.TransportFactory
 import com.os11.app.platform.network.ConnectivityNetworkEvents
 import com.os11.app.platform.network.DesktopDiscovery
 import com.os11.app.platform.network.NsdDesktopDiscovery
+import com.os11.app.platform.startup.AppScreenState
+import com.os11.app.platform.work.RefreshAfterSync
 import com.os11.app.platform.work.WorkManagerSyncScheduler
 import com.os11.domain.time.Clock
 import dagger.Binds
@@ -122,4 +129,24 @@ abstract class SyncBackgroundModule {
         fun provideSyncNow(sync: DefaultSyncNow, status: SyncStatusStore, clock: Clock): SyncNow =
             RecordingSyncNow(sync, status, clock)
     }
+}
+
+/** The connection that stays while the app is on screen (`LiveSync`). */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class LiveSyncModule {
+    @Binds
+    abstract fun bindLiveSessions(impl: DefaultSyncNow): LiveSessions
+
+    @Binds
+    abstract fun bindLiveConnection(impl: DefaultSyncNow): LiveConnection
+
+    @Binds
+    abstract fun bindAppOnScreen(impl: AppScreenState): AppOnScreen
+
+    @Binds
+    abstract fun bindUnmeteredNetwork(impl: ConnectivityNetworkEvents): UnmeteredNetwork
+
+    @Binds
+    abstract fun bindSyncArrivals(impl: RefreshAfterSync): SyncArrivals
 }

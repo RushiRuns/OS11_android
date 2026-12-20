@@ -5,6 +5,9 @@ import com.os11.domain.logic.sync.RelativeTime
 
 /** What the Sync screen says about one paired computer: one line, plain words, never a dialog (SYNC.md section 10). */
 object SyncMessages {
+    /** Shown instead of [statusLine] while the app is connected to the computer. */
+    const val CONNECTED = "Connected. Changes sync as you make them."
+
     /**
      * @param lastSyncedAtMs when the last successful session ended, or null if none ever did
      * @param syncing a sync is running right now

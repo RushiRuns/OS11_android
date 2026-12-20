@@ -2,6 +2,7 @@ package com.os11.app.platform.startup
 
 import android.content.Context
 import com.os11.app.BuildConfig
+import com.os11.app.data.sync.LiveSync
 import com.os11.app.data.sync.SyncTriggers
 import com.os11.app.di.IoDispatcher
 import com.os11.app.platform.shortcuts.AppShortcutManager
@@ -42,6 +43,9 @@ class DeferredStartupManager @Inject constructor(
     @Inject
     lateinit var syncTriggers: SyncTriggers
 
+    @Inject
+    lateinit var liveSync: LiveSync
+
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val hasRun = AtomicBoolean(false)
 
@@ -52,6 +56,10 @@ class DeferredStartupManager @Inject constructor(
 
         // Never finishes, so it has its own coroutine
         scope.launch { reminderService.watchRepeatTimes() }
+
+        // Connects to the paired computer while the app is on screen. Not behind the steps below: opening the app
+        // is when the computer's changes are waited for.
+        if (::liveSync.isInitialized) liveSync.start(scope)
 
         scope.launch {
             try {

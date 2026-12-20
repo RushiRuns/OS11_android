@@ -9,6 +9,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** A [LiveConnection] a test can set, counting how often it was interrupted. */
+class FakeLiveConnection(private val onInterrupt: () -> Unit = {}) : LiveConnection {
+    val current = MutableStateFlow<String?>(null)
+    override val connected: StateFlow<String?> = current.asStateFlow()
+
+    override suspend fun interrupt() {
+        current.value = null
+        onInterrupt()
+    }
+}
+
 /** A [SyncStatusStore] in memory. */
 class MemoryStatusStore : SyncStatusStore {
     private val state = MutableStateFlow<Map<String, SyncAttempt>>(emptyMap())

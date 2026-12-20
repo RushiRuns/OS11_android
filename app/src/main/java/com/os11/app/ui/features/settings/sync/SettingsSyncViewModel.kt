@@ -2,6 +2,7 @@ package com.os11.app.ui.features.settings.sync
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.os11.app.data.sync.LiveConnection
 import com.os11.app.data.sync.ManualSync
 import com.os11.app.data.sync.QueueSnapshot
 import com.os11.app.data.sync.ResyncRequests
@@ -47,6 +48,9 @@ sealed interface PairUiState {
 sealed interface SyncUi {
     data object Running : SyncUi
 
+    /** The app is connected to this computer: changes move as they are made. */
+    data object Connected : SyncUi
+
     data class Done(val attempt: SyncAttempt) : SyncUi
 }
 
@@ -73,6 +77,7 @@ class SettingsSyncViewModel @Inject constructor(
     private val snapshot: QueueSnapshot,
     private val resync: ResyncRequests = ResyncRequests.None,
     private val snapshotMarks: SnapshotMarks? = null,
+    private val live: LiveConnection = LiveConnection.None,
 ) : ViewModel() {
 
     val desktops: StateFlow<List<PairedDesktop>> =
@@ -141,15 +146,17 @@ class SettingsSyncViewModel @Inject constructor(
 
     /**
      * What each computer's line says: running if any sync with it is in progress (a press of Sync now or the
-     * background job), otherwise how the latest attempt ended. The attempts are kept on the phone, so a failure in the
-     * background is still here when the screen opens.
+     * background job), connected if the app holds an open connection to it, otherwise how the latest attempt ended.
+     * The attempts are kept on the phone, so a failure in the background is still here when the screen opens.
      */
-    val syncStates: StateFlow<Map<String, SyncUi>> = combine(activity.active, status.observe()) { active, attempts ->
-        buildMap<String, SyncUi> {
-            attempts.forEach { (id, attempt) -> put(id, SyncUi.Done(attempt)) }
-            if (active != null) put(active, SyncUi.Running)
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
+    val syncStates: StateFlow<Map<String, SyncUi>> =
+        combine(activity.active, live.connected, status.observe()) { active, connected, attempts ->
+            buildMap<String, SyncUi> {
+                attempts.forEach { (id, attempt) -> put(id, SyncUi.Done(attempt)) }
+                if (connected != null) put(connected, SyncUi.Connected)
+                if (active != null) put(active, SyncUi.Running)
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
 
     /**
      * Starts one sync with [desktop] now; the outcome is recorded where [syncStates] reads it. It runs in the app's
