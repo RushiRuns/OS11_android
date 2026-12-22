@@ -1,6 +1,7 @@
 package com.os11.app.ui.features.task
 
 import com.os11.app.service.task.TaskItem
+import com.os11.domain.logic.scheduling.Lateness
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -102,6 +103,7 @@ object TaskTreeFlattener {
             dueTime = task.dueTime,
             formattedDueDate = TaskDetailFormat.rowDueLabel(task.dueDate, task.dueTime, context.todayIso),
             isOverdue = isOverdue,
+            lateDays = if (task.isCompleted) 0 else Lateness.daysLate(task.dueDate, context.todayIso),
             projectName = task.projectId?.let { context.projectNames[it] },
             areaName = task.areaId?.let { context.areaNames[it] },
             subtaskProgress = progressString,

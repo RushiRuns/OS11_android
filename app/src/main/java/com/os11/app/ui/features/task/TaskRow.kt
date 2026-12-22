@@ -2,6 +2,7 @@ package com.os11.app.ui.features.task
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +60,9 @@ import com.os11.app.ui.components.osPriorityMark
 import com.os11.app.ui.components.osPriorityMarkColor
 import com.os11.app.ui.components.selectDescription
 import com.os11.app.ui.theme.OS11Theme
+import com.os11.domain.logic.scheduling.EstimateText
+import com.os11.domain.logic.scheduling.LateLevel
+import com.os11.domain.logic.scheduling.Lateness
 
 private const val MAX_TAGS_ON_ROW = 2
 private const val TITLE_MAX_LINES = 2
@@ -335,7 +339,7 @@ private fun TaskRowContent(
             // Second line: drawn ONLY when there is something to show
             if (task.hasSecondLine) {
                 Spacer(modifier = Modifier.height(spacing.s0_5))
-                TaskMetadataRow(task = task, showAreaColor = showAreaColor)
+                TaskMetadataRow(task = task, showAreaColor = showAreaColor, onWhenClick = onWhenClick)
             }
             if (!task.waitingOn.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -343,11 +347,11 @@ private fun TaskRowContent(
             }
         }
 
-        // 3. A star only on starred tasks; tapping it unstars (starring is in the actions sheet)
+        // 3. A pin (star) only on pinned tasks; tapping it unpins (pinning is in the actions sheet)
         if (task.isStarred && !isSelectionMode) {
             OSIconButton(
                 onClick = onStarClick,
-                contentDescription = "Unstar task",
+                contentDescription = "Unpin task",
                 modifier = Modifier.padding(end = spacing.s1),
             ) {
                 Icon(
@@ -381,18 +385,38 @@ private fun TaskRowContent(
 }
 
 @Composable
-private fun TaskMetadataRow(task: TaskUiModel, showAreaColor: Boolean) {
+private fun TaskMetadataRow(task: TaskUiModel, showAreaColor: Boolean, onWhenClick: (() -> Unit)?) {
     val colors = OS11Theme.colors
     val type = OS11Theme.type
     val containerLabel = task.projectName ?: task.areaName
     // On Planned the place gets its area colour as a small square instead of joining the dotted text.
     val areaSquare = if (showAreaColor && containerLabel != null) task.areaColorIndex else null
-    val line = metadataLine(task, includeContainer = areaSquare == null, containerLabel = containerLabel)
+    val dateLabel = dueLabel(task)
+    val line = metadataLine(
+        task,
+        hasDate = dateLabel != null,
+        includeContainer = areaSquare == null,
+        containerLabel = containerLabel,
+    )
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // The date opens the date picker when tapped; a late task says how late, louder the later it is
+        if (dateLabel != null) {
+            val dateModifier = if (onWhenClick != null) {
+                Modifier.clickable(role = Role.Button, onClickLabel = "Change date", onClick = onWhenClick)
+            } else {
+                Modifier
+            }
+            Text(
+                text = dateLabel.text,
+                style = type.label.copy(color = dateLabel.color, fontWeight = dateLabel.weight),
+                maxLines = 1,
+                modifier = dateModifier,
+            )
+        }
         // The text gives way first when the row is narrow
         if (line.isNotEmpty()) {
             Text(
@@ -410,22 +434,51 @@ private fun TaskMetadataRow(task: TaskUiModel, showAreaColor: Boolean) {
     }
 }
 
-/** "Yesterday · 2/5 · Work": the date (red when overdue), subtasks done, where the task lives, and the note flag. */
+/** The date part of the second line: its text and how it is drawn. */
+private class DueLabel(val text: String, val color: Color, val weight: FontWeight?)
+
+/**
+ * "Tomorrow", or "3d late" for a task past its day: quiet for one day, amber for two to four, red from five. The
+ * same ageing as on the desktop.
+ */
 @Composable
-private fun metadataLine(task: TaskUiModel, includeContainer: Boolean, containerLabel: String?): AnnotatedString {
+private fun dueLabel(task: TaskUiModel): DueLabel? {
     val colors = OS11Theme.colors
-    return buildAnnotatedString {
-        var first = true
-        fun part(text: String, color: Color = Color.Unspecified) {
-            if (!first) append(" \u00B7 ")
-            first = false
-            withStyle(SpanStyle(color = color)) { append(text) }
-        }
-        task.formattedDueDate?.let { part(it, if (task.isOverdue) colors.textOverdue else Color.Unspecified) }
-        task.subtaskProgress?.let { part(it) }
-        if (includeContainer) containerLabel?.let { part(it) }
-        if (task.hasNotes) part("Note attached")
+    val formatted = task.formattedDueDate ?: return null
+    val late = Lateness.label(task.lateDays)
+    return when (Lateness.level(task.lateDays)) {
+        LateLevel.NONE -> DueLabel(
+            text = formatted,
+            color = if (task.isOverdue) colors.textOverdue else colors.textSecondary,
+            weight = null,
+        )
+        LateLevel.ONE_DAY -> DueLabel(late ?: formatted, colors.textSecondary, null)
+        LateLevel.FEW_DAYS -> DueLabel(late ?: formatted, colors.warning, FontWeight.SemiBold)
+        LateLevel.LONG -> DueLabel(late ?: formatted, colors.textOverdue, FontWeight.SemiBold)
     }
+}
+
+/**
+ * "2/5 · Work · Note attached · 30m": subtasks done, where the task lives, the note flag and the estimate. When the
+ * date comes first it is drawn apart (it is tappable), so the line starts with the dot.
+ */
+@Composable
+private fun metadataLine(
+    task: TaskUiModel,
+    hasDate: Boolean,
+    includeContainer: Boolean,
+    containerLabel: String?,
+): AnnotatedString = buildAnnotatedString {
+    var first = !hasDate
+    fun part(text: String) {
+        append(if (first) "" else " \u00B7 ")
+        first = false
+        append(text)
+    }
+    task.subtaskProgress?.let { part(it) }
+    if (includeContainer) containerLabel?.let { part(it) }
+    if (task.hasNotes) part("Note attached")
+    task.estimatedMinutes?.takeIf { it > 0 }?.let { part(EstimateText.format(it)) }
 }
 
 /** A project or area name with a small square in its area's colour (Planned). */

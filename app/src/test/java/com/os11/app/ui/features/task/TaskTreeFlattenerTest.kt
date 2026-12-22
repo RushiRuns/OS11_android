@@ -94,4 +94,28 @@ class TaskTreeFlattenerTest {
         assertTrue(flattened[0].isOverdue)
         assertFalse(flattened[1].isOverdue)
     }
+
+    @Test
+    fun `flatten counts how many days late an open task is and none for a done one`() = runBlocking {
+        val open = TaskItem(
+            id = "open-1",
+            title = "Open late task",
+            workspaceId = "ws-1",
+            dueDate = "2026-10-05",
+            createdAt = "2026-10-01T10:00:00Z",
+            updatedAt = "2026-10-01T10:00:00Z",
+        )
+        val done = open.copy(id = "done-1", title = "Done late task", isCompleted = true)
+        val today = open.copy(id = "today-1", title = "Due today", dueDate = "2026-10-10")
+
+        val flattened = TaskTreeFlattener.flatten(
+            tasks = listOf(open, done, today),
+            todayIso = "2026-10-10",
+            dispatcher = Dispatchers.Unconfined,
+        )
+
+        assertEquals(5, flattened[0].lateDays)
+        assertEquals(0, flattened[1].lateDays)
+        assertEquals(0, flattened[2].lateDays)
+    }
 }

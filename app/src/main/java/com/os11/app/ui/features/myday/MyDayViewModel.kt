@@ -10,11 +10,13 @@ import com.os11.app.service.task.TaskService
 import com.os11.app.ui.features.task.TaskTreeFlattener
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.domain.id.DeterministicIds
+import com.os11.domain.logic.scheduling.EstimateText
 import com.os11.domain.result.onSuccess
 import com.os11.domain.time.Clock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +37,10 @@ data class MyDayUiState(
     val showRolloverSheet: Boolean = false,
     val isSuggestionsExpanded: Boolean = false,
     val isAgendaEnabled: Boolean = true,
+    /** The "Show estimates" switch of this screen. */
+    val showEstimates: Boolean = false,
+    /** Minutes the open tasks add up to; 0 when none has an estimate. */
+    val plannedMinutes: Int = 0,
     val isLoading: Boolean = false,
 )
 
@@ -93,7 +99,7 @@ class MyDayViewModel @Inject constructor(
         }
     }
 
-    val uiState: StateFlow<MyDayUiState> = combine(
+    private val baseState: Flow<MyDayUiState> = combine(
         taskDataFlow,
         _logicalToday,
         isSuggestionsExpandedState,
@@ -133,11 +139,25 @@ class MyDayViewModel @Inject constructor(
             isLoading = false,
         )
     }
+
+    val uiState: StateFlow<MyDayUiState> = combine(
+        baseState,
+        settingsService.observeMyDayShowEstimates(),
+    ) { state, showEstimates ->
+        state.copy(
+            showEstimates = showEstimates,
+            plannedMinutes = EstimateText.sum(state.tasks.filterNot { it.isCompleted }.map { it.estimatedMinutes }),
+        )
+    }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),
             initialValue = MyDayUiState(isLoading = true),
         )
+
+    fun setShowEstimates(enabled: Boolean) {
+        viewModelScope.launch { settingsService.setMyDayShowEstimates(enabled) }
+    }
 
     fun toggleSuggestionsExpanded() {
         isSuggestionsExpandedState.value = !isSuggestionsExpandedState.value

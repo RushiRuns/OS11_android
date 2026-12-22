@@ -25,6 +25,8 @@ data class TaskUiModel(
     val dueTime: String? = null,
     val formattedDueDate: String? = null,
     val isOverdue: Boolean = false,
+    /** Whole days past the due day (0 when not late, or done). */
+    val lateDays: Int = 0,
     val projectName: String? = null,
     val areaName: String? = null,
     val subtaskProgress: String? = null,
@@ -51,6 +53,7 @@ data class TaskUiModel(
             areaName != null ||
             subtaskProgress != null ||
             hasNotes ||
+            (estimatedMinutes ?: 0) > 0 ||
             tagDots.isNotEmpty()
 }
 

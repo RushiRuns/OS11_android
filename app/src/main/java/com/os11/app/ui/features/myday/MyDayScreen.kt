@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -39,6 +41,7 @@ import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.OSIcons
 import com.os11.app.ui.components.OSInlineAddRow
 import com.os11.app.ui.components.OSLargeTitle
+import com.os11.app.ui.components.OSMoreButton
 import com.os11.app.ui.components.OSScreenActions
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
@@ -50,6 +53,7 @@ import com.os11.app.ui.navigation.LocalNavigateToRoute
 import com.os11.app.ui.navigation.LocalOpenProfileMenu
 import com.os11.app.ui.navigation.OS11Route
 import com.os11.app.ui.theme.OS11Theme
+import com.os11.domain.logic.scheduling.EstimateText
 
 private const val SUGGESTIONS_SHOWN = 5
 private val ListBottomSpace = 96.dp
@@ -70,6 +74,7 @@ fun MyDayScreen(modifier: Modifier = Modifier, viewModel: MyDayViewModel = hiltV
 
     var quickAddText by rememberSaveable { mutableStateOf("") }
     var showCompleted by rememberSaveable { mutableStateOf(false) }
+    var menuExpanded by rememberSaveable { mutableStateOf(false) }
     val interactions = rememberTaskInteractions()
     val ticked = rememberTickedRows()
     val split = ticked.split(state.tasks)
@@ -92,7 +97,25 @@ fun MyDayScreen(modifier: Modifier = Modifier, viewModel: MyDayViewModel = hiltV
             .fillMaxSize()
             .background(colors.surfaceBase),
     ) {
-        OSScreenActions(onSearch = { navigate(OS11Route.Search) }, onProfile = openProfileMenu)
+        OSScreenActions(
+            onSearch = { navigate(OS11Route.Search) },
+            onProfile = openProfileMenu,
+            extra = {
+                // "Show estimates" lives here and nowhere else: the total is for planning the day
+                Box {
+                    OSMoreButton(description = "My Day options", onClick = { menuExpanded = true })
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text(if (state.showEstimates) "Hide estimates" else "Show estimates") },
+                            onClick = {
+                                menuExpanded = false
+                                viewModel.setShowEstimates(!state.showEstimates)
+                            },
+                        )
+                    }
+                }
+            },
+        )
         OSLargeTitle(title = "Today", subtitle = headerSubtitle(state))
 
         // While the first load is in flight show nothing, not the empty state.
@@ -161,12 +184,21 @@ private fun headerSubtitle(state: MyDayUiState): AnnotatedString? {
     val colors = OS11Theme.colors
     val date = state.logicalToday.takeIf { it.isNotEmpty() }?.let { MyDayFormat.dateLabel(it) }
     val left = MyDayFormat.leftLabel(state.totalCount, state.completedCount)
-    if (date == null && left == null) return null
+    val planned = if (state.showEstimates && state.plannedMinutes > 0) {
+        "${EstimateText.format(state.plannedMinutes)} planned"
+    } else {
+        null
+    }
+    if (date == null && left == null && planned == null) return null
     return buildAnnotatedString {
         date?.let { append(it) }
         if (date != null && left != null) append(" · ")
         left?.let {
             withStyle(SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.SemiBold)) { append(it) }
+        }
+        planned?.let {
+            if (date != null || left != null) append(" · ")
+            append(it)
         }
     }
 }

@@ -11,6 +11,7 @@ import com.os11.app.service.note.NoteSanitizer
 import com.os11.app.service.undo.UndoManager
 import com.os11.app.service.undo.UndoToken
 import com.os11.domain.id.IdGenerator
+import com.os11.domain.logic.scheduling.EstimateText
 import com.os11.domain.logic.validation.TaskValidation
 import com.os11.domain.logic.validation.TaskValidationInput
 import com.os11.domain.result.AppError
@@ -509,6 +510,25 @@ class TaskService @Inject constructor(
 
             val updated = existing.copy(
                 isStarred = starred,
+                updatedAt = clock.nowIso(),
+            )
+            val saved = taskRepository.saveTask(updated)
+            AppResult.ok(saved)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppResult.err(AppError.Unexpected(e))
+        }
+    }
+
+    /** Sets how long a task should take, in minutes (1 to 24 hours); null, or a value out of range, takes it away. */
+    suspend fun setEstimate(id: String, minutes: Int?): AppResult<TaskEntity> = withContext(ioDispatcher) {
+        try {
+            val existing = taskRepository.getById(id)
+                ?: return@withContext AppResult.err(AppError.NotFound)
+
+            val updated = existing.copy(
+                estimatedMinutes = minutes?.takeIf { it in 1..EstimateText.MAX_MINUTES },
                 updatedAt = clock.nowIso(),
             )
             val saved = taskRepository.saveTask(updated)

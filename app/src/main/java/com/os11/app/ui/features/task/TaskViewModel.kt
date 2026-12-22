@@ -191,6 +191,13 @@ class TaskViewModel @Inject constructor(
         }
     }
 
+    /** Sets how long a task should take, in minutes; null takes the estimate away. */
+    fun updateEstimate(taskId: String, minutes: Int?) {
+        viewModelScope.launch {
+            taskService.setEstimate(taskId, minutes)
+        }
+    }
+
     fun openDetail(taskId: String) {
         viewModelScope.launch {
             val item = taskService.getTaskItemById(taskId)
@@ -607,13 +614,17 @@ class TaskViewModel @Inject constructor(
         TaskFilterOption.HasDueDateOnly -> tasks.filter { !it.dueDate.isNullOrBlank() }
     }
 
-    private fun sortTasks(tasks: List<TaskItem>, sort: TaskSortOption): List<TaskItem> = when (sort) {
-        TaskSortOption.Manual -> tasks.sortedBy { it.sortOrder }
-        TaskSortOption.DueDate -> tasks.sortedWith(
-            compareBy<TaskItem> { it.dueDate == null }.thenBy { it.dueDate },
-        )
-        TaskSortOption.Priority -> tasks.sortedByDescending { it.priority }
-        TaskSortOption.Title -> tasks.sortedBy { it.title.lowercase() }
-        TaskSortOption.CreatedAt -> tasks.sortedByDescending { it.createdAt }
+    private fun sortTasks(tasks: List<TaskItem>, sort: TaskSortOption): List<TaskItem> {
+        val sorted = when (sort) {
+            TaskSortOption.Manual -> tasks.sortedBy { it.sortOrder }
+            TaskSortOption.DueDate -> tasks.sortedWith(
+                compareBy<TaskItem> { it.dueDate == null }.thenBy { it.dueDate },
+            )
+            TaskSortOption.Priority -> tasks.sortedByDescending { it.priority }
+            TaskSortOption.Title -> tasks.sortedBy { it.title.lowercase() }
+            TaskSortOption.CreatedAt -> tasks.sortedByDescending { it.createdAt }
+        }
+        // A pinned (starred) task always comes first; the sort is stable, so each side keeps its order
+        return sorted.sortedByDescending { it.isStarred }
     }
 }

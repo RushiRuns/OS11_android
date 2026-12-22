@@ -39,6 +39,9 @@ class TaskInteractions internal constructor(internal val viewModel: TaskViewMode
     internal var datePickerTaskId by mutableStateOf<String?>(null)
         private set
 
+    /** The task whose estimate sheet is open. */
+    internal var estimateTask by mutableStateOf<TaskUiModel?>(null)
+
     fun openDetail(taskId: String) = viewModel.openDetail(taskId)
 
     fun openActions(task: TaskUiModel) = viewModel.openActions(task)
@@ -96,6 +99,7 @@ data class TaskInteractionState(
     val actionsTask: TaskUiModel? = null,
     val datePickerTaskId: String? = null,
     val waitingTask: TaskUiModel? = null,
+    val estimateTask: TaskUiModel? = null,
     val moveTaskIds: List<String> = emptyList(),
     val moveTargets: ImmutableList<MoveTarget> = persistentListOf(MoveTarget.Inbox),
     val keyResultOptions: ImmutableList<KeyResultOption> = persistentListOf(),
@@ -148,9 +152,14 @@ interface TaskInteractionCallbacks {
     fun onMove(task: TaskUiModel) = Unit
     fun onToggleMyDay(task: TaskUiModel) = Unit
     fun onWaiting(task: TaskUiModel) = Unit
+    fun onSetEstimate(task: TaskUiModel) = Unit
     fun onSetBucket(taskId: String, bucket: String) = Unit
     fun onStartPomodoro(task: TaskUiModel) = Unit
     fun onStartFocusMode(task: TaskUiModel) = Unit
+
+    // Estimate picker
+    fun onEstimateConfirm(taskId: String, minutes: Int?) = Unit
+    fun onEstimateDismiss() = Unit
 
     // Waiting for picker
     fun onWaitingConfirm(taskId: String, waitingOn: String, followUpInDays: Int?) = Unit
@@ -218,6 +227,7 @@ fun TaskInteractionHost(
             actionsTask = actionsTask,
             datePickerTaskId = interactions.datePickerTaskId,
             waitingTask = interactions.waitingTask,
+            estimateTask = interactions.estimateTask,
             moveTaskIds = interactions.moveTaskIds,
             moveTargets = moveTargets,
             keyResultOptions = keyResultChoices.options.toImmutableList(),
@@ -305,6 +315,7 @@ fun TaskInteractionContent(state: TaskInteractionState, callbacks: TaskInteracti
             onMove = { callbacks.onMove(task) },
             onToggleMyDay = { callbacks.onToggleMyDay(task) },
             onWaiting = { callbacks.onWaiting(task) },
+            onSetEstimate = { callbacks.onSetEstimate(task) },
             onSetBucket = { bucket -> callbacks.onSetBucket(task.id, bucket) },
             onStartPomodoro = if (task.isCompleted) null else ({ callbacks.onStartPomodoro(task) }),
             onStartFocusMode = if (task.isCompleted) null else ({ callbacks.onStartFocusMode(task) }),
@@ -316,6 +327,15 @@ fun TaskInteractionContent(state: TaskInteractionState, callbacks: TaskInteracti
             taskTitle = task.title,
             onConfirm = { name, days -> callbacks.onWaitingConfirm(task.id, name, days) },
             onDismissRequest = callbacks::onWaitingDismiss,
+        )
+    }
+
+    state.estimateTask?.let { task ->
+        EstimateSheet(
+            taskTitle = task.title,
+            currentMinutes = task.estimatedMinutes,
+            onConfirm = { minutes -> callbacks.onEstimateConfirm(task.id, minutes) },
+            onDismissRequest = callbacks::onEstimateDismiss,
         )
     }
 
@@ -438,6 +458,20 @@ private class ViewModelCallbacks(
             viewModel.closeActions()
             interactions.openWaitingPicker(task)
         }
+    }
+
+    override fun onSetEstimate(task: TaskUiModel) {
+        viewModel.closeActions()
+        interactions.estimateTask = task
+    }
+
+    override fun onEstimateConfirm(taskId: String, minutes: Int?) {
+        viewModel.updateEstimate(taskId, minutes)
+        interactions.estimateTask = null
+    }
+
+    override fun onEstimateDismiss() {
+        interactions.estimateTask = null
     }
 
     override fun onWaitingConfirm(taskId: String, waitingOn: String, followUpInDays: Int?) {

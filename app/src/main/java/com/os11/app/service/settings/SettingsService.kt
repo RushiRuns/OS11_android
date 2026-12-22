@@ -126,6 +126,14 @@ class SettingsService @Inject constructor(
     suspend fun setShowDueTodayInMyDay(enabled: Boolean): AppResult<Unit> =
         setSetting("show_due_today_in_my_day", enabled.toString())
 
+    /** Whether My Day shows what its open tasks add up to. This phone only, like the same switch on the computer. */
+    fun observeMyDayShowEstimates(): Flow<Boolean> = observeSetting("my_day_show_estimates").map { raw ->
+        raw?.replace("\"", "")?.trim()?.toBooleanStrictOrNull() ?: false
+    }
+
+    suspend fun setMyDayShowEstimates(enabled: Boolean): AppResult<Unit> =
+        setSetting("my_day_show_estimates", enabled.toString())
+
     suspend fun setAutoBackupEnabled(enabled: Boolean): AppResult<Unit> =
         setSetting("auto_backup_enabled", enabled.toString())
 

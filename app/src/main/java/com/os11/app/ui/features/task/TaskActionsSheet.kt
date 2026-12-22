@@ -34,8 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.os11.app.ui.components.OSIcons
 import com.os11.app.ui.components.OSSheet
 import com.os11.app.ui.theme.OS11Theme
+import com.os11.domain.logic.scheduling.EstimateText
 
 /**
  * Task row long-press actions bottom sheet with full action set.
@@ -61,6 +63,7 @@ fun TaskActionsSheet(
     onMove: (() -> Unit)? = null,
     onToggleMyDay: (() -> Unit)? = null,
     onWaiting: (() -> Unit)? = null,
+    onSetEstimate: (() -> Unit)? = null,
     onSetBucket: ((bucket: String) -> Unit)? = null,
     onStartPomodoro: (() -> Unit)? = null,
     onStartFocusMode: (() -> Unit)? = null,
@@ -108,7 +111,7 @@ fun TaskActionsSheet(
 
             ActionItem(
                 icon = if (task.isStarred) Icons.Filled.Star else Icons.Outlined.Star,
-                title = if (task.isStarred) "Unstar" else "Star",
+                title = if (task.isStarred) "Unpin from the top" else "Pin to the top",
                 onClick = {
                     onDismissRequest()
                     onToggleStarred()
@@ -132,6 +135,18 @@ fun TaskActionsSheet(
                     onChangeDate()
                 },
             )
+
+            if (onSetEstimate != null) {
+                ActionItem(
+                    icon = OSIcons.Clock,
+                    title = task.estimatedMinutes?.takeIf { it > 0 }
+                        ?.let { "Estimate: ${EstimateText.format(it)}" } ?: "Set estimate",
+                    onClick = {
+                        onDismissRequest()
+                        onSetEstimate()
+                    },
+                )
+            }
 
             if (onMove != null) {
                 ActionItem(

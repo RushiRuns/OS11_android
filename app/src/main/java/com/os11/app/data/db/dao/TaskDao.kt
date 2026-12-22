@@ -65,7 +65,7 @@ internal interface TaskDao {
                is_trashed as isTrashed, created_at as createdAt, updated_at as updatedAt
         FROM tasks
         WHERE is_trashed = 0
-        ORDER BY sort_order ASC, id ASC
+        ORDER BY is_starred DESC, sort_order ASC, id ASC
         """,
     )
     fun observeAllSlim(): Flow<List<SlimTask>>
@@ -84,7 +84,7 @@ internal interface TaskDao {
         FROM tasks
         WHERE area_id IS NULL AND project_id IS NULL AND parent_task_id IS NULL
           AND due_date IS NULL AND is_trashed = 0 AND is_completed = 0
-        ORDER BY sort_order ASC, id ASC
+        ORDER BY is_starred DESC, sort_order ASC, id ASC
         """,
     )
     fun observeInboxSlim(): Flow<List<SlimTask>>
@@ -102,7 +102,7 @@ internal interface TaskDao {
                is_trashed as isTrashed, created_at as createdAt, updated_at as updatedAt
         FROM tasks
         WHERE project_id = :projectId AND is_trashed = 0
-        ORDER BY sort_order ASC, id ASC
+        ORDER BY is_starred DESC, sort_order ASC, id ASC
         """,
     )
     fun observeByProjectSlim(projectId: String): Flow<List<SlimTask>>
@@ -120,7 +120,7 @@ internal interface TaskDao {
                is_trashed as isTrashed, created_at as createdAt, updated_at as updatedAt
         FROM tasks
         WHERE area_id = :areaId AND project_id IS NULL AND is_trashed = 0
-        ORDER BY sort_order ASC, id ASC
+        ORDER BY is_starred DESC, sort_order ASC, id ASC
         """,
     )
     fun observeByAreaSlim(areaId: String): Flow<List<SlimTask>>
@@ -161,7 +161,7 @@ internal interface TaskDao {
               OR NOT EXISTS (SELECT 1 FROM settings
                              WHERE `key` = 'show_due_today_in_my_day' AND REPLACE(value, '"', '') = 'false')
             )))
-        ORDER BY sort_order ASC, id ASC
+        ORDER BY is_starred DESC, sort_order ASC, id ASC
         """,
     )
     fun observeMyDaySlim(date: String): Flow<List<SlimTask>>
@@ -197,7 +197,7 @@ internal interface TaskDao {
                is_trashed as isTrashed, created_at as createdAt, updated_at as updatedAt
         FROM tasks
         WHERE is_trashed = 0 AND due_date IS NOT NULL
-        ORDER BY due_date ASC, due_time ASC, sort_order ASC, id ASC
+        ORDER BY due_date ASC, is_starred DESC, due_time ASC, sort_order ASC, id ASC
         """,
     )
     fun observePlannedSlim(): Flow<List<SlimTask>>
@@ -297,7 +297,7 @@ internal interface TaskDao {
         FROM tasks t
         JOIN task_tags tt ON tt.task_id = t.id
         WHERE tt.tag_id = :tagId AND t.is_trashed = 0
-        ORDER BY t.sort_order ASC, t.id ASC
+        ORDER BY t.is_starred DESC, t.sort_order ASC, t.id ASC
         """,
     )
     fun observeTasksByTagSlim(tagId: String): Flow<List<SlimTask>>
@@ -330,7 +330,7 @@ internal interface TaskDao {
                is_trashed as isTrashed, created_at as createdAt, updated_at as updatedAt
         FROM tasks
         WHERE bucket = :bucket AND is_trashed = 0 AND is_completed = 0
-        ORDER BY sort_order ASC, id ASC
+        ORDER BY is_starred DESC, sort_order ASC, id ASC
         """,
     )
     fun observeBucketSlim(bucket: String): Flow<List<SlimTask>>
@@ -348,7 +348,7 @@ internal interface TaskDao {
                is_trashed as isTrashed, created_at as createdAt, updated_at as updatedAt
         FROM tasks
         WHERE waiting_since IS NOT NULL AND is_trashed = 0 AND is_completed = 0
-        ORDER BY follow_up_date ASC, waiting_since ASC, id ASC
+        ORDER BY is_starred DESC, follow_up_date ASC, waiting_since ASC, id ASC
         """,
     )
     fun observeWaitingSlim(): Flow<List<SlimTask>>
