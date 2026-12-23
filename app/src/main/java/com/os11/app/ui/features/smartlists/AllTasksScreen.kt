@@ -28,9 +28,11 @@ import com.os11.app.ui.components.OSListHeader
 import com.os11.app.ui.components.countText
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
+import com.os11.app.ui.features.task.TaskSelectionBar
 import com.os11.app.ui.features.task.TaskTreeFlattener
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.features.task.rememberTaskInteractions
+import com.os11.app.ui.features.task.rememberTaskSelection
 import com.os11.app.ui.features.task.rememberTickedRows
 import com.os11.app.ui.theme.OS11Theme
 import com.os11.domain.id.DeterministicIds
@@ -107,6 +109,7 @@ fun AllTasksScreen(
 
     var quickAddText by remember { mutableStateOf("") }
     val interactions = rememberTaskInteractions()
+    val selection = rememberTaskSelection(interactions)
     val ticked = rememberTickedRows()
     val shown = ticked.apply(tasks)
 
@@ -143,7 +146,7 @@ fun AllTasksScreen(
                 )
             }
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(modifier = Modifier.weight(1f)) {
                 items(items = shown, key = { it.id }, contentType = { "task_row" }) { task ->
                     TaskRow(
                         task = task,
@@ -152,13 +155,17 @@ fun AllTasksScreen(
                             viewModel.setCompleted(task.id, it)
                         },
                         onClick = { interactions.openDetail(task.id) },
-                        onLongClick = { interactions.openActions(task) },
+                        onLongClick = { selection.onLongPress(task.id) },
+                        isSelectionMode = selection.isActive,
+                        isSelected = selection.isSelected(task.id),
+                        onSelectionChange = { selection.toggle(task.id) },
                         onStarClick = { viewModel.toggleStar(task.id) },
                         onWhenClick = { interactions.openDatePicker(task.id) },
                     )
                 }
             }
         }
+        TaskSelectionBar(selection = selection, interactions = interactions, visibleTasks = tasks)
     }
 
     TaskInteractionHost(interactions = interactions, visibleTasks = tasks)

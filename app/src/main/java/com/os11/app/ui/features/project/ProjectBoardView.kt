@@ -45,6 +45,7 @@ import com.os11.app.ui.components.OSIconButton
 import com.os11.app.ui.components.OSPriority
 import com.os11.app.ui.components.OSPriorityBar
 import com.os11.app.ui.components.doneDescription
+import com.os11.app.ui.features.task.TaskSelection
 import com.os11.app.ui.features.task.TaskSplit
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.features.task.rememberTickedRows
@@ -64,7 +65,7 @@ fun ProjectBoardView(
     tasks: List<TaskUiModel>,
     onCompletedChange: (taskId: String, isCompleted: Boolean) -> Unit,
     onTaskClick: (TaskUiModel) -> Unit,
-    onTaskLongClick: (TaskUiModel) -> Unit,
+    selection: TaskSelection,
     onMoveTaskToSection: (taskId: String, targetSectionId: String?) -> Unit,
     onAddTaskToSection: (sectionId: String?) -> Unit,
     modifier: Modifier = Modifier,
@@ -154,7 +155,7 @@ fun ProjectBoardView(
                     onCompletedChange(id, completed)
                 },
                 onTaskClick = onTaskClick,
-                onTaskLongClick = onTaskLongClick,
+                selection = selection,
                 onMoveTaskToSection = onMoveTaskToSection,
                 onAddTask = { onAddTaskToSection(col.id) },
                 modifier = Modifier.fillMaxSize(),
@@ -171,7 +172,7 @@ private fun BoardColumnContent(
     allColumns: List<BoardColumn>,
     onCompletedChange: (taskId: String, isCompleted: Boolean) -> Unit,
     onTaskClick: (TaskUiModel) -> Unit,
-    onTaskLongClick: (TaskUiModel) -> Unit,
+    selection: TaskSelection,
     onMoveTaskToSection: (taskId: String, targetSectionId: String?) -> Unit,
     onAddTask: () -> Unit,
     modifier: Modifier = Modifier,
@@ -250,8 +251,9 @@ private fun BoardColumnContent(
                         // A finished task stays in Done, so it has no column to move to.
                         allColumns = if (column.isDone) emptyList() else allColumns.filterNot { it.isDone },
                         onCompletedChange = { onCompletedChange(task.id, it) },
-                        onClick = { onTaskClick(task) },
-                        onLongClick = { onTaskLongClick(task) },
+                        isSelected = selection.isSelected(task.id),
+                        onClick = { if (selection.isActive) selection.toggle(task.id) else onTaskClick(task) },
+                        onLongClick = { selection.onLongPress(task.id) },
                         onMove = { targetId -> onMoveTaskToSection(task.id, targetId) },
                     )
                 }
@@ -267,6 +269,7 @@ private fun BoardTaskCard(
     task: TaskUiModel,
     currentColumnId: String?,
     allColumns: List<BoardColumn>,
+    isSelected: Boolean,
     onCompletedChange: (Boolean) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -282,7 +285,7 @@ private fun BoardTaskCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(OS11Theme.radius.md))
-            .background(colors.surfaceRaised)
+            .background(if (isSelected) colors.surfaceSelected else colors.surfaceRaised)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(spacing.s2),
         verticalAlignment = Alignment.CenterVertically,

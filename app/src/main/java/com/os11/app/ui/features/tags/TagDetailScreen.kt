@@ -30,9 +30,11 @@ import com.os11.app.ui.components.OSTagDotVariant
 import com.os11.app.ui.components.OSTagShape
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
+import com.os11.app.ui.features.task.TaskSelectionBar
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.features.task.completedSection
 import com.os11.app.ui.features.task.rememberTaskInteractions
+import com.os11.app.ui.features.task.rememberTaskSelection
 import com.os11.app.ui.features.task.rememberTickedRows
 import com.os11.app.ui.theme.OS11Theme
 
@@ -50,6 +52,7 @@ fun TagDetailScreen(
 
     var quickAddText by remember { mutableStateOf("") }
     val interactions = rememberTaskInteractions()
+    val selection = rememberTaskSelection(interactions)
 
     val currentTag = state.tag
     val tagColor = colors.tags.fromNameOrHex(currentTag?.color)
@@ -70,7 +73,10 @@ fun TagDetailScreen(
                 viewModel.setTaskCompleted(task.id, isChecked)
             },
             onClick = { interactions.openDetail(task.id) },
-            onLongClick = { interactions.openActions(task) },
+            onLongClick = { selection.onLongPress(task.id) },
+            isSelectionMode = selection.isActive,
+            isSelected = selection.isSelected(task.id),
+            onSelectionChange = { selection.toggle(task.id) },
             onStarClick = { interactions.toggleStarred(task) },
             onWhenClick = { interactions.openDatePicker(task.id) },
         )
@@ -128,6 +134,7 @@ fun TagDetailScreen(
                 completedSection(split.done, showCompleted, { showCompleted = !showCompleted }, row)
             }
         }
+        TaskSelectionBar(selection = selection, interactions = interactions, visibleTasks = state.tasks)
     }
 
     TaskInteractionHost(interactions = interactions, visibleTasks = state.tasks)

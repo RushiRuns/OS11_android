@@ -257,4 +257,95 @@ class TaskSchedulingServiceTest {
         assertTrue(!spawnedNext.isCompleted)
         assertNull(spawnedNext.completedAt)
     }
+
+    @Test
+    fun `bulkSchedule gives every task the day, takes them out of their bucket and undoes all together`() = runTest {
+        val inBucket = sampleTask(id = "t1", bucket = "anytime")
+        val dated = sampleTask(id = "t2", dueDate = "2026-10-12")
+        coEvery { taskRepository.getById("t1") } returns inBucket
+        coEvery { taskRepository.getById("t2") } returns dated
+        val saved = mutableListOf<TaskEntity>()
+        coEvery { taskRepository.saveTask(capture(saved)) } answers { firstArg() }
+
+        val result = schedulingService.bulkSchedule(listOf("t1", "t2"), dueDate = "2026-10-20")
+        assertTrue(result.isOk)
+
+        assertEquals(listOf("t1", "t2"), saved.map { it.id })
+        assertTrue(saved.all { it.dueDate == "2026-10-20" && it.bucket == null && it.allDay })
+        coVerify(exactly = 1) { reminderService.reconcileAlarms() }
+        assertEquals(1, undoManager.count())
+
+        saved.clear()
+        assertTrue(undoManager.undoLatest().isOk)
+
+        val back = saved.associateBy { it.id }
+        assertEquals("anytime", back.getValue("t1").bucket)
+        assertNull(back.getValue("t1").dueDate)
+        assertEquals("2026-10-12", back.getValue("t2").dueDate)
+        assertNull(back.getValue("t2").bucket)
+    }
+
+    @Test
+    fun `bulkSchedule with no date clears the date, bucket and repeat of every task`() = runTest {
+        val repeating = sampleTask(id = "t1", dueDate = "2026-10-12", recurrenceRule = "FREQ=DAILY")
+        val parked = sampleTask(id = "t2", bucket = "someday")
+        coEvery { taskRepository.getById("t1") } returns repeating
+        coEvery { taskRepository.getById("t2") } returns parked
+        val saved = mutableListOf<TaskEntity>()
+        coEvery { taskRepository.saveTask(capture(saved)) } answers { firstArg() }
+
+        assertTrue(schedulingService.bulkSchedule(listOf("t1", "t2"), dueDate = null).isOk)
+
+        assertEquals(2, saved.size)
+        assertTrue(saved.all { it.dueDate == null && it.bucket == null && it.recurrenceRule == null && it.allDay })
+    }
+
+    @Test
+    fun `bulkSchedule to Someday moves every task there and takes their dates away`() = runTest {
+        coEvery { taskRepository.getById("t1") } returns sampleTask(id = "t1", dueDate = "2026-10-12")
+        coEvery { taskRepository.getById("t2") } returns sampleTask(id = "t2", bucket = "anytime")
+        val saved = mutableListOf<TaskEntity>()
+        coEvery { taskRepository.saveTask(capture(saved)) } answers { firstArg() }
+
+        assertTrue(schedulingService.bulkSchedule(listOf("t1", "t2"), dueDate = null, bucket = "someday").isOk)
+
+        assertTrue(saved.all { it.bucket == "someday" && it.dueDate == null })
+    }
+
+    @Test
+    fun `bulkSchedule keeps the time of a repeating task when only the day changes`() = runTest {
+        val repeating = sampleTask(id = "t1", dueDate = "2026-10-12", recurrenceRule = "FREQ=DAILY")
+            .copy(allDay = false, dueTime = "09:30")
+        coEvery { taskRepository.getById("t1") } returns repeating
+        val slot = slot<TaskEntity>()
+        coEvery { taskRepository.saveTask(capture(slot)) } answers { slot.captured }
+
+        assertTrue(schedulingService.bulkSchedule(listOf("t1"), dueDate = "2026-10-20").isOk)
+
+        assertEquals("2026-10-20", slot.captured.dueDate)
+        assertEquals("09:30", slot.captured.dueTime)
+        assertEquals(false, slot.captured.allDay)
+    }
+
+    @Test
+    fun `bulkSchedule skips a task that is gone and still changes the others`() = runTest {
+        coEvery { taskRepository.getById("gone") } returns null
+        coEvery { taskRepository.getById("t2") } returns sampleTask(id = "t2")
+        val saved = mutableListOf<TaskEntity>()
+        coEvery { taskRepository.saveTask(capture(saved)) } answers { firstArg() }
+
+        assertTrue(schedulingService.bulkSchedule(listOf("gone", "t2"), dueDate = "2026-10-20").isOk)
+
+        assertEquals(listOf("t2"), saved.map { it.id })
+    }
+
+    @Test
+    fun `bulkSchedule saves nothing for an unknown bucket or no tasks`() = runTest {
+        coEvery { taskRepository.getById("t1") } returns sampleTask(id = "t1")
+
+        assertTrue(schedulingService.bulkSchedule(listOf("t1"), dueDate = null, bucket = "never").isErr)
+        assertTrue(schedulingService.bulkSchedule(emptyList(), dueDate = "2026-10-20").isErr)
+
+        coVerify(exactly = 0) { taskRepository.saveTask(any()) }
+    }
 }

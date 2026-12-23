@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,25 +28,20 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.os11.app.service.tag.TagItem
-import com.os11.app.ui.components.OSDatePickerSheet
 import com.os11.app.ui.components.OSIcons
 import com.os11.app.ui.components.OSInlineAddRow
 import com.os11.app.ui.components.OSLargeTitle
-import com.os11.app.ui.components.OSPriority
-import com.os11.app.ui.components.OSPriorityPickerSheet
 import com.os11.app.ui.components.OSScreenActions
-import com.os11.app.ui.components.TagPickerSheet
 import com.os11.app.ui.features.task.ReorderableTaskList
-import com.os11.app.ui.features.task.TaskBulkActionBar
 import com.os11.app.ui.features.task.TaskFilterOption
 import com.os11.app.ui.features.task.TaskInteractionHost
+import com.os11.app.ui.features.task.TaskSelectionBar
 import com.os11.app.ui.features.task.TaskSortFilterSheet
 import com.os11.app.ui.features.task.TaskSortOption
 import com.os11.app.ui.features.task.TaskViewModel
 import com.os11.app.ui.features.task.rememberTaskInteractions
+import com.os11.app.ui.features.task.rememberTaskSelection
 import com.os11.app.ui.features.task.rememberTickedRows
-import com.os11.app.ui.navigation.LocalAddButtonHidden
 import com.os11.app.ui.navigation.LocalNavigateToRoute
 import com.os11.app.ui.navigation.LocalOpenProfileMenu
 import com.os11.app.ui.navigation.OS11Route
@@ -57,7 +51,7 @@ import java.time.Instant
 
 private val ListBottomSpace = 96.dp
 
-private enum class InboxSheet { None, SortFilter, BulkDate, BulkPriority, BulkTag }
+private enum class InboxSheet { None, SortFilter }
 
 /**
  * Inbox, as drawn on the "Inbox with OS11 character" board (ADR-A16, D5): search and the profile, the large "Inbox"
@@ -78,10 +72,9 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
     val isInboxLoading by viewModel.isInboxLoading.collectAsStateWithLifecycle()
     val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
     val filterOption by viewModel.filterOption.collectAsStateWithLifecycle()
-    val allTags by viewModel.allTags.collectAsStateWithLifecycle()
-    val isSelectionMode by viewModel.isSelectionMode.collectAsStateWithLifecycle()
-    val selectedTaskIds by viewModel.selectedTaskIds.collectAsStateWithLifecycle()
     val interactions = rememberTaskInteractions(viewModel)
+    val selection = rememberTaskSelection(interactions)
+    val isSelectionMode = selection.isActive
 
     var openSheet by remember { mutableStateOf(InboxSheet.None) }
     var newTaskText by remember { mutableStateOf("") }
@@ -99,13 +92,6 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
     }
     val toSortCount = tasks.count { it.bucket == null && !it.isCompleted }
     val now = remember { Instant.now() }
-
-    // The bulk bar uses the corner the add button sits in, so the button steps aside while selecting.
-    val addButtonHidden = LocalAddButtonHidden.current
-    DisposableEffect(isSelectionMode) {
-        addButtonHidden.value = isSelectionMode
-        onDispose { addButtonHidden.value = false }
-    }
 
     Box(
         modifier = modifier
@@ -136,15 +122,15 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
                     viewModel.toggleCompleted(task.id, completed)
                 },
                 onClick = { task ->
-                    if (isSelectionMode) viewModel.toggleSelect(task.id) else interactions.openDetail(task.id)
+                    if (isSelectionMode) selection.toggle(task.id) else interactions.openDetail(task.id)
                 },
-                onLongClick = { task -> interactions.openActions(task) },
+                onLongClick = { task -> selection.onLongPress(task.id) },
                 onStarClick = { task -> viewModel.toggleStarred(task.id, task.isStarred) },
                 onWhenClick = { task -> interactions.openDatePicker(task.id) },
                 onReorderDrop = { _, _, task, newOrder -> viewModel.reorderTask(task.id, newOrder) },
                 isSelectionMode = isSelectionMode,
-                selectedTaskIds = selectedTaskIds,
-                onSelectionChange = { task, _ -> viewModel.toggleSelect(task.id) },
+                selectedTaskIds = selection.selectedIds,
+                onSelectionChange = { task, _ -> selection.toggle(task.id) },
                 isLoading = isInboxLoading,
                 emptyTitle = "Inbox Zero",
                 emptyDescription = "Capture everything on your mind. Move items to projects when ready.",
@@ -166,7 +152,7 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
                                 viewModel.toggleCompleted(top.id, it)
                             },
                             onOpen = { interactions.openDetail(top.id) },
-                            onLongClick = { interactions.openActions(top) },
+                            onLongClick = { selection.onLongPress(top.id) },
                         )
                     }
                 },
@@ -193,21 +179,12 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
             )
         }
 
-        if (isSelectionMode) {
-            TaskBulkActionBar(
-                selectedCount = selectedTaskIds.size,
-                totalCount = tasks.size,
-                onSelectAllToggle = { viewModel.toggleSelectAll(tasks.map { it.id }) },
-                onComplete = { viewModel.bulkComplete(true) },
-                onSetDate = { openSheet = InboxSheet.BulkDate },
-                onMove = { interactions.openMovePicker(selectedTaskIds.toList()) },
-                onTag = { openSheet = InboxSheet.BulkTag },
-                onPriority = { openSheet = InboxSheet.BulkPriority },
-                onTrash = { viewModel.bulkTrash() },
-                onClose = { viewModel.clearSelection() },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
+        TaskSelectionBar(
+            selection = selection,
+            interactions = interactions,
+            visibleTasks = tasks,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 
     TaskInteractionHost(
@@ -220,7 +197,6 @@ fun InboxScreen(modifier: Modifier = Modifier, viewModel: TaskViewModel = hiltVi
         sheet = openSheet,
         onClose = { openSheet = InboxSheet.None },
         viewModel = viewModel,
-        allTags = allTags,
         sortOption = sortOption,
         filterOption = filterOption,
     )
@@ -272,37 +248,11 @@ private fun InboxSheets(
     sheet: InboxSheet,
     onClose: () -> Unit,
     viewModel: TaskViewModel,
-    allTags: List<TagItem>,
     sortOption: TaskSortOption,
     filterOption: TaskFilterOption,
 ) {
     when (sheet) {
         InboxSheet.None -> Unit
-        InboxSheet.BulkDate -> OSDatePickerSheet(
-            onDismissRequest = onClose,
-            onDateSelected = { date, time ->
-                viewModel.bulkSetDueDate(date, time)
-                onClose()
-            },
-        )
-        InboxSheet.BulkPriority -> OSPriorityPickerSheet(
-            selectedPriority = OSPriority.None,
-            onPrioritySelected = { priority ->
-                viewModel.bulkSetPriority(priority.value)
-                onClose()
-            },
-            onDismissRequest = onClose,
-        )
-        InboxSheet.BulkTag -> TagPickerSheet(
-            tags = allTags,
-            selectedTagIds = emptySet(),
-            onTagToggled = { tagId ->
-                viewModel.bulkAddTag(tagId)
-                onClose()
-            },
-            onCreateTag = { _, _ -> },
-            onDismissRequest = onClose,
-        )
         InboxSheet.SortFilter -> TaskSortFilterSheet(
             selectedSort = sortOption,
             selectedFilter = filterOption,

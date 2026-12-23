@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,12 +32,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.os11.app.ui.components.OSIconButton
+import com.os11.app.ui.components.OSIcons
 import com.os11.app.ui.theme.OS11Theme
 
 /**
  * Bottom action bar for multi-select bulk operations per Phase 8 specifications:
  * - Shows selected count and Select/Deselect All toggle
- * - Bulk actions: Complete, Move, Set Date, Tag, Priority, Trash
+ * - Bulk actions: Complete, Move, Set Date, Tag, Priority, Goal (key result), Trash
+ * - With exactly one task picked, [onMore] opens everything that task's own menu offers
  * - 48dp minimum hit targets and accessible TalkBack semantics
  */
 @Composable
@@ -52,6 +55,8 @@ fun TaskBulkActionBar(
     onTrash: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onKeyResult: (() -> Unit)? = null,
+    onMore: (() -> Unit)? = null,
 ) {
     val colors = OS11Theme.colors
     val spacing = OS11Theme.spacing
@@ -100,21 +105,30 @@ fun TaskBulkActionBar(
                 )
             }
 
-            BoxActionTextButton(
-                text = if (isAllSelected) "Deselect All" else "Select All",
-                onClick = onSelectAllToggle,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s1),
+            ) {
+                if (onMore != null) {
+                    BoxActionTextButton(text = "More", onClick = onMore)
+                }
+                BoxActionTextButton(
+                    text = if (isAllSelected) "Deselect All" else "Select All",
+                    onClick = onSelectAllToggle,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(spacing.s1))
 
-        // Actions row: Complete, When (Date), Move, Tag, Priority, Trash
+        // Actions row: Complete, When (Date), Move, Tag, Priority, Goal, Trash
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BulkActionButton(
+                modifier = Modifier.weight(1f),
                 icon = Icons.Outlined.CheckCircle,
                 label = "Complete",
                 onClick = onComplete,
@@ -122,30 +136,44 @@ fun TaskBulkActionBar(
             )
 
             BulkActionButton(
+                modifier = Modifier.weight(1f),
                 icon = Icons.Outlined.DateRange,
                 label = "When",
                 onClick = onSetDate,
             )
 
             BulkActionButton(
+                modifier = Modifier.weight(1f),
                 icon = Icons.AutoMirrored.Outlined.ArrowForward,
                 label = "Move",
                 onClick = onMove,
             )
 
             BulkActionButton(
+                modifier = Modifier.weight(1f),
                 icon = Icons.AutoMirrored.Outlined.List,
                 label = "Tag",
                 onClick = onTag,
             )
 
             BulkActionButton(
+                modifier = Modifier.weight(1f),
                 icon = Icons.Filled.Star,
                 label = "Priority",
                 onClick = onPriority,
             )
 
+            if (onKeyResult != null) {
+                BulkActionButton(
+                    modifier = Modifier.weight(1f),
+                    icon = OSIcons.Target,
+                    label = "Goal",
+                    onClick = onKeyResult,
+                )
+            }
+
             BulkActionButton(
+                modifier = Modifier.weight(1f),
                 icon = Icons.Outlined.Delete,
                 label = "Trash",
                 onClick = onTrash,
@@ -168,7 +196,7 @@ private fun BulkActionButton(
 
     Column(
         modifier = modifier
-            .size(width = 54.dp, height = 48.dp)
+            .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

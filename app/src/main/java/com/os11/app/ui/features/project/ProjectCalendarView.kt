@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import com.os11.app.ui.components.OSEmptyState
 import com.os11.app.ui.components.calendar.WeekStrip
 import com.os11.app.ui.features.task.TaskRow
+import com.os11.app.ui.features.task.TaskSelection
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.features.task.completedSection
 import com.os11.app.ui.features.task.rememberTickedRows
@@ -35,7 +36,7 @@ fun ProjectCalendarView(
     onWeekOffsetChange: (Int) -> Unit,
     onCompletedChange: (taskId: String, isCompleted: Boolean) -> Unit,
     onTaskClick: (TaskUiModel) -> Unit,
-    onTaskLongClick: (TaskUiModel) -> Unit,
+    selection: TaskSelection,
     onToggleStar: (taskId: String) -> Unit,
     onTaskWhen: (taskId: String) -> Unit,
     modifier: Modifier = Modifier,
@@ -61,9 +62,12 @@ fun ProjectCalendarView(
                 onCompletedChange(task.id, it)
             },
             onClick = { onTaskClick(task) },
-            onLongClick = { onTaskLongClick(task) },
+            onLongClick = { selection.onLongPress(task.id) },
             onStarClick = { onToggleStar(task.id) },
             onWhenClick = { onTaskWhen(task.id) },
+            isSelectionMode = selection.isActive,
+            isSelected = selection.isSelected(task.id),
+            onSelectionChange = { selection.toggle(task.id) },
         )
     }
 

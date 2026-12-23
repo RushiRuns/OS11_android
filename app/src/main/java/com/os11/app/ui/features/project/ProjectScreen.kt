@@ -44,8 +44,10 @@ import com.os11.app.ui.components.OSInlineAddRow
 import com.os11.app.ui.components.OSMoreButton
 import com.os11.app.ui.components.OSSnackbarHost
 import com.os11.app.ui.features.task.TaskInteractionHost
+import com.os11.app.ui.features.task.TaskSelectionBar
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.features.task.rememberTaskInteractions
+import com.os11.app.ui.features.task.rememberTaskSelection
 import com.os11.app.ui.theme.OS11Theme
 import kotlinx.coroutines.launch
 
@@ -75,6 +77,7 @@ fun ProjectScreen(
 
     var newTaskText by remember { mutableStateOf("") }
     val interactions = rememberTaskInteractions()
+    val selection = rememberTaskSelection(interactions)
     var selectedTaskForDependencies by remember { mutableStateOf<TaskUiModel?>(null) }
 
     var newTaskTarget by remember { mutableStateOf<NewTaskTarget?>(null) }
@@ -115,7 +118,7 @@ fun ProjectScreen(
     val listActions = ProjectListActions(
         onCompletedChange = { id, comp -> viewModel.setCompleted(id, comp) },
         onTaskClick = { interactions.openDetail(it.id) },
-        onTaskLongClick = interactions::openActions,
+        selection = selection,
         onToggleStar = { viewModel.toggleStar(it) },
         onTaskWhen = interactions::openDatePicker,
         onToggleCollapse = { secId, coll -> viewModel.toggleSectionCollapse(secId, coll) },
@@ -208,7 +211,7 @@ fun ProjectScreen(
                                 tasks = state.tasks,
                                 onCompletedChange = { id, comp -> viewModel.setCompleted(id, comp) },
                                 onTaskClick = { interactions.openDetail(it.id) },
-                                onTaskLongClick = interactions::openActions,
+                                selection = selection,
                                 onMoveTaskToSection = { taskId, targetSecId ->
                                     viewModel.moveTaskToSection(taskId, targetSecId)
                                 },
@@ -252,7 +255,7 @@ fun ProjectScreen(
                             onWeekOffsetChange = { viewModel.onWeekOffsetChange(it) },
                             onCompletedChange = { id, comp -> viewModel.setCompleted(id, comp) },
                             onTaskClick = { interactions.openDetail(it.id) },
-                            onTaskLongClick = interactions::openActions,
+                            selection = selection,
                             onToggleStar = { viewModel.toggleStar(it) },
                             onTaskWhen = interactions::openDatePicker,
                         )
@@ -288,6 +291,7 @@ fun ProjectScreen(
                 }
             }
         }
+        TaskSelectionBar(selection = selection, interactions = interactions, visibleTasks = state.tasks)
 
         OSSnackbarHost(hostState = snackbarHostState)
     }

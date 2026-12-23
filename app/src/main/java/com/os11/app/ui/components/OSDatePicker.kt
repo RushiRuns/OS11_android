@@ -129,6 +129,7 @@ fun OSDatePickerSheet(
     modifier: Modifier = Modifier,
     initialDate: String? = null,
     initialTime: String? = null,
+    alwaysOfferClear: Boolean = false,
 ) {
     val colors = OS11Theme.colors
     val spacing = OS11Theme.spacing
@@ -190,7 +191,7 @@ fun OSDatePickerSheet(
                     )
                 }
 
-                if (selectedDate != null || selectedTime != null) {
+                if (alwaysOfferClear || selectedDate != null || selectedTime != null) {
                     OSButton(
                         onClick = {
                             selectedDate = null

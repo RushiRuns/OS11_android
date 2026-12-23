@@ -39,6 +39,7 @@ import com.os11.app.ui.components.OSIcons
 import com.os11.app.ui.components.OSInlineAddRow
 import com.os11.app.ui.features.task.CompletedToggleRow
 import com.os11.app.ui.features.task.TaskRow
+import com.os11.app.ui.features.task.TaskSelection
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.features.task.rememberTickedRows
 import com.os11.app.ui.features.task.splitByCompletion
@@ -52,7 +53,7 @@ private val EmptyStateHeight = 240.dp
 class ProjectListActions(
     val onCompletedChange: (taskId: String, isCompleted: Boolean) -> Unit,
     val onTaskClick: (TaskUiModel) -> Unit,
-    val onTaskLongClick: (TaskUiModel) -> Unit,
+    val selection: TaskSelection,
     val onToggleStar: (taskId: String) -> Unit,
     val onTaskWhen: (taskId: String) -> Unit,
     val onToggleCollapse: (sectionId: String, isCollapsed: Boolean) -> Unit,
@@ -195,9 +196,12 @@ private fun LazyListScope.taskRows(
             task = task,
             onCompletedChange = { onCompletedChange(task.id, it) },
             onClick = { actions.onTaskClick(task) },
-            onLongClick = { actions.onTaskLongClick(task) },
+            onLongClick = { actions.selection.onLongPress(task.id) },
             onStarClick = { actions.onToggleStar(task.id) },
             onWhenClick = { actions.onTaskWhen(task.id) },
+            isSelectionMode = actions.selection.isActive,
+            isSelected = actions.selection.isSelected(task.id),
+            onSelectionChange = { actions.selection.toggle(task.id) },
         )
     }
 }

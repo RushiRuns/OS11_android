@@ -45,9 +45,11 @@ import com.os11.app.ui.components.OSMoreButton
 import com.os11.app.ui.components.OSScreenActions
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
+import com.os11.app.ui.features.task.TaskSelectionBar
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.features.task.completedSection
 import com.os11.app.ui.features.task.rememberTaskInteractions
+import com.os11.app.ui.features.task.rememberTaskSelection
 import com.os11.app.ui.features.task.rememberTickedRows
 import com.os11.app.ui.navigation.LocalNavigateToRoute
 import com.os11.app.ui.navigation.LocalOpenProfileMenu
@@ -76,6 +78,7 @@ fun MyDayScreen(modifier: Modifier = Modifier, viewModel: MyDayViewModel = hiltV
     var showCompleted by rememberSaveable { mutableStateOf(false) }
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     val interactions = rememberTaskInteractions()
+    val selection = rememberTaskSelection(interactions)
     val ticked = rememberTickedRows()
     val split = ticked.split(state.tasks)
     val row: @Composable (TaskUiModel) -> Unit = { task ->
@@ -86,7 +89,10 @@ fun MyDayScreen(modifier: Modifier = Modifier, viewModel: MyDayViewModel = hiltV
                 viewModel.setCompleted(task.id, it)
             },
             onClick = { interactions.openDetail(task.id) },
-            onLongClick = { interactions.openActions(task) },
+            onLongClick = { selection.onLongPress(task.id) },
+            isSelectionMode = selection.isActive,
+            isSelected = selection.isSelected(task.id),
+            onSelectionChange = { selection.toggle(task.id) },
             onStarClick = { viewModel.toggleStar(task.id) },
             onWhenClick = { interactions.openDatePicker(task.id) },
         )
@@ -123,7 +129,7 @@ fun MyDayScreen(modifier: Modifier = Modifier, viewModel: MyDayViewModel = hiltV
             Box(modifier = Modifier.fillMaxSize())
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(bottom = ListBottomSpace),
             ) {
                 items(items = split.open, key = { it.id }, contentType = { "task_row" }) { row(it) }
@@ -162,6 +168,7 @@ fun MyDayScreen(modifier: Modifier = Modifier, viewModel: MyDayViewModel = hiltV
                 suggestionRows(state = state, viewModel = viewModel)
             }
         }
+        TaskSelectionBar(selection = selection, interactions = interactions, visibleTasks = state.tasks)
     }
 
     TaskInteractionHost(interactions = interactions, visibleTasks = state.tasks)

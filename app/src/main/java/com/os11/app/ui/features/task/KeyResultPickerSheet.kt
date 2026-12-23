@@ -22,7 +22,8 @@ import com.os11.domain.logic.okr.KeyResultKind
 
 /**
  * Choose which goal key result a task counts toward, or none. Lists the key results of active goals, grouped by goal.
- * A task belongs to at most one key result, so choosing another moves it.
+ * A task belongs to at most one key result, so choosing another moves it. For several tasks at once, set [markCurrent]
+ * to false (no row is ticked) and [noneLabel] to the words for taking the key result away.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,6 +32,8 @@ fun KeyResultPickerSheet(
     currentKeyResultId: String?,
     onSelect: (String?) -> Unit,
     onDismissRequest: () -> Unit,
+    noneLabel: String = "None (no goal)",
+    markCurrent: Boolean = true,
 ) {
     val spacing = OS11Theme.spacing
     val type = OS11Theme.type
@@ -46,9 +49,9 @@ fun KeyResultPickerSheet(
         ) {
             Text("Goal", style = type.subViewTitle.copy(color = colors.textPrimary))
             PickerRow(
-                title = "None (no goal)",
+                title = noneLabel,
                 subtitle = null,
-                selected = currentKeyResultId == null,
+                selected = markCurrent && currentKeyResultId == null,
                 onClick = { onSelect(null) },
             )
             if (options.isEmpty()) {
@@ -68,7 +71,7 @@ fun KeyResultPickerSheet(
                     PickerRow(
                         title = option.title,
                         subtitle = kindText(option.kind),
-                        selected = option.keyResultId == currentKeyResultId,
+                        selected = markCurrent && option.keyResultId == currentKeyResultId,
                         onClick = { onSelect(option.keyResultId) },
                     )
                 }

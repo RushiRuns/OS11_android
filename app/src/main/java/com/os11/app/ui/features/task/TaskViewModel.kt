@@ -552,11 +552,37 @@ class TaskViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Gives every selected task the same "when": a day (with a time), no date when [dueDate] is null, or Someday when
+     * the date sheet answers "someday". Goes through the scheduling rules a single task follows.
+     */
     fun bulkSetDueDate(dueDate: String?, dueTime: String? = null) {
         val ids = _selectedTaskIds.value.toList()
         if (ids.isEmpty()) return
         viewModelScope.launch {
-            taskService.bulkSetDueDate(ids, dueDate, dueTime)
+            val scheduling = taskSchedulingService
+            val someday = dueDate == "someday"
+            val day = dueDate.takeUnless { someday }
+            if (scheduling != null) {
+                scheduling.bulkSchedule(ids, day, dueTime, bucket = if (someday) "someday" else null)
+            } else {
+                taskService.bulkSetDueDate(ids, day, dueTime)
+            }
+            clearSelection()
+        }
+    }
+
+    /**
+     * Attaches the tasks to a goal key result (moving them if they were on another), or detaches them with null.
+     * Only the given [taskIds] change, which are the selected tasks unless the caller leaves some out (subtasks).
+     */
+    fun bulkSetKeyResult(keyResultId: String?, taskIds: List<String> = _selectedTaskIds.value.toList()) {
+        val service = goalService ?: return
+        if (taskIds.isEmpty()) return
+        viewModelScope.launch {
+            for (id in taskIds) {
+                if (keyResultId == null) service.unlinkTask(id) else service.linkTask(keyResultId, id)
+            }
             clearSelection()
         }
     }

@@ -174,6 +174,79 @@ class TaskSchedulingService @Inject constructor(
         }
     }
 
+    /**
+     * Gives every task in [taskIds] the same "when" and undoes all of them with one Undo. [bucket] ("anytime" or
+     * "someday") wins, then [dueDate] with [dueTime], and with neither the tasks lose their date, bucket and repeat.
+     * Each task follows the rules of a single task: a date takes it out of its bucket, a repeating task keeps its time
+     * of day when only the date changes, and nothing is saved unless every task can take the change.
+     */
+    suspend fun bulkSchedule(
+        taskIds: List<String>,
+        dueDate: String?,
+        dueTime: String? = null,
+        bucket: String? = null,
+    ): AppResult<UndoToken> = withContext(ioDispatcher) {
+        if (taskIds.isEmpty()) {
+            return@withContext AppResult.err(AppError.Validation("taskIds", "No tasks specified"))
+        }
+        val bucketType = bucket?.let { BucketType.fromValue(it) }
+        if (bucket != null && bucketType == null) {
+            return@withContext AppResult.err(AppError.Validation("bucket", "Bucket must be 'anytime' or 'someday'"))
+        }
+        try {
+            val changes = mutableListOf<Pair<TaskEntity, ScheduleState>>()
+            for (id in taskIds) {
+                val existing = taskRepository.getById(id) ?: continue
+                val transition = SchedulingTransitions.transition(
+                    current = extractScheduleState(existing),
+                    action = bulkActionFor(existing, dueDate, dueTime, bucketType),
+                    referenceDate = clock.today(),
+                    referenceTimestamp = clock.nowIso(),
+                )
+                if (!transition.isSuccess) {
+                    return@withContext AppResult.err(
+                        AppError.Validation("dueDate", transition.errors.first().message),
+                    )
+                }
+                changes += existing to transition.state
+            }
+            if (changes.isEmpty()) return@withContext AppResult.err(AppError.NotFound)
+
+            for ((task, state) in changes) taskRepository.saveTask(applyScheduleState(task, state))
+            reminderService.reconcileAlarms()
+
+            val before = changes.map { it.first }
+            AppResult.ok(
+                undoManager.registerUndo(description = "When changed for ${before.size} tasks") {
+                    restoreSchedules(before)
+                    AppResult.ok(Unit)
+                },
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppResult.err(AppError.Unexpected(e))
+        }
+    }
+
+    /** What one task of a bulk change goes through: the bucket, else the day (a repeat keeps its time), else none. */
+    private fun bulkActionFor(task: TaskEntity, dueDate: String?, dueTime: String?, bucket: BucketType?) = when {
+        bucket != null -> SchedulingAction.MoveToBucket(bucket)
+        dueDate != null -> {
+            val time = dueTime ?: task.takeIf { it.recurrenceRule != null && !it.allDay }?.dueTime
+            SchedulingAction.ScheduleDueDate(dueDate = dueDate, dueTime = time, allDay = time == null)
+        }
+        else -> SchedulingAction.ClearTemporalSchedule
+    }
+
+    private suspend fun restoreSchedules(before: List<TaskEntity>) {
+        for (task in before) {
+            val current = taskRepository.getById(task.id) ?: continue
+            taskRepository.saveTask(applyScheduleState(current, extractScheduleState(task)))
+        }
+        reminderService.reconcileAlarms()
+    }
+
     suspend fun setWaiting(taskId: String, waitingOn: String, followUpDate: String? = null): AppResult<UndoToken> =
         withContext(ioDispatcher) {
             try {

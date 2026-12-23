@@ -48,9 +48,12 @@ import com.os11.app.ui.components.OSScreenActions
 import com.os11.app.ui.components.calendar.WeekDayStrip
 import com.os11.app.ui.features.task.TaskInteractionHost
 import com.os11.app.ui.features.task.TaskRow
+import com.os11.app.ui.features.task.TaskSelection
+import com.os11.app.ui.features.task.TaskSelectionBar
 import com.os11.app.ui.features.task.TaskUiModel
 import com.os11.app.ui.features.task.completedSection
 import com.os11.app.ui.features.task.rememberTaskInteractions
+import com.os11.app.ui.features.task.rememberTaskSelection
 import com.os11.app.ui.features.task.rememberTickedRows
 import com.os11.app.ui.navigation.LocalNavigateToRoute
 import com.os11.app.ui.navigation.LocalOpenProfileMenu
@@ -66,7 +69,7 @@ private val EmptyStateHeight = 240.dp
 private class PlannedRowActions(
     val onCompletedChange: (String, Boolean) -> Unit,
     val onSelect: (TaskUiModel) -> Unit,
-    val onActions: (TaskUiModel) -> Unit,
+    val selection: TaskSelection,
     val onToggleStar: (String) -> Unit,
     val onWhen: (String) -> Unit,
 )
@@ -86,6 +89,7 @@ fun PlannedScreen(modifier: Modifier = Modifier, viewModel: PlannedViewModel = h
     val openProfileMenu = LocalOpenProfileMenu.current
 
     val interactions = rememberTaskInteractions()
+    val selection = rememberTaskSelection(interactions)
     var quickAddText by remember { mutableStateOf("") }
     val today = remember { LocalDate.now() }
     val activeDate = state.selectedDate ?: today
@@ -129,10 +133,16 @@ fun PlannedScreen(modifier: Modifier = Modifier, viewModel: PlannedViewModel = h
     val actions = PlannedRowActions(
         onCompletedChange = onCompletedChange,
         onSelect = { interactions.openDetail(it.id) },
-        onActions = interactions::openActions,
+        selection = selection,
         onToggleStar = { viewModel.toggleStar(it) },
         onWhen = interactions::openDatePicker,
     )
+
+    val visibleTasks = if (state.selectedDate != null) {
+        state.filteredTasks
+    } else {
+        state.overdueTasks + state.todayTasks + state.tomorrowTasks + state.upcomingTasks
+    }
 
     Column(
         modifier = modifier
@@ -164,7 +174,7 @@ fun PlannedScreen(modifier: Modifier = Modifier, viewModel: PlannedViewModel = h
             Box(modifier = Modifier.fillMaxSize())
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(bottom = ListBottomSpace),
             ) {
                 plannedContent(state = openState, today = today, actions = actions)
@@ -187,13 +197,9 @@ fun PlannedScreen(modifier: Modifier = Modifier, viewModel: PlannedViewModel = h
                 }
             }
         }
+        TaskSelectionBar(selection = selection, interactions = interactions, visibleTasks = visibleTasks)
     }
 
-    val visibleTasks = if (state.selectedDate != null) {
-        state.filteredTasks
-    } else {
-        state.overdueTasks + state.todayTasks + state.tomorrowTasks + state.upcomingTasks
-    }
     TaskInteractionHost(interactions = interactions, visibleTasks = visibleTasks)
 }
 
@@ -331,9 +337,12 @@ private fun PlannedRow(task: TaskUiModel, actions: PlannedRowActions) {
         task = task,
         onCompletedChange = { actions.onCompletedChange(task.id, it) },
         onClick = { actions.onSelect(task) },
-        onLongClick = { actions.onActions(task) },
+        onLongClick = { actions.selection.onLongPress(task.id) },
         onStarClick = { actions.onToggleStar(task.id) },
         onWhenClick = { actions.onWhen(task.id) },
+        isSelectionMode = actions.selection.isActive,
+        isSelected = actions.selection.isSelected(task.id),
+        onSelectionChange = { actions.selection.toggle(task.id) },
         showAreaColor = true,
     )
 }
